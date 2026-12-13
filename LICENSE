@@ -1,0 +1,31 @@
+HachiNeo (ha.chi.neo) — Proprietary License with Preserved Open-Source Notices
+Copyright (c) 2026 chenshi723. All rights reserved.
+
+1. Proprietary Additions and Post-Fork Releases (All Rights Reserved)
+   Starting from the HachiNeo fork (2026-12-14, ha.chi.neo), all new source code,
+   modifications, assets, and compiled releases authored or maintained by
+   chenshi723 are proprietary software with all rights reserved. Source code is
+   maintained in a private repository; official binaries are distributed solely
+   via https://github.com/chenshi723/hachineo/releases.
+
+   Except where expressly permitted by applicable third-party open-source
+   licenses listed below, you may NOT copy, redistribute, decompile, modify,
+   sublicense, or incorporate HachiNeo's proprietary code or builds into other
+   software or services without prior written permission from chenshi723.
+
+2. Preserved Apache License 2.0 Baseline
+   HachiNeo is derived from open-source baselines originally licensed under the
+   Apache License, Version 2.0:
+     - hachimia (up to v0.3.3, Copyright 2026 Buddy-Further / greyoak111 / chenshi723 and contributors)
+     - cccodroid (v0.7.9, Copyright 2026 greyoak111 and contributors)
+   The complete, unmodified text of the Apache License, Version 2.0 is preserved
+   in LICENSE-APACHE-2.0 and applies to all inherited Apache-2.0 components and
+   prior open-source revisions.
+
+3. Third-Party and Copyleft Components (LGPL-2.1 / MIT / BSD / Apache-2.0 / OFL)
+   All bundled and optional third-party components (including AndroidX, Shizuku,
+   GNU C Library 2.44 dynamic loader under LGPL-2.1-or-later, 7-Zip 26.06 under
+   LGPL-2.1-or-later / BSD / unRAR restriction, and Termux devkit packages)
+   remain governed by their respective licenses. See NOTICE and
+   ThirdPartyLicenses/ for complete attributions, license texts, and 3-year
+   Corresponding Source fulfillment instructions for copyleft binaries.
