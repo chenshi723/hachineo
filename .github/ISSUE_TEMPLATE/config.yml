@@ -1,10 +1,10 @@
 blank_issues_enabled: true
 contact_links:
   - name: 💬 机型实测打卡 & 一句话反馈 / Device Check-in & Quick Feedback
-    url: https://github.com/chenshi723/hachineo/discussions/6
+    url: https://github.com/chenshi723/hachineo/discussions/1
     about: 不用填复杂 Bug 模板！留一句你的机型、工作岛/模型体验或吐槽就行。No formal template needed—share your device, ROM, or a 1-line impression.
   - name: 💡 功能许愿池 & 建议投票 / Feature Wishlist & Ideas
-    url: https://github.com/chenshi723/hachineo/discussions/7
+    url: https://github.com/chenshi723/hachineo/discussions/2
     about: 提新功能、缺的组件或给楼下点 👍 投票。Suggest features/components or upvote ideas with 👍.
   - name: 💬 中文 QQ 交流群 1137344968
     url: https://github.com/chenshi723/hachineo/blob/main/docs/assets/qq-group.jpg
@@ -14,4 +14,4 @@ contact_links:
     about: 安全问题别公开发，走私密报告。Please report security problems privately, not in a public issue.
   - name: 文档导航与常见问题 / Documentation & FAQ
     url: https://github.com/chenshi723/hachineo/blob/main/docs/README.md
-    about: 使用指南、权限说明、已知问题与工程文档导航。Docs, permissions, known issues & engineering guides.
+    about: 使用指南、权限说明、下载源校验与已知问题导航。Docs, permissions, download verification & known issues.
