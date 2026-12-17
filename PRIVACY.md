@@ -2,7 +2,7 @@
 
 English | [中文](PRIVACY.zh-CN.md)
 
-HachiNeo has no user accounts, no backend application server, no cloud chat sync, and zero first-party telemetry or analytics. This document explains what stays on your phone, every outbound network request the app or gateway can make, how to turn each one off, the boundary with the upstream proprietary CLI binary, and the internal modules implementing each control (inherited from the open-source `hachimia v0.3.3` baseline and maintained in HachiNeo's private repository).
+HachiNeo has no user accounts, no backend application server, no cloud chat sync, and zero first-party telemetry or analytics. This document explains what stays on your phone, every outbound network request the app or gateway can make, how to turn each one off, the boundary with the upstream proprietary CLI binary, and the internal modules implementing each control (maintained in HachiNeo's private repository; inherited open-source attributions are listed in `NOTICE`).
 
 ## 1. Zero First-Party Telemetry & Local Data Storage
 
