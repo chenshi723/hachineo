@@ -133,5 +133,5 @@ HachiNeo 独立分支采用**免费闭源**方式分发，为确保每位用户�
 ## 许可与开源组件声明
 
 - **免费闭源许可（[LICENSE](LICENSE)）**：HachiNeo **免费下载与使用**（无广告、零遥测）。自 `ha.chi.neo` 独立分支（`2026-12-14`）起，后续新增源码、资源与编译发行版采用 **专有许可（All Rights Reserved）**，源码在私有仓库独立维护，官方安装包仅通过 `chenshi723/hachineo` Releases 分发。
-- **保留 Apache-2.0 历史基线（[LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) 与 [NOTICE](NOTICE)）**：衍生自开源基线 `hachimia`（至 `v0.3.3`）与 `cccodroid`（`v0.7.9`），完整保留原有 Apache-2.0 协议全文与版权归属声明。
+- **保留 Apache-2.0 历史基线（[LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) 与 [NOTICE](NOTICE)）**：所有继承自历史开源基线的协议全文与版权归属声明均完整保留在 [NOTICE](NOTICE) 与 [LICENSE-APACHE-2.0](LICENSE-APACHE-2.0) 中。
 - **上游专有程序与 LGPL 合规**：Antigravity CLI（`agy`）为 Google LLC 专有软件，绝不随 APK 打包分发。随包 LGPL-2.1 运行库（GNU C Library 2.44 动态加载器、7-Zip 26.06）与 Termux 工具链包均遵守各自原许可证；自每次二进制发布起至少三（3）年内，任何用户均可经由 [GitHub Issues](https://github.com/chenshi723/hachineo/issues) 书面索取完整的对应源码（Corresponding Source）。
