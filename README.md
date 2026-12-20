@@ -23,6 +23,8 @@
 </p>
 
 > 💬 **Tried HachiNeo on your device?** Take 10 seconds to drop your phone/ROM in our [**Device Check-in & Quick Feedback thread (#1)**](https://github.com/chenshi723/hachineo/discussions/1) (no formal template needed) or upvote ideas with 👍 in the [**Feature Wishlist (#2)**](https://github.com/chenshi723/hachineo/discussions/2) — Chinese-speaking users can also join **QQ group `1137344968`** ([QR](docs/assets/qq-group.jpg)). If HachiNeo helps you code on the go, a **⭐ Star** means a lot!
+>
+> ✦ **Prefer OpenAI Codex?** Check out our sister workstation [**Codnexture**](https://github.com/chenshi723/codnexture) — same 144Hz pure-native Android engine & 329+ non-root Linux toolchain, powered by official `codex-app-server` with 16KB arm64 support & side-by-side coexistence (free closed beta · QQ group `552933101`).
 
 <p align="center"><img src="docs/assets/hero.jpg" alt="HachiNeo native Android AI coding workstation" width="100%" /></p>
 
