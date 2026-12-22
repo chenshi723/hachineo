@@ -8,11 +8,11 @@ This page documents real platform boundaries, OEM quirks, and issues whose root 
 
 ## Resolved by the pure-native main UI (historical WebView issues)
 
-Earlier WebView-based builds suffered from several Chromium/WebView-specific bugs on the main chat screen. Since HachiNeo's P4 pure-native workspace moved the session drawer, chat timeline, composer, and file tree onto native Android Views, those issues no longer affect the primary workspace:
+Earlier WebView-based builds suffered from several Chromium/WebView-specific bugs on the main chat screen. Since HachiNeo's P4 pure-native workspace moved the session drawer, chat timeline, composer, file tree, 9 center management pages (`ui/pages/`), and 9-category Settings (`ui/settings/`) onto 100% pure-Java native Android Views, those issues no longer affect the workspace:
 
 - **Keyboard stops typing into the message box (empty WebView input connection)**: resolved — the composer is now a native Android `EditText` (`ComposerView`) with direct IME input connections.
-- **Touch scrolling freezes everywhere / blank chat area after cold start**: resolved on the main chat screen — the timeline now runs on native `RecyclerView` + custom `View` blocks rather than a system WebView scroller. System WebView is only created on demand for docked center pages, settings, or document viewers; closing and reopening a surface (or letting its 3-minute standby timer evict it) resets it cleanly without interrupting active chats.
-- **Top-bar `"UI script error: Script error."` on shell callbacks**: eliminated from the native workspace shell; isolated docked Web Surfaces communicate over typed `WebMessagePort` channels with explicit error boundaries.
+- **Touch scrolling freezes everywhere / blank chat area after cold start**: resolved across the workspace — the timeline runs on native `RecyclerView` + custom `View` blocks, and center pages/Settings are 100% pure Java with zero persistent WebViews. System WebView is only created on demand for isolated D-class tools (`ToolWebPane`: terminal, document viewers, HTML preview, math preview); closing and reopening that tool panel resets its container cleanly without interrupting active chats.
+- **Top-bar `"UI script error: Script error."` on shell callbacks**: eliminated from the native workspace shell; on-demand isolated D-class tool containers (`ToolWebPane`) communicate over bounded `WebMessagePort` channels with explicit error boundaries.
 
 ---
 

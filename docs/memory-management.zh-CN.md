@@ -40,8 +40,8 @@ priv 'logcat -d -b events' | grep -E 'killinfo|am_mem_factor|am_kill'
 
 升级到 P4 纯原生工作台（`NativeWorkspaceShell`）后，应用自身的界面内存画像和早期 WebView 时代有本质区别：
 
-- **冷启动不再拉起 Chromium**：打开应用并在原生会话抽屉、消息流、输入框与文件树里日常对话时，不会初始化 Chromium，也不会起 WebView 渲染进程。
-- **停靠 Web Surface 按需创建并自动回收**：只有真正点开 9 个停靠整页或设置覆盖层时，才会按需创建隔离的 `NativeWebSurfacePane`。关闭后 `NativeSurfaceSlot` 会将其短暂驻留在热备槽位（120 ms 后暂停 JS 定时器以实现秒开复用），**空闲满 3 分钟后自动彻底销毁**（`SurfaceCachePolicy.STANDBY_IDLE_MS`），遇到系统真实内存压力（`onTrimMemory` 触发 `RUNNING_LOW`–`RUNNING_CRITICAL` 或 `BACKGROUND` 及以上，忽略短暂切后台的 `UI_HIDDEN`）或切换语言时立即回收。
+- **冷启动与日常管理页零 Chromium**：打开应用并在原生会话抽屉、消息流、输入框、文件树里日常对话，以及打开中栏 9 个管理整页（`ui/pages/`）和 9 分类设置页（`ui/settings/`），全部为 100% 纯 Java 原生实现，**常驻 0 WebView**，不会初始化 Chromium 或拉起 WebView 渲染进程。
+- **D 类工具按需创建隔离 WebView（旧 Docked Web Surface 已退役）**：早期停靠整页使用的 `NativeWebSurfacePane`（Docked Web Surface）已在 P4 彻底退役。系统 WebView **仅在打开 D 类工具时按需创建**（`ToolWebPane.java`：终端、PDF/Office 文档查看器、内置浏览器/HTML 预览与数学公式预览），创建前先执行懒加固（`ToolWebPane.ensureWebViewHardened()`），运行在实例级不可解析虚拟源（`https://<uuid>.tools.hachineo.invalid`）与 0 网关 Cookie 隔离边界内，并在关闭或系统内存压力下干净销毁释放。
 - **首次滚动增加的 PSS 中 95% 以上是 HWUI/Skia Graphics 缓冲，不是内存泄漏**：冷启动后第一次滑动长会话时，总 `PSS` 会出现一次性抬升——这是 Android HWUI/Skia 管线按需建立字形图集、文字布局缓存与 GPU 图形缓冲所致。在 `dumpsys meminfo ha.chi.neo` 中可以看到其中 **95% 以上**落在 `Graphics` / `GL mtrack` / `EGL mtrack` 分类里，而非 Java Heap 或泄漏的 Native Heap，预热完成后会迅速走平。
 
 完整的 144 Hz 滚动调优、缓存预算与内存剖面实测见 `docs/engineering/performance-engineering.md`。
@@ -69,7 +69,7 @@ priv 'logcat -d -b events' | grep -E 'killinfo|am_mem_factor|am_kill'
 
 这是实测踩出来的。安卓停掉一个包时，**会连带杀掉所有加载过这个包的进程**：
 
-- 停了 WebView 这个包，所有当前加载了 WebView 的应用都会被连带杀掉（包括打开了停靠 Web Surface 或文档预览时的 HachiNeo）；
+- 停了 WebView 这个包，所有当前加载了 WebView 的应用都会被连带杀掉（包括当前正打开着终端、文档预览或 HTML 预览等 D 类工具 WebView 时的 HachiNeo）；
 - 停了联想日历，系统的分屏服务也跟着死了，因为它加载了日历的组件。
 
 还有一类：一个应用通过 ContentProvider 稳定地连着另一个应用的数据，提供方一死，安卓会把连着它的客户端一起杀掉。

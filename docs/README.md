@@ -10,7 +10,7 @@ This hub collects all user guides, security/privacy policies, and reference docu
 
 | Topic / 主题 | English | 简体中文 |
 |---|---|---|
-| **Android 16+ Native Work Island (Live Updates)** / 全厂商原生工作岛 | *(see [README](../README.md#what-you-can-actually-do-on-your-phone))* | [work-island.zh-CN.md](work-island.zh-CN.md) |
+| **Android 16+ Native Work Island (Live Updates)** / 全厂商原生工作岛 | [work-island.md](work-island.md) | [work-island.zh-CN.md](work-island.zh-CN.md) |
 | **Design Philosophy** / 设计哲学 | [design-philosophy.md](design-philosophy.md) | [design-philosophy.zh-CN.md](design-philosophy.zh-CN.md) |
 | **Large-Screen & Foldable Layout** / 平板大屏与折叠屏布局 | [large-screen.md](large-screen.md) | [large-screen.zh-CN.md](large-screen.zh-CN.md) |
 | **Download Sources & Verification** / 下载源与信任锚校验 | [download-sources.md](download-sources.md) | [download-sources.zh-CN.md](download-sources.zh-CN.md) |
@@ -26,6 +26,16 @@ This hub collects all user guides, security/privacy policies, and reference docu
 - **Privacy & Complete Outbound Network Inventory**: [PRIVACY.md](../PRIVACY.md) · [PRIVACY.zh-CN.md](../PRIVACY.zh-CN.md)
 - **Security Policy & Vulnerability Disclosure**: [SECURITY.md](../SECURITY.md)
 - **License & Third-Party Notices**: [LICENSE](../LICENSE) · [LICENSE-APACHE-2.0](../LICENSE-APACHE-2.0) · [NOTICE](../NOTICE)
+
+---
+
+## Dual-Flagship Ecosystem / 双旗舰协同生态
+
+HachiNeo (`ha.chi.neo`) and [**Codnexture**](https://github.com/chenshi723/codnexture) (`ha.chi.codnexture`) share the same 144Hz pure-native Android engine, 329+ non-root Linux toolchain, and Android 16+ Work Island, and install side-by-side cleanly on the same device:
+
+- **Interactive Dual-Flagship Website / 双旗舰交互官网**: [https://chenshi723.github.io/codnexture/](https://chenshi723.github.io/codnexture/)
+- **Codnexture Docs Hub / Codnexture 文档导航**: [codnexture/docs/README.md](https://github.com/chenshi723/codnexture/blob/main/docs/README.md)
+- **Dual-Flagship Comparison & Coexistence Guide / 双旗舰对比与共存指南**: [dual-flagship.md](https://github.com/chenshi723/codnexture/blob/main/docs/dual-flagship.md) · [dual-flagship.zh-CN.md](https://github.com/chenshi723/codnexture/blob/main/docs/dual-flagship.zh-CN.md)
 
 ---
 

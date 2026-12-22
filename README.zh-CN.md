@@ -25,7 +25,7 @@
 
 > 💬 **刚装上或用过 HachiNeo？** 不需要写长篇大论，花 10 秒到 [**机型实测打卡 & 一句话反馈楼 (#1)**](https://github.com/chenshi723/hachineo/discussions/1) 留一句你的机型/体验，去 [**功能许愿池 (#2)**](https://github.com/chenshi723/hachineo/discussions/2) 点个 👍，或直接加 **QQ 交流群 `1137344968`**（[二维码](docs/assets/qq-group.jpg)）甩截图吐槽——每一条真实反馈都会直接影响下一版。觉得有意思也欢迎顺手点颗 **⭐ Star**！
 >
-> ✦ **偏爱 OpenAI Codex？** 欢迎顺路看看姐妹工作站 [**Codnexture**](https://github.com/chenshi723/codnexture)——同款 144Hz 纯原生安卓与 329+ 免 Root Linux 工具链，搭载官方 `codex-app-server` 与 16KB 页对齐安卓内核，独立包名可与 HachiNeo 同机共存（免费内测 · QQ 群 `552933101`）。
+> ✦ **偏爱 OpenAI Codex？** 欢迎顺路看看姐妹工作站 [**Codnexture**](https://github.com/chenshi723/codnexture)——同款 144Hz 纯原生安卓与 329+ 免 Root Linux 工具链，搭载官方 `codex-app-server` 与 16KB 页对齐安卓内核，独立包名可与 HachiNeo 同机共存（免费内测 · QQ 群 `552933101`）。可前往 [**双旗舰交互官网**](https://chenshi723.github.io/codnexture/)、[**Codnexture 文档导航**](https://github.com/chenshi723/codnexture/blob/main/docs/README.md) 或 [**双旗舰对比与共存指南**](https://github.com/chenshi723/codnexture/blob/main/docs/dual-flagship.zh-CN.md)。
 
 <p align="center"><img src="docs/assets/hero.jpg" alt="HachiNeo 纯原生安卓本地 AI 编程工作站" width="100%" /></p>
 
