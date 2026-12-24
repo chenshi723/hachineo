@@ -46,8 +46,11 @@ function findTool(candidates) {
 }
 
 const CC = findTool(["clang", "cc", "gcc"]);
+const CAN_BUILD_HOST_SHIM = Boolean(CC) && process.arch === "arm64";
+const CLANG = findTool(["clang"]);
 const READELF = findTool(["readelf", "llvm-readelf"]);
 const TAR = findTool(["tar"]);
+const GZIP = findTool(["gzip"]);
 const PYTHON3 = findTool(["python3"]);
 const BASH = findTool(["bash"]);
 const REAL_NODE = fs.realpathSync(process.execPath);
@@ -59,7 +62,7 @@ const HOST_PREFIX = process.env.PREFIX && fs.existsSync(path.join(process.env.PR
 let compiledCache = null;
 function compileNativeShims() {
   if (compiledCache) return compiledCache;
-  if (!CC) return null;
+  if (!CAN_BUILD_HOST_SHIM) return null;
   const outDir = path.join(WORK, "native-build");
   fs.mkdirSync(outDir, { recursive: true });
   const shimSrc = path.join(REPO, "android/native/exec-shim.c");
@@ -254,18 +257,32 @@ function readZipEntries(buf) {
 }
 
 // ── 1. exec-shim.c & loader-run.c 编译与 16KB / 无 RWE / -nostdlib 契约审计 ──
-test("1. exec-shim.c (glibc -nostdlib & bionic) 与 loader-run.c 16KB 对齐、零 RWE、零警告编译", { skip: CC ? false : "无 C 编译器" }, () => {
-  const built = compileNativeShims();
-  assert.ok(built);
-
+test("1. exec-shim.c (glibc -nostdlib & bionic) 与 loader-run.c 16KB 对齐、零 RWE、零警告编译", { skip: CC ? false : "无 C 编译器" }, (t) => {
   // 源码静态检查：exec-shim.c -nostdlib 不得引入 libc stat/lstat/access，必须用 NR_newfstatat
-  const shimSrc = fs.readFileSync(path.join(REPO, "android/native/exec-shim.c"), "utf8");
+  const shimPath = path.join(REPO, "android/native/exec-shim.c");
+  const shimSrc = fs.readFileSync(shimPath, "utf8");
   assert.match(shimSrc, /path_exists\s*\(/);
   assert.match(shimSrc, /if\s*\(\s*!path_exists\(r\)\s*&&\s*path_exists\(p\)\s*\)\s*return\s+0\s*;/);
   assert.match(shimSrc, /if\s*\(\s*!path_exists\(out\)\s*&&\s*path_exists\(p\)\s*\)\s*return\s+0\s*;/);
 
   const runSrc = fs.readFileSync(path.join(REPO, "android/native/loader-run.c"), "utf8");
   assert.match(runSrc, /if\s*\(\s*!file_exists_stat\(out\)\s*&&\s*file_exists_stat\(p\)\s*\)\s*return\s+0\s*;/);
+
+  if (!CAN_BUILD_HOST_SHIM) {
+    if (CLANG) {
+      const objA64 = path.join(WORK, "exec-shim-a64.o");
+      const rCross = spawnSync(CLANG, [
+        "--target=aarch64-linux-gnu", "-c", "-O2", "-fPIC", "-nostdlib", "-fno-stack-protector",
+        "-Wall", "-Wextra", "-Werror", "-o", objA64, shimPath,
+      ], { encoding: "utf8" });
+      assert.equal(rCross.status, 0, `aarch64 exec-shim 交叉编译检查失败:\n${rCross.stderr}`);
+    }
+    t.skip(`非 arm64 宿主（${process.arch}）：已完成源码静态与 aarch64 -c 校验，跳过本机链接与 16KB ELF 校验`);
+    return;
+  }
+
+  const built = compileNativeShims();
+  assert.ok(built);
 
   if (READELF) {
     for (const bin of [built.outGlibc, built.outBionic, built.outRun]) {
@@ -298,7 +315,7 @@ test("1. exec-shim.c (glibc -nostdlib & bionic) 与 loader-run.c 16KB 对齐、�
 });
 
 // ── 2. exec-shim.c 行为审计：正例改写 + 空 PREFIX 绝不误杀已存在真实二进制 ──
-test("2. exec-shim.c 行为审计：异包路径按需改写，且 PREFIX 指向空暂存目录时不把真实可执行文件误改写为 ENOENT", { skip: CC ? false : "无 C 编译器" }, () => {
+test("2. exec-shim.c 行为审计：异包路径按需改写，且 PREFIX 指向空暂存目录时不把真实可执行文件误改写为 ENOENT", { skip: CAN_BUILD_HOST_SHIM ? false : (CC ? `需要 arm64 宿主（当前 ${process.arch}）` : "无 C 编译器") }, () => {
   const built = compileNativeShims();
   const stageFull = path.join(WORK, "stage-full");
   const stageEmpty = path.join(WORK, "stage-empty");
@@ -427,7 +444,7 @@ test("2. exec-shim.c 行为审计：异包路径按需改写，且 PREFIX 指向
 });
 
 // ── 3. loader-run.c 行为审计：异包改写 + 空 PREFIX 不误杀真实二进制与 #! ──
-test("3. loader-run.c 行为审计：异包改写生效，且 PREFIX=empty-stage 时不把真实命令 / #! / CCAPP_SHELL 改坏为 not found", { skip: CC ? false : "无 C 编译器" }, () => {
+test("3. loader-run.c 行为审计：异包改写生效，且 PREFIX=empty-stage 时不把真实命令 / #! / CCAPP_SHELL 改坏为 not found", { skip: CAN_BUILD_HOST_SHIM ? false : (CC ? `需要 arm64 宿主（当前 ${process.arch}）` : "无 C 编译器") }, () => {
   const built = compileNativeShims();
   const stageFull = path.join(WORK, "lr-full");
   const stageEmpty = path.join(WORK, "lr-empty");
@@ -562,6 +579,7 @@ test("4. pkg.mjs 跨包审计：ha.chi.codnexture (17B) 全链路零 ha.chi.neo 
     fs.mkdirSync(path.join(rPkg, "cache"), { recursive: true });
     fs.symlinkSync(TAR, path.join(rUsr, "bin/tar"));
     fs.symlinkSync(SH, path.join(rUsr, "bin/sh"));
+    if (GZIP) fs.symlinkSync(GZIP, path.join(rUsr, "bin/gzip"));
     fs.writeFileSync(path.join(rUsr, "etc/tls/cert.pem"), "CERT\n");
     fs.writeFileSync(path.join(rUsr, "etc/tls/openssl.cnf"), "openssl_conf = def\n");
     fs.writeFileSync(path.join(rUsr, "share/misc/magic.mgc"), "MAGIC\n");

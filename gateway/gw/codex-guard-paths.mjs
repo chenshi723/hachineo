@@ -25,6 +25,7 @@ import {
 import { filterLeafForbiddenRoots } from "./codex-guard-bypass-redline.mjs";
 
 const EXEC_CWD_SENSITIVE_SEG_RE = /(?:^|\/)\.git(?:\/|$)/i;
+const ANDROID_DATA_ABS_PREFIX_RE = /^\/data\/(?:user(?:_de)?(?:\/\d+)?|data)(?:\/|$)/i;
 const BYPASS_EXEC_CWD_OWN_PRIV_RE = new RegExp(`^\\/data\\/(?:user(?:_de)?\\/\\d+|data)\\/[^/]+\\/(?:(?:${OWN_PRIV_APP_DIRS_SRC})(?:\\/|$)|files\\/(?:(?:app|gw|bin|\\.priv|loader-bin|usr\\/(?:glibc\\/)?bin)(?:\\/|$)|home\\/(?:\\.(?:codex|codnexture|claude|gemini|ssh|gnupg|aws)|\\.ccapp-[^/]+)(?:\\/|$)))`, "i");
 const EXEC_CWD_CTRL_RE = /[\x00-\x1F\x7F]/;
 const CODEX_HOME_PFX_RE = /^\$(?:CODEX_HOME|\{CODEX_HOME\})(?=$|\/)/;
@@ -286,7 +287,7 @@ export function inspectExecutionCwd(execCwd, { workspaceRoot = "", cwd = "", add
   const effForbidden = isSafeOwnTmp ? forbiddenSet.filter((f) => !isOwnTmpAncestor(f, ownPkgs)) : forbiddenSet;
   for (const cand of [...new Set(allPaths.flatMap(expandAndroidDataAliases))]) {
     if (ANDROID_INTERNAL_NORM_RE.test(cand) || EXEC_CWD_SENSITIVE_SEG_RE.test(cand) || ANDROID_SENSITIVE_SEG_RE.test(cand) || pathMatchesRoot(cand, effForbidden)) return denyHit("EXEC_CWD_SENSITIVE_OR_FORBIDDEN");
-    if (ANDROID_DATA_PREFIX_RE.test(cand) && !isSafeOwnTmp && (!ANDROID_DATA_FULL_RE.test(cand) || hasDotDot || !authorizedRoots.length || !pathMatchesRoot(cand, authorizedRoots))) return denyHit("EXEC_CWD_DISALLOWED_ANDROID_DATA");
+    if (ANDROID_DATA_ABS_PREFIX_RE.test(cand) && !isSafeOwnTmp && (!ANDROID_DATA_FULL_RE.test(cand) || hasDotDot || !authorizedRoots.length || !pathMatchesRoot(cand, authorizedRoots))) return denyHit("EXEC_CWD_DISALLOWED_ANDROID_DATA");
   }
   return explicitList.length > 0 && !insideAuthorized && (!isSafeOwnTmp || kernel.followedSymlink || explicitList.some((r) => isOwnAppTmpPath(r, ownPkgs))) ? promptHitOf("OUTSIDE_WORKSPACE_EXEC_CWD", "outside_workspace") : null;
 }
@@ -521,9 +522,9 @@ export function inspectCommandPathTokens(tokens, {
       for (const cand of [...new Set([...kernel.visited, kernel.finalPath, lex].flatMap(expandAndroidDataAliases))]) {
         if (!hasDotDot && HARMLESS_POSIX_DEV_RE.test(cand)) continue;
         const hitSens = ANDROID_INTERNAL_NORM_RE.test(cand) || ANDROID_SENSITIVE_SEG_RE.test(cand) || (SHARED_STORAGE_PRIVATE_RE.test(cand) && !insideAuth) || pathMatchesRoot(cand, effForbidden);
-        const isDataRootCand = ANDROID_DATA_PREFIX_RE.test(cand) || /^\/data(?:\/|$)/i.test(cand);
+        const isDataRootCand = /^\/data(?:\/|$)/i.test(cand);
         const hitDisallowedAndroid = isDataRootCand && !isSafeOwnTmp && (!ANDROID_DATA_FULL_RE.test(cand) || !authorizedRoots.length || !pathMatchesRoot(cand, authorizedRoots));
-        const pkgM = ownPkgs.size ? ANDROID_PKG_PATH_RE.exec(cand) : null;
+        const pkgM = ANDROID_PKG_PATH_RE.exec(cand);
         const isBenignInlineDotDot = Boolean(isInlineCodeTok && hasDotDot && !isAbs && !isTilde && !hasCodexHomeRef && !hitSens && !isDataRootCand && !kernel.followedSymlink);
         if (hitSens || (hitDisallowedAndroid && !isBenignInlineDotDot)) {
           if (isExecTok || !unitCanDowngrade || (!isStrictlyReadOnly && (hasDotDot || kernel.followedSymlink)) || (pkgM && !ownPkgs.has(pkgM[1].toLowerCase()))) return denyHit("SENSITIVE_TARGET_WRITE_FORBIDDEN");

@@ -5,7 +5,7 @@
   "downstreamMode": "full-subtree-mirror-pr-only",
   "dualWriteForbidden": true,
   "subtreePath": "tools/droidhand",
-  "sourceCommit": "20697b5a2ee61ebd5e22d4226c1556229a980408",
+  "sourceCommit": "00870dec0b98f58d6b82e75d4eae41d6a7814cf7",
   "sourceTree": "3d91b7111d0bfa37d97baf523b8a969555790c02",
   "executablePaths": [
     "build-apk.sh",

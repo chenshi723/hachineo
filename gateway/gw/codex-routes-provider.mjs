@@ -239,7 +239,7 @@ export async function handleCodexProviderSave(req, res) {
   if (!relayCheck.ok) {
     return sendJson(res, relayCheck.status || 400, { error: relayCheck.error });
   }
-  if (relayCheck.normalized) {
+  if (!clearKey && relayCheck.normalized) {
     try {
       await resolveAndPinHost(relayCheck.host, {
         allowLoopback: relayCheck.isLoopback,

@@ -41,10 +41,12 @@ test("modules.mjs: modInstall 验签通过后重定位脚本/配置/绝对软链
     fs.mkdirSync(FAKE_HOME, { recursive: true });
     fs.mkdirSync(STAGE, { recursive: true });
 
-    // 给假 PREFIX 准备 bin/sh 和 bin/tar（指向宿主真实工具）
+    // 给假 PREFIX 准备 bin/sh、bin/tar 和 bin/gzip（指向宿主真实工具）
     fs.symlinkSync(SH, path.join(FAKE_PREFIX, "bin/sh"));
     const realTar = execFileSync(SH, ["-c", `command -v "${TAR}" || command -v tar`], { encoding: "utf8" }).trim();
     fs.symlinkSync(realTar, path.join(FAKE_PREFIX, "bin/tar"));
+    const realGzip = spawnSync(SH, ["-c", "command -v gzip"], { encoding: "utf8" }).stdout.trim();
+    if (realGzip) fs.symlinkSync(realGzip, path.join(FAKE_PREFIX, "bin/gzip"));
 
     // 构造模拟模块包内容（按 ha.chi.neo / cc.codroid 前缀打包）
     const putFile = (rel, content, mode = 0o644) => {
@@ -415,10 +417,27 @@ test("reconcile.mjs: 跨包绝对软链与重定位软链不误报坏包，真�
 });
 
 // ── 4. C 垫片（exec-shim.c & loader-run.c）：编译 + 16KB 校验 + 非 /bin 异包路径真实执行改写 ──
-test("C shims (exec-shim.c & loader-run.c): 16KB 对齐编译通过并真实改写异包非 /bin 子路径与 #! 解释器", () => {
+test("C shims (exec-shim.c & loader-run.c): 16KB 对齐编译通过并真实改写异包非 /bin 子路径与 #! 解释器", (t) => {
   const cc = process.env.CC_ANDROID || "cc";
   const hasCc = spawnSync(SH, ["-c", `command -v "${cc}"`]).status === 0;
   if (!hasCc) return;
+  if (process.arch !== "arm64") {
+    const hasClang = spawnSync(SH, ["-c", "command -v clang"]).status === 0;
+    if (hasClang) {
+      const tmpObj = path.join(makeTempDir("m03-cshim-a64"), "exec-shim.o");
+      try {
+        const rCross = spawnSync("clang", [
+          "--target=aarch64-linux-gnu", "-c", "-O2", "-fPIC", "-nostdlib", "-fno-stack-protector",
+          "-Wall", "-Wextra", "-o", tmpObj, path.join(REPO, "android/native/exec-shim.c"),
+        ], { encoding: "utf8" });
+        assert.equal(rCross.status, 0, `aarch64 exec-shim 交叉编译检查失败:\n${rCross.stderr}`);
+      } finally {
+        fs.rmSync(path.dirname(tmpObj), { recursive: true, force: true });
+      }
+    }
+    t.skip(`非 arm64 宿主（${process.arch}）：跳过 AArch64 C 垫片链接与本机实跑`);
+    return;
+  }
   const ROOT = makeTempDir("m03-cshim");
   try {
     const outGlibc = path.join(ROOT, "libccexecshim.so");

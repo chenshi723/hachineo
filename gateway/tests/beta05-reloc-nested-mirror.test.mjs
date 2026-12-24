@@ -49,6 +49,8 @@ test("beta05: 模块跨包安装嵌套镜像目录（racket.zo + 软链）-> MAN
     fs.symlinkSync(SH, path.join(FAKE_PREFIX, "bin/sh"));
     const realTar = execFileSync(SH, ["-c", `command -v "${TAR}" || command -v tar`], { encoding: "utf8" }).trim();
     fs.symlinkSync(realTar, path.join(FAKE_PREFIX, "bin/tar"));
+    const realGzip = spawnSync(SH, ["-c", "command -v gzip"], { encoding: "utf8" }).stdout.trim();
+    if (realGzip) fs.symlinkSync(realGzip, path.join(FAKE_PREFIX, "bin/gzip"));
     fs.writeFileSync(path.join(FAKE_PREFIX, ".devkit-ok"), JSON.stringify({ sha256: "b".repeat(64), base: "https://example.invalid/devkit/" }) + "\n");
     fs.writeFileSync(path.join(FILES, ".agy-uninstalled"), "1\n");
     fs.writeFileSync(path.join(FILES, ".codex-uninstalled"), "1\n");

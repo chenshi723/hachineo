@@ -26,6 +26,7 @@ import { buildCodexAndroidDeveloperInstructions } from "../gw/codex-instructions
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PKG_SCRIPT = path.join(REPO_ROOT, "android/assets/bin/pkg.mjs");
 const TAR = spawnSync("sh", ["-c", "command -v tar"], { encoding: "utf8" }).stdout.trim();
+const GZIP = spawnSync("sh", ["-c", "command -v gzip"], { encoding: "utf8" }).stdout.trim();
 const SH = spawnSync("sh", ["-c", "command -v sh"], { encoding: "utf8" }).stdout.trim() || "/bin/sh";
 const CURL = spawnSync("sh", ["-c", "command -v curl"], { encoding: "utf8" }).stdout.trim();
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "comp-crosspkg-codex-"));
@@ -336,6 +337,7 @@ test("components.mjs 在 ha.chi.codnexture（17B，无 CCAPP_COMP_TARGET_PKG）�
   fs.mkdirSync(path.join(fakePrefix, "bin"), { recursive: true });
   fs.mkdirSync(path.join(fakePrefix, "libexec/devkit"), { recursive: true });
   fs.symlinkSync(TAR, path.join(fakePrefix, "bin/tar"));
+  if (GZIP) fs.symlinkSync(GZIP, path.join(fakePrefix, "bin/gzip"));
   fs.symlinkSync(CURL, path.join(fakePrefix, "bin/curl"));
   fs.symlinkSync(SH, path.join(fakePrefix, "bin/sh"));
 
@@ -622,6 +624,7 @@ test("pkg.mjs 解除 10 字节启动锁：ha.chi.codnexture 下 help/list/verifi
   fs.mkdirSync(path.join(rPkg, "index"), { recursive: true });
   fs.mkdirSync(path.join(rPkg, "cache"), { recursive: true });
   fs.symlinkSync(TAR, path.join(rUsr, "bin/tar"));
+  if (GZIP) fs.symlinkSync(GZIP, path.join(rUsr, "bin/gzip"));
   fs.symlinkSync(SH, path.join(rUsr, "bin/sh"));
   fs.writeFileSync(path.join(rUsr, "etc/tls/cert.pem"), "CERT\n");
   fs.writeFileSync(path.join(rUsr, "share/misc/magic.mgc"), "MAGIC\n");

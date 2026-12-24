@@ -556,7 +556,6 @@ export async function waitForFileChangeApproval(params, state, timeoutMs = 200) 
       }
       finish();
     }, timeoutMs);
-    timer.unref?.();
     const arr = state.pendingFileChangeWaiters.get(id) || [];
     arr.push(finish);
     state.pendingFileChangeWaiters.set(id, arr);

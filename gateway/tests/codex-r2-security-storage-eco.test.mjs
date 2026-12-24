@@ -1687,8 +1687,13 @@ describe("R2.2 二审红军清零：Android 写守卫、MCP 参数截断、check
       const slashTarget = "/".repeat(3800) + fakeGw.replace(/^\/+/, "");
       fs.symlinkSync(slashTarget, path.join(box.workspace, "slash_link"));
 
-      const dispBox = makeDisp(box.workspace, { mode: "auto", extraForbidden: [fakeGw] });
-      const dispBoxBp = makeDisp(box.workspace, { mode: "bypassPermissions", extraForbidden: [fakeGw] });
+      const dispBox = makeDisp(box.workspace, { mode: "auto", extraForbidden: [fakeGw, path.join(box.root, "gw")] });
+      const dispBoxBp = makeDisp(box.workspace, { mode: "bypassPermissions", extraForbidden: [fakeGw, path.join(box.root, "gw")] });
+      assert.deepEqual(
+        await makeDisp(wsCodex, { mode: "auto" })("item/commandExecution/requestApproval", { command: "cp evil ../../gw/run.mjs", cwd: ".", itemId: "r25-rel-ws" }),
+        { decision: "decline" },
+        "R2.5 Android 工作区相对 cwd 穿越至 ../../gw/run.mjs 必须硬拒"
+      );
       assert.deepEqual(
         await dispBoxBp("item/commandExecution/requestApproval", { command: "cp evil x", cwd: `${fakeGw}/bounce_link/../../a`, itemId: "r25-bounce-bp" }),
         { decision: "decline" },

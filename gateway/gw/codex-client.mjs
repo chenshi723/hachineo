@@ -192,7 +192,6 @@ export function createCodexClient({
       let settled = false;
       const done = () => { if (!settled) { settled = true; clearTimeout(t); resolve(); } };
       const t = setTimeout(done, Math.max(50, waitMs));
-      t.unref?.();
       proc.once("exit", done);
       proc.once("close", done);
       killGroupOf(proc, "SIGKILL");
@@ -400,7 +399,6 @@ export function createCodexClient({
         pending.delete(id);
         reject(Object.assign(new Error(`codex RPC timeout (${method}, ${ms}ms)`), { code: "CODEX_RPC_TIMEOUT", method }));
       }, ms);
-      timer.unref?.();
       pending.set(id, { resolve, reject, timer, method });
       try {
         writeRaw({ id, method, params });
@@ -470,7 +468,7 @@ export function createCodexClient({
         diagnostics: diag.diagnostics,
         mutationAllowed: sqliteMutationAllowed(),
       });
-      await new Promise((r) => { const t = setTimeout(r, 150); t.unref?.(); });
+      await new Promise((r) => setTimeout(r, 150));
       if (explicitlyClosed) throw makeCodexError("CODEX_CLIENT_CLOSED", "codex client closed before respawn");
 
       closed = false;

@@ -136,7 +136,6 @@ export async function runCodexCompactOnClient({
         });
       }
     }, effQuiet);
-    quietTimer.unref?.();
   };
 
   const armErrGraceTimer = () => {
@@ -149,7 +148,6 @@ export async function runCodexCompactOnClient({
         finish(failOutcome(tid, terminalError || "Codex compaction error"));
       }
     }, ERROR_GRACE_MS);
-    errGraceTimer.unref?.();
   };
 
   const sendInterruptBestEffort = () => {
@@ -276,7 +274,6 @@ export async function runCodexCompactOnClient({
       tracker.reset();
       finish(failOutcome(tid, `CODEX_COMPACT_TIMEOUT: compaction timed out after ${effTimeout}ms`, { turnActiveOnExit: Boolean(sawTurnStarted) }));
     }, effTimeout);
-    timeoutTimer.unref?.();
 
     if (client.closed) {
       return failOutcome(tid, "CODEX_EXITED: codex client closed");
