@@ -437,6 +437,8 @@ export function inspectCommandPathTokens(tokens, {
   const explicitList = [workspaceRoot, cwd, ...(Array.isArray(addDirs) ? addDirs : [])].filter((x) => typeof x === "string" && x.trim());
   const authorizedRoots = normalizeRootSet(explicitList.length ? explicitList : (fallbackWorkspace ? [fallbackWorkspace] : []));
   const ownPkgs = collectOwnRuntimePkgs({ workspaceRoot, cwd });
+  const baseCanon = canonicalizeAndroidShortAlias(baseDir);
+  const baseTmpPkgM = !ownPkgs.size && /\/files\/usr\/tmp(?:\/|$)/i.test(baseCanon) ? ANDROID_PKG_PATH_RE.exec(baseCanon) : null;
   const inAuth = (p) => authorizedRoots.length > 0 && expandAndroidDataAliases(p).some((a) => pathMatchesRoot(a, authorizedRoots));
   const homeMatch = /^(\/data\/(?:user(?:_de)?\/\d+|data)\/[^/]+\/files\/home)(?:\/|$)/i.exec(canonicalizeAndroidShortAlias(baseDir))
     || /^(\/data\/(?:user(?:_de)?\/\d+|data)\/[^/]+\/files\/home)(?:\/|$)/i.exec(canonicalizeAndroidShortAlias(anchorRoot));
@@ -525,9 +527,10 @@ export function inspectCommandPathTokens(tokens, {
         const isDataRootCand = /^\/data(?:\/|$)/i.test(cand);
         const hitDisallowedAndroid = isDataRootCand && !isSafeOwnTmp && (!ANDROID_DATA_FULL_RE.test(cand) || !authorizedRoots.length || !pathMatchesRoot(cand, authorizedRoots));
         const pkgM = ANDROID_PKG_PATH_RE.exec(cand);
+        const isForeignPkg = Boolean(pkgM && !ownPkgs.has(pkgM[1].toLowerCase()) && !(baseTmpPkgM && pkgM[1].toLowerCase() === baseTmpPkgM[1].toLowerCase() && /\/files\/usr\/tmp(?:\/|$)/i.test(cand)));
         const isBenignInlineDotDot = Boolean(isInlineCodeTok && hasDotDot && !isAbs && !isTilde && !hasCodexHomeRef && !hitSens && !isDataRootCand && !kernel.followedSymlink);
         if (hitSens || (hitDisallowedAndroid && !isBenignInlineDotDot)) {
-          if (isExecTok || !unitCanDowngrade || (!isStrictlyReadOnly && (hasDotDot || kernel.followedSymlink)) || (pkgM && !ownPkgs.has(pkgM[1].toLowerCase()))) return denyHit("SENSITIVE_TARGET_WRITE_FORBIDDEN");
+          if (isExecTok || !unitCanDowngrade || (!isStrictlyReadOnly && (hasDotDot || kernel.followedSymlink)) || isForeignPkg) return denyHit("SENSITIVE_TARGET_WRITE_FORBIDDEN");
           promptHit = promptHit || promptHitOf("SENSITIVE_PRIVATE_DATA_ACCESS");
         }
       }

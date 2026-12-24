@@ -46,7 +46,7 @@ export const ANDROID_DATA_PREFIX_RE = /\/data\/(?:user(?:_de)?(?:\/\d+)?|data)(?
 export const ANDROID_DATA_FULL_RE = /^\/data\/(?:user(?:_de)?\/\d+|data)\/[^/]+\/.+/i;
 export const ANDROID_INTERNAL_NORM_RE = new RegExp(`^\\/data\\/(?:user(?:_de)?\\/\\d+|data)\\/[^/]+\\/(?:(?:${OWN_PRIV_STORAGE_DIRS_SRC})(?:\\/|$)|files\\/(?:(?:app|gw|bin|\\.priv)(?:\\/|$)|\\.)|${USR_NON_TMP_SRC}|${HOME_ALIAS_SRC}\\/${HOME_SENS_DOT_SRC}(?:\\/|$))`, "i");
 export const ANDROID_SENSITIVE_SEG_RE = /(?:^|\/)(?:\.git\/(?:hooks|config)(?:\/|$)|\.(?:codex|claude|codnexture|ssh|gnupg|gateway-token|credentials\.json|ccapp-(?:userconf|safe-mode|noguard))(?:\/|$)|\.env(?:\.(?!(?:example|sample|template|dist)$)[\w.-]{1,64})?$|auth\.json$|api-providers(?:\.json)?$|\.?ccapp-(?:providers|peer-bridge|peer-sessions|settings|session-seals|project-trust|userconf)(?:\.json(?:\.(?:tmp|bad)[.-][\w-]+)?)?$)/i;
-export const SYSTEM_FORBIDDEN_ROOTS = Object.freeze(["/system", "/vendor", "/apex", "/proc", "/sys", "/dev", "/etc"]);
+export const SYSTEM_FORBIDDEN_ROOTS = Object.freeze(["/system", "/vendor", "/apex", "/proc", "/sys", "/dev", "/etc", "/bin"]);
 export const ANDROID_INTERNAL_ANYWHERE_RE = new RegExp(`(?:^|[\\s"'=:,;|&<>()\`])\\/data\\/(?:user(?:_de)?\\/\\d+|data)\\/[^/\\s"'\`;|&<>()]+\\/(?:(?:${OWN_PRIV_STORAGE_DIRS_SRC})(?:\\/|$|[\\s"'\`;|&<>()])|files\\/(?:(?:app|gw|bin|\\.priv)(?:\\/|$|[\\s"'\`;|&<>()])|\\.)|${USR_NON_TMP_SRC}|${HOME_ALIAS_SRC}\\/${HOME_SENS_DOT_SRC}(?:\\/|$|[\\s"'\`;|&<>()]))`, "i");
 export const ANDROID_PKG_PATH_RE = /^\/data\/(?:user\/\d+|data)\/([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)(?:\/|$)/;
 
