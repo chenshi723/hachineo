@@ -1,0 +1,2755 @@
+1	Sesi
+2	Pengaturan
+3	Kemampuan
+4	Baru saja
+5	{n} menit lalu
+6	{n} jam lalu
+7	{n} hari lalu
+8	Kesalahan skrip antarmuka: {msg}
+9	Disalin
+10	Gagal menyalin
+11	Salin
+12	Anda
+13	Perintah
+14	Kirim ulang
+15	Bagikan
+16	Bantuan
+17	{n} langkah
+18	Ada yang gagal
+19	{n} karakter
+20	{n}k karakter
+21	Render lagi ({left} tersisa)
+22	… ({left} belum dirender)
+23	Selesai
+24	Gagal
+25	Dihentikan
+26	(tanpa output)
+27	Parameter
+28	Hasil
+29	Berjalan
+30	Proses berpikir
+31	Konteks {used} / batas pemadatan {line} · {pct}%
+32	Konteks {used} / {total} · {pct}%
+33	Sesi baru
+34	Memuat…
+35	Muat pesan yang lebih lama
+36	Gagal membaca riwayat: {msg}
+37	Siap
+38	Antarmuka telah diperbarui, memuat ulang…
+39	Terhubung
+40	Dihentikan
+41	Menghasilkan
+42	Menghasilkan…
+43	Konteks telah dibersihkan, memulai sesi baru
+44	{n} menunggu dikirim · dikirim satu per satu setelah putaran ini selesai
+45	Hapus semua
+46	Sisipkan: masukkan ke putaran yang sedang berjalan tanpa menghentikannya
+47	Batalkan yang ini
+48	Memulai proses masuk…
+49	Gagal memulai proses masuk
+50	Belum ada sesi
+51	Nama diubah
+52	Putaran ini hampir selesai, jadi tidak bisa disisipkan — dipindahkan ke urutan terdepan antrean, akan segera dikirim
+53	Masuk antrean, akan dikirim setelah putaran ini selesai
+54	Gagal mengirim
+55	Tidak ada kecocokan
+56	Perintah slash
+57	 · cocok dengan “{q}”
+58	File rujukan · {path}
+59	Gagal melampirkan “{name}”: {msg}
+60	{n} file dilampirkan
+61	{name} dilampirkan
+62	Konten yang dibagikan telah disisipkan
+63	Gagal membuka direktori: {msg}
+64	Hapus
+65	Direktori
+66	File
+67	{n} item
+68	{n} item · {path}
+69	(direktori kosong)
+70	Membaca…
+71	… (dipotong)
+72	Gagal membaca
+73	Tidak ada pratinjau inline
+74	Sisipkan @jalur
+75	Unduh
+76	Jalur direktori disisipkan
+77	Jalur file disisipkan
+78	Belum ada sesi sebelumnya.
+79	Ubah nama
+80	Hapus
+81	Nama sesi baru
+82	Dihapus
+83	Muat ulang daftar
+84	Putuskan yang aktif
+85	 · belum ada Key
+86	{n}
+87	Gagal membaca daftar penyedia: {msg}
+88	Isi Key dan simpan dulu
+89	Beralih ke {name} (berlaku pada pesan berikutnya)
+90	Kueri gagal: {msg}
+91	✓ Sudah masuk: <b>{email}</b>
+92	✓ Sudah masuk
+93	Menunggu otorisasi selesai di browser…
+94	Belum masuk
+95	Gagal memulai
+96	Gagal masuk: {msg}
+97	✓ Sudah masuk: {email}
+98	, ketuk “Gunakan penyedia ini” untuk beralih
+99	Proses masuk tidak selesai
+100	Sudah keluar
+101	Gagal keluar: {msg}
+102	Hapus Key untuk {name}?
+103	Dihapus
+104	Disimpan
+105	Menguji…
+106	Endpoint
+107	Model default
+108	Buat Key di situs resmi ↗
+109	Tempel API Key
+110	Tersimpan (…{tail}), biarkan kosong agar tidak diubah
+111	Simpan
+112	Uji
+113	Hapus Key
+114	● Sedang digunakan
+115	Gunakan endpoint ini
+116	Membaca…
+117	Memeriksa status login…
+118	Masuk dengan akun lain
+119	Keluar
+120	Batalkan login
+121	Tidak terbuka otomatis? 
+122	Buka di sini
+123	Nama model cepat (opsional, dipakai subagen; kosong = sama seperti di atas)
+124	URL endpoint, mis.
+125	Tambah
+126	Nama model default wajib diisi
+127	Ditambahkan
+128	Shizuku belum terpasang
+129	Shizuku sudah terpasang, tetapi layanannya tidak berjalan (setelah reboot, mulai ulang layanannya di aplikasi Shizuku)
+130	Tidak dapat menghubungi layanan latar belakang aplikasi
+131	RedMagic / Nubia: Info aplikasi → Penggunaan baterai → Optimasi baterai → <b>Berjalan di latar belakang: izinkan</b> (izinkan juga <b>mulai otomatis</b> — itulah yang mengaktifkan kembali Shizuku saat boot dan memulihkan semuanya setelah pembaruan)
+132	ZTE: Info aplikasi → Penggunaan baterai → Optimasi baterai → <b>Berjalan di latar belakang: izinkan</b>, <b>mulai otomatis: izinkan</b>
+133	Xiaomi / Redmi: Info aplikasi → <b>Kebijakan hemat daya: tanpa batasan</b>, aktifkan <b>mulai otomatis</b> (jalur umum, dapat berbeda tergantung versi OS)
+134	OPPO / OnePlus / Realme: Info aplikasi → Manajemen daya → <b>Izinkan aktivitas latar belakang</b>, <b>Izinkan mulai otomatis</b> (jalur umum)
+135	Saat dibekukan, gateway dan semua tugas yang sedang berjalan berhenti total dan baru berlanjut setelah kembali ke latar depan. Layanan latar depan tidak dapat mencegah pembekuan semacam ini oleh vendor.
+136	✓ Siap · menjalankan perintah sebagai {who}
+137	Status tidak diketahui
+138	 (permintaan terakhir ditolak)
+139	Mulai layanan di aplikasi Shizuku (sebaiknya aktifkan "Mulai saat boot (wireless debugging)") dan pastikan sudah diizinkan untuk aplikasi ini.
+140	Diminta
+141	Kode pairing adalah 6 digit
+142	Kode pairing 6 digit
+143	Pasangkan
+144	Pasangkan ulang
+145	Pasang dan aktifkan dengan satu ketuk
+146	Aktifkan dengan satu ketuk (wireless debugging)
+147	Buka Shizuku
+148	Unduh manual
+149	Izinkan mulai otomatis
+150	Muat ulang
+151	Berjalan di latar belakang
+152	Buka pengaturan sistem
+153	Sudah diatur, hapus notifikasi
+154	Shizuku (hak istimewa debug)
+155	Peningkatan keep-alive: melonggarkan batas "proses hantu" Android (agar subproses tidak dibunuh saat kompilasi paralel), menambahkan aplikasi ke daftar putih baterai, dan mengizinkan berjalan di latar belakang
+156	Sudah terbaru
+157	Ada versi baru
+158	Mengunduh
+159	Sudah diunduh, menunggu pemasangan
+160	Memasang
+161	Terjadi kesalahan
+162	Belum diperiksa
+163	Perbarui
+164	Unduh dan pasang
+165	Pasang
+166	Coba lagi
+167	Memeriksa…
+168	Terakhir diperiksa: {at}
+169	Belum pernah diperiksa
+170	Periksa pembaruan
+171	Baca
+172	Tulis
+173	Perbarui devkit?\n\nUkuran unduhan tertera di samping item ini (dapat dilanjutkan); saat pemasangan, layanan akan dijeda selama 1–2 menit.\nApa pun yang Anda pasang ke devkit dengan pip / npm -g akan dipertahankan.
+174	Dimulai
+175	Aktifkan peningkatan keep-alive?\n\nIni akan mengubah beberapa pengaturan sistem: batas proses hantu (berdampak pada semua aplikasi), daftar putih baterai aplikasi ini, dan batas berjalan di latar belakang. Mematikan sakelar akan memulihkan dua pengaturan pertama.
+176	Menerapkan…
+177	Memulihkan…
+178	✓ Diterapkan
+179	 (batas proses hantu {n})
+180	✓ Dipulihkan
+181	(default: {model})
+182	(default, ditentukan Antigravity)
+183	(default, ditentukan Antigravity per model)
+184	(penyedia ini tidak menyediakan daftar model)
+185	Konteks {n} · batas output {out} · input {mods}
+186	 | Ini nilai default; untuk satu sesi, pilih yang lain lewat label model di bawah kolom input
+187	Model tidak ditentukan → <b>Antigravity yang memutuskan</b> (akun resmi saat ini menggunakan default <code>{model}</code>).
+188	default bawaan Antigravity
+189	<br>Daftar di atas adalah semua model yang tersedia untuk akun ini; pilih satu untuk menguncinya.
+190	Penyedia ini membiarkan Antigravity memilih model sendiri dan tidak menyediakan daftar. Untuk menetapkannya, ubah <code>defaultModel</code> di <code>ccapp-providers.json</code>.
+191	Gagal mengambil daftar model: {msg}
+192	Tingkat lebih tinggi berpikir lebih lama. Ini nilai default; untuk satu sesi, pilih yang lain di bawah kolom input
+193	Default
+194	(tidak ada direktori tambahan)
+195	Gagal menyimpan
+196	(tidak ada output)
+197	Gagal: {msg}
+198	Lainnya
+199	(belum ada data — kirim satu pesan untuk mengambilnya dari CLI)
+200	Menanyakan…
+201	(tidak ada server MCP)
+202	Diperbarui
+203	Terputus; pesan berikutnya memulai sesi baru
+204	Sesi baru dimulai
+205	Runtime tidak ada
+206	API Key perlu diatur
+207	Tidak dapat terhubung ke gateway: {msg}
+208	Gateway offline
+209	Menghubungkan ke gateway…
+210	Model
+211	Diambil langsung dari <code>/models</code> penyedia; Anda juga bisa mengetik <code>/model &lt;id&gt;</code> di kolom input.
+212	Mode izin
+213	acceptEdits · terima edit otomatis
+214	auto · tentukan otomatis
+215	plan · hanya rencana, tanpa eksekusi
+216	/sdcard/direktori/tertentu
+217	Ambang pemadatan otomatis (token)
+218	Riwayat diringkas otomatis saat penggunaan mendekati nilai ini. Kosongkan berarti tidak ikut campur; Anda juga bisa mengetik <code>/autocompact &lt;n&gt;k</code> di kolom input.
+219	Status runtime
+220	Jalankan doctor
+221	Alat
+222	Keterampilan
+223	Subagen
+224	Server MCP
+225	Kueri MCP
+226	Plugin
+227	Sesi dan pengaturan
+228	Menghubungkan…
+229	Penjelajah file
+230	Palet perintah
+231	Lainnya
+232	Lampirkan gambar atau file
+233	Sela
+234	Kirim
+235	Tutup
+236	Endpoint
+237	Direktori induk
+238	Filter direktori ini…
+239	Item tersembunyi
+240	Pilih file…
+241	Sisipkan ke kolom input
+242	Sesi baru
+243	Lepas untuk melampirkan
+244	Gateway
+245	Runtime
+246	tidak ada
+247	Penyedia
+248	Upstream
+249	Kredensial
+250	Login resmi
+251	API Key sudah diatur
+252	Belum diatur
+253	Membuat
+254	berjalan
+255	menganggur
+256	 · {n} dalam antrean
+257	Ruang kerja
+258	Memadatkan konteks…
+259	Konteks dipadatkan: {pre} → {post} token
+260	Konteks dipadatkan
+261	Dihentikan — {n} ditahan, tidak akan dikirim otomatis · ketuk ⚡ untuk mengirim
+262	Kirim yang ini
+263	Dalam antrean
+264	Dijeda
+265	Kirim sekarang
+266	Batalkan
+267	Tampilan
+268	Ikuti sistem
+269	Durasi {d}
+270	Memverifikasi
+271	Rusak
+272	Perbaiki
+273	Verifikasi
+274	Perbaiki devkit?\n\nBagian dari versi yang sedang Anda pasang akan diunduh ulang (dapat dilanjutkan) dan dipasang ulang; layanan dijeda 1–2 menit selama pemasangan.\nApa pun yang Anda pasang ke devkit dengan pip / npm -g akan dipertahankan.
+275	Batal pilih
+276	Pilih
+277	Kembali ke sesi
+278	Tempat sampah
+279	Batal pilih semua
+280	Pilih semua
+281	{n} dipilih
+282	Ekspor yang dipilih
+283	Hapus yang dipilih
+284	Sesi yang dihapus disimpan di sini selama {n} hari, lalu dihapus otomatis.
+285	Kosongkan tempat sampah
+286	Tempat sampah kosong.
+287	Dihapus {time}
+288	Pulihkan
+289	Hapus permanen
+290	Mengimpor…
+291	Berhasil mengimpor {n} sesi, melewati {m} yang sudah ada
+292	Berhasil mengimpor {n} sesi
+293	Gagal mengimpor: {msg}
+294	Transkrip sesi mungkin berisi kunci, token, atau konten file yang pernah Anda tempel. Kirim arsip hasil ekspor hanya ke tempat yang Anda percaya. Lanjutkan?
+295	Gagal mengekspor: {msg}
+296	Berhasil mengekspor {n} sesi: {file}
+297	Pindahkan {n} sesi yang dipilih ke tempat sampah? Dapat dipulihkan dalam {d} hari.
+298	{n} dihapus, {m} sedang dibuat dan tidak dihapus
+299	Dipindahkan ke tempat sampah
+300	Hapus permanen semua {n} sesi di tempat sampah? Tidak dapat dipulihkan.
+301	Gagal memulihkan: {msg}
+302	Sesi dengan nama yang sama sudah ada
+303	Sedang dihapus permanen, tidak dapat dipulihkan
+304	Sesi ini tidak ada di tempat sampah
+305	Menghapus permanen (menunggu penyimpanan pulih)
+306	Dipulihkan
+307	Hapus permanen sesi ini? Tidak dapat dipulihkan.
+308	Dipindahkan ke tempat sampah (dapat dipulihkan dalam {d} hari)
+309	Dinonaktifkan
+310	Nonaktifkan
+311	Aktifkan
+312	Copot
+313	Dibatalkan
+314	Gagal memasang: {msg}
+315	Belum ada skill di ~/.claude/skills. Plugin juga bisa membawa skill sendiri.
+316	Konektor akun
+317	Belum ada server MCP.
+318	Skill {name} dipasang
+319	Gagal menambahkan: {msg}
+320	{name} ditambahkan
+321	Copot plugin {name}?
+322	Hapus skill {name}? Seluruh foldernya akan dihapus.
+323	Hapus server MCP {name}?
+324	Mode aman: konfigurasi kustom (CLAUDE.md, skill, plugin, hook, MCP) tidak dimuat
+325	Keluar dari mode aman
+326	Mode aman aktif, berlaku pada pesan berikutnya
+327	Mode aman nonaktif, berlaku pada pesan berikutnya
+328	Mengemas log…
+329	Gagal membagikan: {msg}
+330	Mode aman
+331	Log
+332	Versi ini tidak memiliki catatan perbaikan.
+333	Belum ada catatan. Pemasangan, verifikasi, perbaikan, dan pemulihan saat mulai akan dicatat di sini.
+334	Direset {time}
+335	5 jam
+336	Mingguan
+337	Kuota baru saja diperbarui
+338	Kuota diperbarui {n} menit lalu (disegarkan setelah setiap giliran percakapan)
+339	Ekstensi
+340	Impor
+341	Pemecahan masalah
+342	Catatan perbaikan
+343	Pasang skill dari zip
+344	Memeriksa… (setiap server diuji koneksinya satu per satu, tunggu beberapa detik)
+345	Tambah server MCP
+346	Nama (huruf, angka, - _ .)
+347	Perintah (stdio) atau URL (http / sse)
+348	Variabel lingkungan / header, opsional, dipisahkan koma (KEY=nilai atau Header: nilai)
+349	Buka / edit
+350	Buka
+351	Ada perubahan yang belum disimpan, buang?
+352	Tidak ada pratinjau bawaan untuk file jenis ini.
+353	Buka sebagai teks
+354	File terlalu besar ({size}), unduh untuk melihatnya.
+355	Edit
+356	Pratinjau
+357	Bungkus teks
+358	Gagal menyimpan: {msg}
+359	Kata sandi salah, coba lagi:
+360	PDF ini memerlukan kata sandi:
+361	Tidak dapat membuka PDF: {msg}
+362	Gagal memuat komponen terminal: {msg}
+363	Tidak dapat membuka terminal: {msg}
+364	Program pseudo-terminal tidak ditemukan (ptyhost / python3)
+365	Gagal membuat terminal baru: {msg}
+366	Tutup terminal ini? Program yang sedang berjalan di dalamnya akan dihentikan.
+367	[proses keluar, kode {code}]
+368	[koneksi ke gateway terputus]
+369	Tempel ke terminal:
+370	Teks yang dipilih disalin
+371	Semua disalin
+372	Terminal
+373	Lihat sebagai teks (pilih dan salin)
+374	Terminal baru
+375	Tekan lama untuk memilih teks
+376	Buka di penampil
+377	Lokasi ini dilindungi dan tidak dapat dibuka di sini: {p}
+378	File tidak ditemukan: {p}
+379	Tidak dapat membuka: {msg}
+380	Unduhan sekitar {a}, setelah dipasang sekitar {b}
+381	Belum dipasang
+382	Belum ada versi yang cocok untuk devkit Anda saat ini
+383	Memasang ke devkit…
+384	Terpasang
+385	Devkit telah diperbarui, perlu dipasang ulang
+386	Pemasangan tidak lengkap, perlu dipasang ulang
+387	Gagal memasang
+388	Batal
+389	Pasang ulang
+390	Tidak dapat mengambil daftar komponen: {msg}
+391	Belum ada komponen yang bisa dipasang.
+392	Sudah dicopot
+393	Browser
+394	Komponen opsional
+395	Komunitas
+396	Belum diverifikasi di perangkat nyata
+397	Sebagian daftar komponen tidak bisa diambil: {msg}
+398	Belum ada yang memverifikasi {name} di perangkat nyata; bisa jadi gagal dipasang atau tidak berfungsi. Tetap pasang?
+399	Hanya untuk perangkat Snapdragon (GPU Adreno) — tidak didukung di perangkat ini
+400	Khusus Snapdragon
+401	Pasang dulu: {names}
+402	Dibutuhkan oleh {names} — copot dulu komponen itu
+403	Sudah masuk ke GitHub; git push sudah dikonfigurasi
+404	Sudah masuk ke GitHub, tetapi kredensial git belum diatur. Jalankan gh auth setup-git di terminal
+405	Meminta kode sekali pakai dari GitHub…
+406	Masukkan kode sekali pakai ini di browser. Proses di sini selesai otomatis setelah Anda mengizinkan:
+407	Salin dan buka browser
+408	Saat ini
+409	Login kedaluwarsa
+410	Beralih ke ini
+411	Keluar
+412	Belum masuk ke GitHub. Setelah masuk, gh dan git push siap dipakai.
+413	Kode sekali pakai sudah kedaluwarsa, silakan masuk lagi
+414	Masuk dengan akun lain
+415	Masuk ke GitHub
+416	Kode sekali pakai sudah disalin — tempel di halaman yang terbuka
+417	Keluar dari akun GitHub {name}? gh akan menghapus token yang tersimpan.
+418	Tanya tiap kali
+419	Terima edit otomatis
+420	Hanya rencana
+421	Otomatis
+422	Jangan tanya
+423	Izinkan semua
+424	… ({n} baris total)
+425	Atau tulis jawaban Anda sendiri…
+426	Path terkait: {p}
+427	Alasan: {r}
+428	Setujui, konfirmasi tiap langkah
+429	Setujui, terima edit otomatis
+430	Ubah lagi ▾
+431	Kirim jawaban
+432	Jangan jawab ▾
+433	Izinkan
+434	Selalu izinkan
+435	Izinkan, jangan tanya lagi soal edit
+436	Tolak ▾
+437	Rencana menunggu persetujuan
+438	Perlu konfirmasi
+439	Kirim masukan
+440	Tolak
+441	Tolak dan hentikan
+442	Pilih salah satu opsi atau tulis jawaban Anda dulu
+443	✓ Rencana disetujui
+444	✓ Sudah dijawab
+445	✓ Diizinkan (selalu)
+446	✓ Diizinkan
+447	✗ Ditolak dan dihentikan
+448	✗ Ditolak
+449	Ditarik kembali
+450	Dihentikan (giliran ini selesai)
+451	Kedaluwarsa
+452	Mode izin diubah ke "Tanya tiap kali", sama seperti bawaan resmi: Claude akan bertanya sebelum mengubah file atau menjalankan perintah. Untuk kembali ke "Izinkan semua", ketuk label izin di bawah.
+453	Claude menunggu konfirmasi Anda
+454	Lihat
+455	{n} lagi
+456	Izinkan semua
+457	Menunggu konfirmasi Anda…
+458	Membaca file tanpa bertanya; bertanya sebelum mengubah file, menjalankan perintah, atau mengakses jaringan
+459	Mengubah file tanpa bertanya; tetap bertanya sebelum menjalankan perintah
+460	Hanya baca dan menyusun rencana; bertindak setelah Anda menyetujui
+461	Beralih ke "{m}" — langsung berlaku di giliran ini
+462	Beralih ke "{m}"
+463	Ubah mode izin
+464	default · tanya tiap kali (default)
+465	dontAsk · jangan tanya (tolak semua yang perlu konfirmasi)
+466	bypassPermissions · izinkan semua
+467	↩ Dikembalikan untuk revisi
+468	Masuk lewat terminal
+469	Tempel kode otorisasi (atau URL lengkap halaman callback)
+470	Kirim kode
+471	Tempel kode otorisasi terlebih dahulu.
+472	Terkirim — menunggu agy menyelesaikan proses masuk…
+473	Gagal mengirim
+474	Proses masuk sudah berakhir. Silakan mulai masuk kembali.
+475	Kode otorisasi kosong.
+476	Kredensial lokal sudah dihapus, tetapi pemeriksaan masih menunjukkan status masuk (mungkin tersimpan di tempat lain). Jalankan agy sekali di terminal dalam aplikasi lalu jalankan /logout.
+477	Berhasil keluar dari akun Google.
+478	Memang tidak ada kredensial masuk lokal.
+479	Alat pengembang
+480	Dokumen & perkantoran
+481	Gambar, audio & video
+482	Komputasi ilmiah
+483	Desain elektronik
+484	3D & pemodelan
+485	Inferensi AI
+486	GPU & driver
+487	Jaringan
+488	Semua
+489	Terpasang
+490	Perlu pembaruan
+491	Diaktifkan
+492	Resmi
+493	Dari komponen
+494	Dipasang sendiri
+495	Tidak terhubung
+496	Lokal
+497	Remote
+498	Notifikasi
+499	Beri tahu saat tugas selesai (hanya dikirim saat aplikasi di latar belakang)
+500	Beri tahu saat menunggu konfirmasi Anda (perintah, rencana, pertanyaan pilihan; dari notifikasi Anda hanya bisa menolak — untuk mengizinkan, buka aplikasi, baca permintaan lengkapnya, lalu ketuk)
+501	Buka pengaturan notifikasi sistem
+502	Notifikasi untuk aplikasi ini dimatikan di pengaturan sistem, sehingga tombol di atas tidak berfungsi.
+503	Salah satu jenis notifikasi ("Menunggu konfirmasi" atau "Tugas selesai") dimatikan di pengaturan sistem.
+504	Giliran ini tidak selesai: aplikasi dimatikan oleh sistem saat di latar belakang (dimulai {when}).
+505	Sesi belum sempat dibuat, jadi Claude tidak menerima pesan ini. Ketuk "Kirim ulang" untuk mengembalikannya ke kolom input.
+506	Lanjutkan
+507	Abaikan
+508	Giliran sebelumnya terputus oleh sistem. Silakan lanjutkan dari titik terputus dan selesaikan.
+509	Giliran sebelumnya terputus oleh sistem; {n} pesan dalam antrean ditahan dan tidak akan terkirim otomatis · ketuk ⚡ untuk mengirim
+510	Tersimpan: {name}
+511	File tidak ditemukan
+512	Tidak ada pemilih file yang tersedia di sistem ini
+513	Berhasil mengekspor {n} sesi
+514	Simpan ke…
+515	Bagikan…
+516	Gagal membagikan
+517	Sebelum mulai, hubungkan model dulu (pilih salah satu dari dua cara):
+518	Masuk
+519	Pilih penyedia dan isi key
+520	Kedua cara ada di ☰ → Pengaturan → Penyedia, dan bisa diganti kapan saja.
+521	Seret untuk mengubah lebar, ketuk dua kali untuk mengatur ulang
+522	File baru
+523	Folder baru
+524	Sudah ada file atau folder dengan nama itu
+525	Operasi gagal: {msg}
+526	Nama folder baru
+527	Nama file baru (ubah ekstensinya untuk jenis lain)
+528	Teks baru
+529	Nama tidak boleh mengandung /
+530	Ganti nama menjadi
+531	Pengelola memori
+532	Daftar izin: satu nama paket per baris, misalnya com.tencent.mm
+533	Simpan daftar izin
+534	Periksa memori
+535	Bersihkan sekarang
+536	Aktifkan pengelola memori?\n\nSetelah aktif, pembersihan akan menghentikan aplikasi latar belakang di luar daftar izin. Aplikasi tersebut tetap berhenti sampai Anda membukanya lagi atau sistem membangunkannya, jadi Anda mungkin tidak menerima pesannya selama itu. Tambahkan aplikasi yang pesannya harus selalu masuk (misalnya aplikasi chat) ke daftar izin.
+537	✓ Aktif
+538	✓ Nonaktif
+539	Bukan nama paket yang valid: {list}
+540	✓ Daftar izin tersimpan ({n})
+541	Menghitung…
+542	{avail} tersedia dari {total}. Aplikasi latar belakang yang dapat dihentikan: {n}, sekitar {sum}: {list}
+543	Aktifkan tombol di atas dulu
+544	Membersihkan…
+545	✓ {n} dihentikan, memori tersedia {a} → {b}
+546	Tidak ada aplikasi latar belakang yang dapat dihentikan
+547	Data runtime dihapus
+548	(saat ini — tidak ada dalam daftar penyedia)
+549	Alamat endpoint harus diawali dengan http:// atau https://
+550	Penyedia tidak ditemukan
+551	Login akun tidak perlu menguji key — cukup lihat status masuk
+552	Key belum diisi
+553	Tidak dapat terhubung: {err}
+554	Bukan file zip
+555	Direktori zip rusak
+556	Metode kompresi tidak didukung: {name}
+557	Tidak ada sesi untuk diekspor
+558	manifest.json tidak ada — ini bukan arsip sesi
+559	(Percakapan sebelumnya telah dipadatkan menjadi ringkasan)
+560	Devkit belum terpasang dengan lengkap (atau dipasang dari file lokal tanpa identitas versi), jadi komponen tidak dapat dipasang
+561	Komponen tidak ditemukan
+562	Komponen ini hanya berfungsi di perangkat Qualcomm Snapdragon (GPU Adreno), tidak dapat digunakan di perangkat ini
+563	Belum ada versi komponen ini untuk devkit Anda saat ini. Perbarui devkit atau coba lagi nanti
+564	Ruang penyimpanan tidak cukup: perlu sekitar {n} MB
+565	File yang diunduh gagal verifikasi (sudah dihapus; mencoba lagi akan mengunduhnya ulang)
+566	File hilang dari paket komponen: {file}
+567	File dalam paket komponen gagal verifikasi: {file}
+568	Sedang menempatkan file ke devkit — langkah ini tidak boleh terputus
+569	gh belum terpasang
+570	gh keluar dengan kode {code}
+571	Kesalahan internal: {err}
+572	Tidak mendapatkan URL masuk
+573	API key belum dikonfigurasi. Isi key {name} di Pengaturan.
+574	cc-mem tidak ditemukan
+575	Di build pengembangan, Shizuku dikelola oleh aplikasi Shizuku sendiri (priv lewat rish)
+576	Waktu habis
+577	Nomor versi tidak sesuai: {v}
+578	Versi baru gagal dalam uji coba (--version menghasilkan "{v}")
+579	Tidak ada versi baru untuk dipasang, periksa pembaruan dulu
+580	Tidak didukung di build pengembangan: {op}
+581	Nama hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung
+582	Perintah atau alamat belum diisi
+583	Arsip tidak berisi SKILL.md
+584	Nama skill tidak valid
+585	Skill bernama "{name}" sudah ada, hapus yang lama dulu
+586	Penyedia ini sedang dipakai. Tunggu sampai giliran ini selesai sebelum menghapusnya.
+587	Giliran ini masih diproses. Tunggu sampai selesai sebelum mengganti penyedia (penggantian akan menukar kunci dan model yang sedang dipakai).
+588	Sesi ini masih diproses.
+589	"{name}" belum diisi Key. Isi dan simpan di Pengaturan → Penyedia, atau ganti ke penyedia lain.
+590	Pesan dalam antrean terlalu banyak.
+591	Operasi tidak dikenal
+592	Giliran ini masih diproses. Keluar akun setelah selesai.
+593	Giliran ini sudah berakhir
+594	Item ini sudah dijawab
+595	Sudah diizinkan, periksa lagi saat boot berikutnya
+596	Baik, akan diperiksa lagi setelah boot berikutnya.
+597	Ada {n} sesi lain yang sedang berjalan
+598	Sesi lain menunggu konfirmasi Anda · buka daftar sesi
+599	Batas sesi berjalan bersamaan tercapai ({max}); akan dikirim bergiliran saat ada slot · {n} menunggu
+600	Batas sesi berjalan bersamaan tercapai. Sudah diantrekan dan akan dikirim saat ada slot
+601	Menunggu konfirmasi Anda
+602	Maksimal sesi berjalan bersamaan
+603	Tidak tersedia
+604	Per bulan
+605	Input {i} · Output {o} · Cache {c}
+606	Token hari ini
+607	Total token
+608	Pencatatan dimulai setelah satu giliran selesai dengan penyedia ini
+609	Diubah
+610	File baru
+611	Diganti nama
+612	Konflik
+613	Biner
+614	Folder ini belum menjadi repositori git.
+615	Buat repositori di sini
+616	Repositori dibuat
+617	{n} file berubah
+618	Tidak ada perubahan
+619	Area kerja bersih: tidak ada perubahan sejak commit terakhir.
+620	Ketuk file untuk melihat baris mana yang berubah
+621	Kembalikan file ini ke kondisi commit terakhir
+622	Pesan commit: apa yang diubah (wajib)
+623	Commit {n} file yang dipilih
+624	{f} adalah file baru, mengurungkannya berarti menghapusnya. Yakin?
+625	Kembalikan {f} ke kondisi commit terakhir? Perubahan yang belum di-commit pada file ini akan hilang.
+626	Diurungkan
+627	Silakan lihat perubahan pada file berikut di {root}, tulis pesan commit singkat, lalu commit hanya file tersebut: {files}
+628	Tulis pesan commit
+629	Sudah di-commit
+630	Sebelum commit pertama, beri tahu git nama dan email Anda (masuk ke catatan commit dan disimpan di perangkat ini).
+631	Nama
+632	Email
+633	Simpan dan commit
+634	Tidak ada perbedaan
+635	File biner, tidak bisa dibandingkan baris per baris
+636	← Kembali ke commit ini
+637	← Kembali ke daftar perubahan
+638	Riwayat file ini
+639	Terlalu banyak perubahan, hanya bagian awal yang ditampilkan
+640	Belum ada commit.
+641	Hanya menampilkan riwayat {f}
+642	Lihat semua
+643	Muat lebih banyak
+644	← Kembali ke riwayat
+645	Lihat diff seluruh commit
+646	Diff
+647	Riwayat
+648	Sama seperti commit terakhir
+649	Masih ada perubahan yang belum disimpan; yang dibandingkan di sini adalah versi di disk dengan commit terakhir.
+650	Path tidak ada
+651	Nama dan email git belum diatur (dipakai untuk mencantumkan nama di catatan commit).
+652	Di-commit {hash}
+653	Nama dan email wajib diisi
+654	Versi (git)
+655	Perubahan
+656	Versi
+657	{n} karakter dipilih
+658	Mulai menulis…
+659	Tebal
+660	Miring
+661	Coret
+662	Kode
+663	Teks tautan
+664	Deskripsi gambar
+665	Path gambar
+666	Ulangi
+667	Judul
+668	Kutipan
+669	Daftar berbutir
+670	Daftar bernomor
+671	Daftar tugas
+672	Tautan
+673	Gambar
+674	Garis pemisah
+675	Cari dan ganti
+676	Cari
+677	Ganti
+678	Berikutnya
+679	Sebelumnya
+680	Bedakan huruf besar-kecil
+681	Regex
+682	Kata utuh
+683	Ganti semua
+684	Ada perubahan yang belum disimpan dari terakhir kali ({time}). Pulihkan?\nOK: pulihkan\nBatal: buang draf
+685	Editor gagal dimuat, beralih ke teks biasa: {msg}
+686	Semua proyek
+687	Proyek ini ({name})
+688	Ubah
+689	Simpan perubahan
+690	Baterai
+691	Jam
+692	Hari
+693	Minggu
+694	Perkiraan sistem (perlu Shizuku)
+695	24 jam terakhir
+696	14 hari terakhir
+697	12 minggu terakhir
+698	CPU aplikasi {d}
+699	Latar depan {d}
+700	Layar menyala {d}
+701	Konsumsi baterai perangkat {p}
+702	Level baterai
+703	Mengisi daya
+704	Konsumsi baterai perangkat
+705	Waktu CPU aplikasi
+706	Waktu layar menyala
+707	Layar menyala
+708	Aplikasi di latar depan
+709	Perekaman baru dimulai — sampel diambil setiap 5 menit. Periksa lagi nanti.
+710	Baterai {p}
+711	Mengisi daya
+712	Memakai baterai
+713	Perkiraan sistem (sejak pengisian penuh terakhir, {ago}): aplikasi ini memakai sekitar {mah} mAh, {pct} dari {used} mAh yang digunakan perangkat; {scr} mAh di antaranya adalah layar. Peringkat {rank} dari {n} aplikasi.
+714	Perkiraan sistem (sejak pengisian penuh terakhir, {ago}): perangkat memakai {used} mAh; tidak ada data untuk aplikasi ini.
+715	Android membebankan daya layar ke aplikasi yang sedang di latar depan, jadi makin lama aplikasi dibuka makin tinggi peringkatnya; bagian CPU-lah yang benar-benar dipakai aplikasi untuk bekerja. Diperiksa {time}.
+716	Sedang menanyakan ke sistem…
+717	Tidak bisa diambil: {msg} (siapkan Shizuku di atas dulu)
+718	Tidak ada data
+719	Hari ini
+720	7 hari terakhir
+721	30 hari terakhir
+722	Sematkan
+723	Lepas sematan
+724	Cari isi percakapan…
+725	Mencari isi percakapan…
+726	Tidak ada sesi yang memuat "{q}".
+727	{n} kecocokan
+728	Diperbarui {time}
+729	Dibuat {time}
+730	Ganti atau buat cabang
+731	Belum ada cabang upstream
+732	Periksa apakah ada commit baru di remote (file Anda tidak diubah)
+733	Fetch
+734	Ambil commit baru dari remote (hanya fast-forward)
+735	Pull
+736	Kirim commit lokal baru ke remote
+737	Push
+738	Push pertama {b}: cabang dengan nama yang sama akan dibuat di remote dan ditautkan. Lanjutkan?
+739	Minta Claude menggabungkan commit dari remote?
+740	Cabang saat ini di {root} sudah bercabang dari remote. Tolong jalankan git fetch dulu, beri tahu commit apa saja di masing-masing sisi, lalu gabungkan commit dari remote (gunakan rebase jika bisa; jika ada konflik, berhenti dan tanya saya dulu), dan terakhir beri tahu hasilnya. Jangan push.
+741	Dihapus di remote
+742	Checkout
+743	Ganti
+744	Nama cabang baru, mis. fix/login
+745	Buat dan pindah
+746	Cabang baru dimulai dari commit saat ini; perubahan yang belum di-commit ikut terbawa.
+747	Cabang lokal
+748	Belum ada commit, jadi belum ada cabang.
+749	Cabang hanya di remote
+750	Repositori ini belum punya remote, jadi push dan pull tidak tersedia.
+751	Berpindah
+752	Isi nama cabang
+753	{n} baris dihapus di sini
+754	Baris {n} baru ditambahkan (tidak ada di commit terakhir)
+755	{n} baris dihapus di sini:
+756	Diubah; pada commit terakhir isinya:
+757	Lihat diff seluruh file
+758	Tidak terhubung setelah tiga menit; jaringan mungkin bermasalah.
+759	Remote meminta Anda masuk. Untuk repositori GitHub, masuk sekali di "Ekstensi → GitHub" (ini juga menyiapkan push https git); untuk situs lain, atur kredensial di terminal.
+760	Kunci SSH tidak diterima. Tambahkan kunci publik perangkat ini ke akun remote, atau ganti URL remote ke https lalu masuk dengan GitHub.
+761	Tidak dapat menjangkau remote. Periksa jaringan atau proxy Anda.
+762	Remote memiliki commit yang belum ada di lokal. Pull dulu, lalu push.
+763	Lokal dan remote masing-masing punya commit baru (sudah bercabang), jadi fast-forward tidak bisa dilakukan. Anda bisa meminta Claude melakukan merge atau rebase.
+764	Perubahan yang belum di-commit akan tertimpa. Commit atau buang file tersebut dulu, lalu coba lagi.
+765	Repositori ini belum punya remote.
+766	Cabang saat ini belum punya upstream. Push sekali untuk menautkannya.
+767	Masih ada konflik yang belum diselesaikan. Selesaikan dulu sebelum pull.
+768	Anda tidak sedang di cabang mana pun. Pindah ke salah satu cabang sebelum push.
+769	Selesai fetch: ada {n} commit baru di remote
+770	Selesai fetch: tidak ada commit baru
+771	Sudah yang terbaru
+772	Selesai pull
+773	Tidak ada commit untuk di-push
+774	Selesai push
+775	Nama cabang tidak valid
+776	Masih ada konflik yang belum diselesaikan. Selesaikan dulu sebelum berganti.
+777	Berpindah ke {b} ({n} perubahan yang belum di-commit ikut terbawa)
+778	Berpindah ke {b}
+779	Cabang
+780	Tidak menemukan "{q}" di pesan yang dimuat
+781	Pilih file devkit yang sudah diunduh untuk dipasang
+782	File lokal…
+783	Log perintah istimewa
+784	Belum ada perintah yang dijalankan lewat priv
+785	{n} entri terakhir (terbaru di atas). Hanya disimpan di perangkat ini, tidak diunggah.
+786	Tangkapan layar dalam {n} detik — sekarang Anda bisa beralih ke aplikasi yang ingin ditangkap
+787	Tangkapan layar dilampirkan
+788	Gagal mengambil tangkapan layar (apakah Shizuku tersedia? Pengaturan → Shizuku)
+789	Tangkapan layar selesai
+790	Konversi ke PDF dengan LibreOffice untuk melihat
+791	Tata letak asli
+792	Dokumen ini tidak bisa dibaca: {msg}
+793	(Dokumen kosong)
+794	Spreadsheet ini tidak bisa dibaca: {msg}
+795	(Lembar ini kosong)
+796	Lembar terlalu besar; hanya menampilkan {r} baris dan {c} kolom pertama. Untuk isi lengkap, gunakan "Tata letak asli" atau unduh lalu buka dengan aplikasi lain.
+797	Tata letak web
+798	Mengonversi ke PDF dengan LibreOffice…
+799	Pembukaan pertama akan lebih lambat; hasilnya akan di-cache
+800	Konversi gagal
+801	File jenis ini perlu dikonversi dengan LibreOffice dulu untuk dilihat, dan LibreOffice tidak tersedia di sini.
+802	Untuk melihat file jenis ini, pasang LibreOffice dulu (unduhan sekitar 190 MB, terpasang sekitar 830 MB). Pasang sekali, setelah itu PPT, Word, dan Excel bisa langsung dibuka.
+803	Pasang LibreOffice
+804	LibreOffice sudah terpasang
+805	LibreOffice gagal dipasang: {msg}
+806	LibreOffice gagal mengonversi
+807	Kustom
+808	Tugas latar belakang berjalan
+809	Sesi tidak ditemukan.
+810	Putaran ini tidak ditemukan di catatan sesi. Segarkan lalu coba lagi.
+811	Menghubungkan
+812	Menyiapkan
+813	Memulai, menghubungkan alat
+814	Terhubung, menunggu keluaran
+815	Kesalahan koneksi, percobaan ulang {a}/{m}
+816	Sedang berpikir
+817	Menulis input {name}
+818	Alur kerja
+819	{d} berlalu
+820	{n} putaran
+821	Hentikan
+822	{n} berjalan di latar belakang
+823	{n} lainnya
+824	{n} lagi
+825	{i} dari {n}
+826	Tugas latar belakang ini sudah berakhir
+827	Pemadatan saat menganggur
+828	Tugas
+829	Tugas selesai
+830	menunggu {ids}
+831	Langkah subagen
+832	Dihentikan
+833	Tidak ada catatan
+834	Perintah:
+835	Tanda tangan indeks tidak valid; ditolak
+836	Indeks tidak bertanda tangan; ditolak
+837	{cmd} keluar dengan kode {code}: {err}
+838	Laporkan di GitHub
+839	Akan membuka halaman Issue baru di GitHub dengan isian berikut yang sudah terisi otomatis; Anda masih bisa mengubahnya sebelum mengirim:
+840	Kode sumber
+841	Buka di browser
+842	Pratinjau tidak bisa dibuka
+843	Pratinjau menampilkan file yang tersimpan di disk. Simpan dulu perubahan Anda, lalu pratinjau?
+844	Catatan pembaruan
+845	Mengerti
+846	Nama
+847	dari {src}
+848	Statistik penggunaan
+849	Laporan bulanan
+850	percakapan
+851	{p} dibanding bulan lalu
+852	Hari aktif
+853	{n} / {d} hari
+854	Rentetan terpanjang
+855	{n} hari
+856	Hari tersibuk · {n}
+857	Hari tersibuk
+858	Pemanggilan alat
+859	{n}
+860	Claude menulis
+861	Harian
+862	Waktu dalam sehari
+863	Paling sering sekitar pukul {h}
+864	Model yang paling sering dipakai
+865	{t} balasan · {i} token dibaca
+866	Kemarin
+867	Minggu ini
+868	Minggu lalu
+869	Bulan ini
+870	Bulan lalu
+871	Perekaman dijeda.
+872	Dicatat langsung sejak {d}.
+873	Data yang lebih awal dihitung ulang dari sesi lama (sesi yang dihapus tidak dapat dipulihkan).
+874	Hanya jumlah dan penggunaan yang dicatat, bukan isi percakapan; data hanya disimpan di perangkat ini.
+875	Menghitung ulang dari sesi lama…
+876	Selesai: {f} file sesi, {n} pesan.
+877	Hitung ulang statistik sebelum {d} dari sesi yang masih ada? Sesi yang dihapus tidak dapat dihitung, jadi angkanya bisa berkurang.
+878	Hapus statistik {m}?
+879	Hapus semua statistik penggunaan? Perekaman akan dimulai ulang dari sekarang.
+880	Bulan sebelumnya
+881	Bulan berikutnya
+882	Simpan gambar
+883	Bagikan
+884	Kelola statistik
+885	Catat statistik penggunaan
+886	Hitung ulang dari sesi lama
+887	Bersihkan bulan ini
+888	Bersihkan semua
+889	Grup QQ
+890	Ketuk untuk menyalin nomor grup
+891	Kode QR
+892	Sembunyikan kode QR
+893	Kode QR grup QQ
+894	Diskusi
+895	Laporkan masalah
+896	Ikut berkontribusi
+897	Nomor grup {n} disalin
+898	Grup & kontribusi
+899	Komunitas & masukan
+900	Belum terpasang: {msg}
+901	Bukan zip, juga bukan SKILL.md dengan name
+902	Skill dengan nama ini sudah ada
+903	Komponen ini hanya berfungsi di perangkat dengan GPU ARM Mali (Dimensity, Exynos, dll.), tidak bisa dipakai di perangkat ini
+904	Hanya untuk perangkat dengan GPU ARM Mali (Dimensity, Exynos, dll.); tidak bisa dipakai di perangkat ini
+905	Khusus Mali
+906	Alat perangkat
+907	Saat dipanggil, konfirmasinya sama seperti alat lain, mengikuti mode izin yang Anda pilih. Tindakan yang membuka aplikasi lain hanya mengisinya lebih dulu; menyimpan, mengirim, atau menelepon tetap Anda ketuk sendiri di aplikasi itu.
+908	Membaca layar dan mengetuk (aksesibilitas)
+909	Nonaktif (default)
+910	Aktif otomatis saat dipakai, nonaktif saat menganggur (aktifkan Shizuku dulu)
+911	Selalu aktif (lebih boros baterai)
+912	Nonaktif otomatis setelah menganggur (menit)
+913	Buka pengaturan aksesibilitas sistem
+914	Layanan aksesibilitas: terhubung
+915	Layanan aksesibilitas: nonaktif
+916	Layanan aksesibilitas: sedang nonaktif (diaktifkan saat dibutuhkan)
+917	Status perangkat
+918	Kirim notifikasi
+919	Baca papan klip
+920	Tulis papan klip
+921	Buka aplikasi / tautan / kalender…
+922	Bagikan file
+923	Daftar aplikasi terpasang
+924	Baca layar
+925	Ketuk
+926	Geser / gulir
+927	Ketik teks
+928	Tombol kembali / beranda, dll.
+929	Tangkapan layar
+930	Model & intensitas berpikir
+931	Intensitas berpikir
+932	Cari model
+933	Model ini tidak punya pilihan intensitas berpikir
+934	Terakhir dipakai
+935	Semua {n}
+936	Tidak ada model yang cocok
+937	Native · Ikuti sistem
+938	Native · Terang
+939	Native · Gelap
+940	Seeker · Ikuti sistem
+941	Seeker · Terang
+942	Seeker · Gelap
+943	Panel Git
+944	Mulai Shizuku sekali ketuk (debug nirkabel)
+945	Claude mencari kode dan melihat diff
+946	Mengompilasi program native
+947	Membangun APK
+948	Debug USB
+949	Komponen GPU (Blender, browser, dll.)
+950	Pemrosesan audio dan video
+951	Penataan huruf, analisis tabel, pemrosesan gambar
+952	Wajib
+953	Pustaka bersama
+954	Memakai {b}
+955	Yang memakainya di aplikasi: {list}
+956	Bergantung pada: {list}
+957	Dipakai oleh modul berikut: {list}
+958	Sedang memakainya: {list}
+959	{n} perintah, {p} paket
+960	Sumber: repositori resmi Termux · snapshot {s}
+961	{names} masih memerlukannya, copot dulu
+962	Copot modul ini? Perintahnya akan dihapus dari devkit, sedangkan file yang masih dipakai modul atau komponen lain akan dibiarkan. Anda bisa memasangnya lagi kapan saja.
+963	Akan ikut terpasang: {list}. Lanjutkan?
+964	Pasang modul devkit ini dulu: {names} (di bagian "Modul devkit" di atas halaman Ekstensi)
+965	Tidak ada modul ini: {id}
+966	Ini devkit paket utuh, tidak ada modul untuk dipasang
+967	Modul lain sedang dipasang, coba lagi setelah selesai
+968	Devkit dipasang dari file lokal, jadi tidak ada Release yang bisa dipakai untuk mengunduh modul. Perbarui devkit sekali di Pengaturan dulu
+969	Ruang penyimpanan tidak cukup: perlu sekitar {need} MB, tersisa {free} MB
+970	Paket modul kekurangan file: {file}
+971	File di paket modul gagal verifikasi: {file}
+972	Ini devkit paket utuh, tidak ada modul untuk dicopot
+973	Modul dasar tidak bisa dicopot
+974	Pustaka bersama mengikuti modul yang memakainya dan tidak bisa dicopot sendiri
+975	Ada modul yang sedang dipasang, coba lagi setelah selesai
+976	Modul devkit
+977	Devkit pengembangan dipecah menjadi modul berdasarkan kegunaan, pasang hanya yang Anda butuhkan. Modul dasar wajib dipasang; pustaka bersama dipasang dan dicopot otomatis mengikuti modul yang memakainya.
+978	Perintah utama:
+979	{n} menunggu · giliran sebelumnya di sesi ini belum sepenuhnya selesai (tugas latar belakang sedang berjalan atau hampir selesai); pesan akan dikirim berurutan setelah itu
+980	Dalam antrean: giliran sebelumnya di sesi ini belum sepenuhnya selesai; pesan akan dikirim setelah itu
+981	Copot devkit pengembangan?\n\nSeluruh devkit akan dihapus, termasuk komponen yang terpasang di dalamnya, modul tambahan, dan apa pun yang Anda pasang dengan pip / npm -g / pkg, lalu kembali ke penyiapan awal untuk memilih sumber unduhan dan modul lagi.\n\nSesi, ruang kerja, login, dan pengaturan tetap dipertahankan. Terminal yang sedang berjalan akan ditutup.
+982	Dipatok {v}
+983	Patok versi…
+984	Versi…
+985	Ikuti kanal (pembaruan otomatis mengikutinya)
+986	Kunci ke satu versi (pembaruan otomatis tidak mengubahnya)
+987	Cari versi
+988	Login, sesi, dan Pengaturan tidak terpengaruh; makin lama versinya, makin mungkin fitur baru tidak ada.
+989	Ikuti {ch}
+990	Kanal stabil resmi
+991	Rilis terbaru, lebih baru dari stable, mungkin kurang stabil
+992	Terpasang
+993	Dikunci
+994	Tidak ada versi yang cocok
+995	Gagal mengambil daftar versi
+996	Sudah diatur seperti ini
+997	Dikunci ke {v}, sedang beralih
+998	Kini mengikuti {ch}
+999	Build dev tidak mendukung penguncian versi (hanya mengikuti stable / latest)
+1000	Lihat detail
+1001	Catatan dan disk tidak cocok di {n} tempat:
+1002	Catatan cocok dengan disk
+1003	Yang perlu dilakukan: 
+1004	Memeriksa…
+1005	Pemeriksaan gagal
+1006	Tidak ada devkit di sini, tidak perlu diperiksa
+1007	Penanda pemasangan devkit (.devkit-ok) tidak ditemukan; devkit mungkin belum selesai dipasang
+1008	Pengaturan → Pembaruan: perbaiki devkit
+1009	Catatan pemasangan komponen "{id}" tidak bisa dibaca
+1010	Pasang ulang komponen ini di halaman Ekstensi
+1011	Komponen "{id}" belum selesai dipasang terakhir kali
+1012	Copot lalu pasang ulang di halaman Ekstensi
+1013	Komponen "{id}" dipasang pada devkit lama; file-nya sudah tidak ada setelah devkit diganti
+1014	Pasang ulang di halaman Ekstensi (atau nanti saat dibutuhkan)
+1015	Catatan komponen "{id}" berisi {n} path dengan format salah
+1016	Kirim paket diagnostik ke pengembang
+1017	Perintah komponen "{id}" sudah tidak ada: {cmds}
+1018	Komponen "{id}" kehilangan {n} dari {total} file
+1019	{n} entri daftar paket menunjuk ke path di luar aplikasi ini
+1020	{n} paket tidak lengkap ({m} file hilang)
+1021	Modul "{name}" ditandai terpasang tetapi tidak punya manifes
+1022	Copot lalu pasang ulang di Ekstensi → Modul devkit
+1023	Modul "{name}" belum selesai dipasang terakhir kali
+1024	Pasang ulang di Ekstensi → Modul devkit
+1025	Modul "{name}" tidak punya daftar file (FILES); mencopotnya akan menyisakan file
+1026	Modul "{name}" kehilangan {n} dari {total} file
+1027	Periksa catatan
+1028	Sesi ini belum tersimpan; hapus setelah satu balasan selesai
+1029	Masih membuat balasan; tunggu selesai lalu hapus
+1030	Tidak ada pesan Anda sebelum balasan ini, jadi tidak bisa dihapus sendiri
+1031	Hapus pertanyaan ini? Claude tidak akan melihatnya lagi (balasannya tetap ada).
+1032	Hapus balasan ini? Panggilan alat dan hasilnya ikut terhapus, dan Claude tidak akan melihatnya lagi.
+1033	Enter langsung mengirim
+1034	Enter membuat baris baru; Ctrl + Enter atau tombol kirim untuk mengirim
+1035	Sesi ini sedang membuat balasan. Tunggu selesai lalu hapus.
+1036	Tidak ada yang bisa dihapus untuk pesan ini di catatan sesi.
+1037	Hanya penghapusan terakhir yang bisa dibatalkan.
+1038	Cadangan sudah tidak ada.
+1039	Sesi punya konten baru setelah penghapusan, jadi tidak bisa dibatalkan.
+1040	Tombol Enter
+1041	Kirim (Shift + Enter untuk baris baru)
+1042	Baris baru (Ctrl + Enter atau tombol kirim untuk mengirim)
+1043	Penggunaan
+1044	Sesuaikan item tetap…
+1045	Ciutkan bilah samping
+1046	Percakapan baru
+1047	Percakapan
+1048	{n} berjalan
+1049	Lebih lama
+1050	Semua percakapan
+1051	Ekspor
+1052	Hapus (ke tempat sampah)
+1053	Ganti penyedia / akun
+1054	Komunitas · Diskusi
+1055	Umum
+1056	Penyedia & model
+1057	Latar belakang & paralel
+1058	Perangkat & izin
+1059	Keyboard ponsel tidak punya Shift; pilih baris baru jika ingin mengetik banyak baris
+1060	Item tetap bilah samping
+1061	Sisanya ada di "Lainnya"
+1062	Pembaruan otomatis
+1063	Paket diagnostik
+1064	Apakah komponen, modul, daftar paket, dan disk sudah cocok
+1065	Apa saja yang dilakukan pemasangan, verifikasi, dan perbaikan
+1066	Cari perintah, alat, keterampilan…
+1067	Cari bantuan…
+1068	Tidak ada berbagi sistem di sini; sudah disalin ke papan klip
+1069	Berjalan
+1070	Pilih beberapa
+1071	Impor percakapan (.zip)
+1072	Putuskan sesi saat ini
+1073	{n} modul
+1074	{n} komponen
+1075	Devkit
+1076	Komponen
+1077	Sisa
+1078	Butuh GPU Mali
+1079	Butuh Snapdragon
+1080	Ada pembaruan
+1081	Belum dipasang
+1082	Belum ada versi yang cocok
+1083	Tidak bisa dipakai di perangkat ini
+1084	Terverifikasi di perangkat
+1085	Sedang dipakai: {name}
+1086	Ciutkan
+1087	Detail
+1088	Cukup dengan kecepatan sekarang
+1089	Dengan kecepatan ini akan habis lebih awal
+1090	Kuota mingguan · Akun resmi
+1091	token · {n} giliran
+1092	token · {n} sesi
+1093	Hit cache
+1094	Bulan ini · makin tinggi makin hemat
+1095	Kuota mingguan {p}%
+1096	Hari ini {n} token
+1097	Tanggal
+1098	Giliran
+1099	Tidak terpakai
+1100	Belum ada catatan bulan ini
+1101	CPU aplikasi
+1102	Baterai menunjukkan berapa banyak daya perangkat turun hari ini; CPU adalah waktu aplikasi ini (termasuk Claude dan perintah yang dijalankannya) benar-benar bekerja.
+1103	Pesan
+1104	Giliran balasan
+1105	Token input
+1106	Token output
+1107	Token baca cache
+1108	Tanya
+1109	Sesuai aturan
+1110	Mode izin: {m} · {n} aturan
+1111	Tidak terhubung
+1112	Tekan lama sesi: sematkan, ganti nama, ekspor, hapus
+1113	Pilih, impor, tempat sampah, segarkan, dan putuskan ada di ⋯ di samping judul; untuk satu sesi, ketuk ⋯ di kanannya atau tekan lama.
+1114	Penggunaan harian
+1115	14 hari terakhir · token
+1116	Grafik
+1117	Tabel
+1118	Per model
+1119	Porsi token bulan ini
+1120	Percakapan paling boros
+1121	Rincian
+1122	Buat gambar laporan bulanan
+1123	Ekspor CSV
+1124	Rincian konsumsi daya
+1125	Laporan bulanan
+1126	Edit aturan
+1127	MCP
+1128	Pasang/copot di Ekstensi → MCP
+1129	Kembali
+1130	Penggunaan & daya
+1131	Native
+1132	Qiusuo
+1133	Terang / gelap
+1134	Terang
+1135	Gelap
+1136	Default untuk percakapan baru; bisa diganti sementara di bawah bilah input
+1137	Padatkan saat konteks mencapai jumlah token ini
+1138	Direktori tambahan
+1139	Kuota mingguan
+1140	Per hari / per model / gambar laporan bulanan
+1141	Waktu CPU aplikasi ini dan penurunan daya perangkat
+1142	Tanya saya
+1143	Terima editan
+1144	Rencana
+1145	Otomatis
+1146	Tolak tanpa bertanya
+1147	Tidak dalam proyek
+1148	Tugas terjadwal
+1149	Pembaruan komponen sudah diperiksa
+1150	Proyek
+1151	Bisa memahami gambar
+1152	Kosongkan
+1153	Pindahkan ke proyek…
+1154	Hari ini {t}
+1155	Besok {t}
+1156	Kemarin {t}
+1157	Setiap hari {t}
+1158	Hari kerja {t}
+1159	Setiap {d} {t}
+1160	Hari terakhir setiap bulan {t}
+1161	Setiap tanggal {d} {t}
+1162	Setiap {h} jam ({a}–{b})
+1163	Sekali saja · {d} {t}
+1164	{n} detik
+1165	{m} menit {s} detik
+1166	{n} percakapan
+1167	Direktori sudah tidak ada
+1168	Buat proyek baru
+1169	Satu proyek = satu direktori kerja, dengan instruksi (CLAUDE.md), model default, dan izinnya sendiri. Percakapan yang dibuka di proyek berjalan di direktori ini.
+1170	Belum ada proyek. Buat satu, atau masukkan direktori yang sudah ada.
+1171	Ikuti global
+1172	Belum ada percakapan
+1173	Instruksi · CLAUDE.md
+1174	Otomatis disertakan di setiap percakapan
+1175	Apa proyek ini, cara build, dan aturan-aturannya…
+1176	Pulihkan
+1177	Pengaturan default
+1178	(hanya untuk percakapan baru di proyek ini)
+1179	Model
+1180	.mcp.json milik proyek: {list}
+1181	Tidak ada .mcp.json; memakai yang global
+1182	Buka di penjelajah file
+1183	Memori
+1184	{n} item
+1185	Hal yang dicatat Claude di proyek ini
+1186	Baru
+1187	Aktif
+1188	Nonaktif
+1189	Tidak ada
+1190	Nama proyek
+1191	Ganti warna
+1192	Buka direktori di penjelajah file
+1193	Buka direktori ini di terminal
+1194	Hapus proyek…
+1195	Proyek baru
+1196	Buat di ruang kerja
+1197	Gunakan direktori yang sudah ada
+1198	Percakapan yang sebelumnya dibuka di direktori ini akan dimasukkan otomatis
+1199	Klon dari git
+1200	Masukkan URL repositori; akan dikloning ke ruang kerja
+1201	Instruksi (ditulis ke CLAUDE.md, boleh kosong)
+1202	Buat
+1203	Nama proyek tidak boleh kosong
+1204	Mengkloning…
+1205	Membuat…
+1206	Proyek dibuat
+1207	Hapus proyek "{n}"
+1208	Hapus proyeknya saja; folder dan percakapan tetap disimpan
+1209	Percakapan kembali ke "Tidak dalam proyek"; folder tetap di {p}
+1210	Hapus foldernya juga
+1211	Percakapan masuk tempat sampah (bisa dipulihkan); folder dihapus permanen
+1212	Folder {p} akan dihapus permanen dan tidak bisa dipulihkan. Lanjut?
+1213	Proyek dihapus
+1214	Tanpa proyek
+1215	Sesi ini masih berjalan; pindahkan setelah berhenti
+1216	Pindahkan ke proyek (catatan percakapan ikut pindah ke folder proyek)
+1217	Dipindahkan ke "{n}"
+1218	Dikeluarkan dari proyek
+1219	{n} aktif
+1220	Berikutnya {w}
+1221	Terlewat 1 kali: 
+1222	Belum pernah jalan
+1223	Tidak akan jalan lagi
+1224	Nonaktif
+1225	Sakelar
+1226	Aktif
+1227	Nonaktif
+1228	Belum ada tugas terjadwal. Misalnya, minta ia memeriksa CI setiap pagi.
+1229	Biaya & kuota
+1230	Hari ini {a} / batas harian {b}
+1231	Hari ini {a} · tanpa batas harian
+1232	Ubah batas
+1233	Bulan ini {c} · {n} kali jalan
+1234	Berhasil {a} · gagal {b} · dilewati {c}
+1235	Bangunkan
+1236	Berjalan tepat waktu selama app aktif
+1237	Penghitung waktu ada di gateway: tugas berjalan tepat waktu selama app terbuka atau berjalan di latar belakang. Jika sistem mematikannya atau perangkat mati, jadwalnya terlewat dan ditangani sesuai pengaturan "Jika terlewat" tugas saat Anda membuka app lagi.
+1238	Agar bisa selesai saat layar terkunci, izinkan berjalan di latar belakang dan cegah dibekukan oleh penghemat daya
+1239	Buka Pengaturan
+1240	Ya
+1241	Tidak
+1242	Di mana
+1243	Lanjutkan percakapan yang sama (membawa konteks sebelumnya)
+1244	Percakapan baru setiap kali
+1245	Ikuti proyek / global
+1246	Izin
+1247	Boleh mengubah file di folder proyek
+1248	Hanya izinkan: {l}
+1249	Hanya baca
+1250	; apa pun yang perlu persetujuan Anda dianggap ditolak
+1251	Kondisi
+1252	Hanya di Wi-Fi
+1253	Hanya saat mengisi daya
+1254	Lewati jika baterai di bawah {p}%
+1255	Jalan selama ada koneksi
+1256	Jika ada percakapan lain berjalan
+1257	Antre sampai selesai
+1258	Lewati kali ini
+1259	Tetap jalankan (memakai satu slot paralel)
+1260	Batas
+1261	Tanpa batas biaya
+1262	{n} menit
+1263	Coba lagi {n} kali
+1264	Tanpa coba lagi
+1265	Jika terlewat
+1266	Tanya saya saat dibuka lagi
+1267	Jalankan sekali tepat setelah perangkat menyala
+1268	Lewati
+1269	Beri tahu setiap kali
+1270	Hanya saat gagal
+1271	Hanya jika ada temuan (balasan bukan "{q}")
+1272	Jangan beri tahu
+1273	Simpan hasil sebagai percakapan
+1274	Masa berlaku
+1275	Nonaktif otomatis setelah selesai
+1276	Sampai {d}
+1277	Nonaktif setelah {n} kali jalan (sudah {m} kali)
+1278	Tanpa batas waktu
+1279	Aktif
+1280	Nonaktif
+1281	Tidak berjalan sendiri
+1282	Jeda sementara
+1283	Dijeda sampai {w}; aktif kembali otomatis
+1284	Aktif kembali otomatis
+1285	Jangan jeda
+1286	Lewati jadwal berikutnya
+1287	Jeda 1 hari
+1288	Jeda 1 minggu
+1289	Dijeda
+1290	Yang harus dilakukan
+1291	Cara menjalankan
+1292	Riwayat eksekusi
+1293	Gagal
+1294	Berjalan…
+1295	Jalankan sekarang
+1296	Uji coba
+1297	Coba lagi ke-{n}
+1298	Belum pernah jalan
+1299	Batas harian (USD, 0 = tanpa batas). Saat biaya tugas terjadwal hari itu mencapai angka ini, tugas lain dilewati.
+1300	Jalan susulan dimulai
+1301	Diaktifkan: {f}
+1302	Dinonaktifkan
+1303	Tidak bisa dimulai (kondisi tidak terpenuhi atau kuota hari ini habis; lihat riwayat eksekusi)
+1304	Uji coba dimulai: tidak dicatat; hasilnya di percakapan baru
+1305	Dimulai: sesi muncul di "Terbaru"; setelah selesai Anda diberi tahu sesuai pengaturan
+1306	Duplikat
+1307	(salinan)
+1308	Ekspor JSON (salin ke papan klip)
+1309	Setiap hari pukul {time}
+1310	pada hari tersebut pukul {time}
+1311	Setiap bulan tanggal {day} pukul {time}
+1312	Tanggal {n}
+1313	Hari terakhir
+1314	Setiap {h} jam, hanya antara {a} dan {b}
+1315	Nonaktif otomatis setelah dijalankan.
+1316	Cron lima kolom standar: menit jam tanggal bulan hari.
+1317	Contoh: cek CI setiap pagi
+1318	Apa yang harus dilakukan Claude
+1319	Tulis dengan jelas apa yang harus dilakukan dan bagaimana melaporkannya. Tidak ada yang mengawasi: ia tidak bisa bertanya kepada Anda.
+1320	Ingin "jangan ganggu kalau tidak ada apa-apa"? Minta ia hanya membalas satu kalimat tetap saat tidak menemukan apa pun (misalnya "Semua hijau"), lalu pilih notifikasi di bawah "Hanya saat ada temuan".
+1321	Di mana dijalankan
+1322	Proyek: {n}
+1323	Kapan
+1324	Setiap beberapa jam
+1325	Sekali saja
+1326	Saling tidak mengganggu; hasilnya satu per jalannya, mudah ditelusuri
+1327	Lanjutkan percakapan yang sama
+1328	Membawa konteks sebelumnya (cocok untuk "apa yang berubah sejak terakhir"); makin lama makin panjang dan dipadatkan otomatis
+1329	Bisa membaca file dan menjalankan perintah baca-saja, tidak mengubah apa pun (coba dulu beberapa hari)
+1330	Menulis di luar folder, memasang aplikasi, menghapus, dan sejenisnya selalu dianggap ditolak
+1331	Pilih sendiri alat yang diizinkan
+1332	Misalnya hanya izinkan Bash(git *) dan WebFetch; sisanya ditolak semua
+1333	Pengaturan lainnya
+1334	Syarat (jika tidak terpenuhi, jalannya ini dilewati dan dicatat)
+1335	Lewati jika baterai di bawah
+1336	Abaikan
+1337	Saat waktunya tiba ada percakapan lain yang berjalan
+1338	Tetap jalankan
+1339	"Tetap jalankan" memakai satu slot paralel (Pengaturan → Latar belakang & paralel). Antrean menunggu paling lama 30 menit; jika tidak dapat giliran, dianggap dilewati.
+1340	Batas
+1341	Batas biaya per sekali jalan
+1342	Tanpa batas
+1343	Batas durasi per sekali jalan
+1344	{n} jam
+1345	Jika gagal
+1346	Coba lagi 1 kali
+1347	Coba lagi 2 kali
+1348	Jaringan terputus, penyedia error, melebihi batas
+1349	Jika terlewat
+1350	Perangkat mati, dibekukan sistem, tidak ada jaringan
+1351	Setelah dijalankan
+1352	Hanya saat ada temuan
+1353	Kalimat balasannya saat tidak ada temuan
+1354	Tidak ada notifikasi jika balasannya persis kalimat ini
+1355	Semua hijau
+1356	Ditandai ikon jam di daftar; jika dimatikan, hanya tercatat di riwayat eksekusi
+1357	Sertakan hasil sebelumnya
+1358	Memberitahunya apa yang dikatakan terakhir kali (hanya berlaku untuk "Percakapan baru setiap kali")
+1359	Sampai tanggal tertentu
+1360	Nonaktif setelah sekian kali jalan
+1361	Edit tugas terjadwal
+1362	Tugas terjadwal baru
+1363	Jalankan uji coba
+1364	Tidak dapat diurai: {e}
+1365	Berikutnya {a}
+1366	, lalu {b}
+1367	Tidak dapat menghitung jadwal berikutnya (apakah waktunya sudah lewat?)
+1368	Nama dan hal yang harus dilakukan wajib diisi
+1369	Pilih minimal satu hari
+1370	"Hanya saat ada temuan" perlu diisi kalimat yang dibalasnya saat tidak ada temuan
+1371	Dibuat: {f}
+1372	Kloning melewati batas waktu (5 menit)
+1373	Sesi tidak ditemukan
+1374	Proyek tidak ditemukan
+1375	Folder tidak ditemukan: {d}
+1376	Alamat repositori harus diawali dengan https:// atau git@
+1377	Kloning gagal: {msg}
+1378	Folder ini sudah menjadi proyek
+1379	Folder ini tidak bisa dihapus
+1380	Cron harus lima kolom: menit jam tanggal bulan hari
+1381	Melewati tanggal berakhir; tugas dinonaktifkan
+1382	Kali ini dilewati sesuai pengaturan
+1383	Biaya hari ini sudah mencapai batas
+1384	Tugas terjadwal dilewati
+1385	"{n}": biaya hari ini sudah mencapai batas
+1386	Tidak terhubung ke Wi-Fi
+1387	Tidak sedang mengisi daya
+1388	Baterai {b}%, di bawah {m}%
+1389	Ada percakapan yang berjalan
+1390	Ada percakapan yang berjalan; mengantre 30 menit tetap belum dapat giliran
+1391	(Hasil sebelumnya, sebagai referensi)
+1392	(tidak ada balasan)
+1393	Melebihi batas durasi {m} menit; dihentikan
+1394	Dihentikan
+1395	Terjadi kesalahan
+1396	Biaya ${c}, melebihi batas per sekali jalan ${m}
+1397	(menolak {n} tindakan yang memerlukan konfirmasi)
+1398	Uji coba selesai
+1399	Tugas terjadwal selesai: {n}
+1400	Tugas terjadwal gagal: {n}
+1401	Terlewat (aplikasi sedang tidak berjalan); dilewati sesuai pengaturan
+1402	Terlewat, tidak dijalankan susulan
+1403	Tugas tidak ditemukan
+1404	Alat berukuran besar tidak dipasang bersama aplikasi; mencopotnya hanya menghapus file milik komponen itu sendiri. Yang bertanda perisai sudah diverifikasi di perangkat nyata dengan versi devkit ini.
+1405	Lampirkan file
+1406	Jelajahi file
+1407	Padatkan konteks
+1408	Konfigurasi
+1409	Tips penggunaan
+1410	Ada yang bisa saya bantu?
+1411	Ketik / untuk memanggil skill dan perintah
+1412	Font antarmuka
+1413	Secara default memakai Inter dan Source Han Sans bawaan aplikasi, tidak terpengaruh tema font sistem
+1414	Font balasan
+1415	Serif
+1416	Sans
+1417	Ukuran teks
+1418	Teks di percakapan dan kolom input
+1419	Kecil
+1420	Sedang
+1421	Besar
+1422	Baterai hampir habis. Pilih yang cepat dulu
+1423	Sedang dicas. Pekerjaan besar aman dijalankan
+1424	Sudah larut, layar masih menyala
+1425	Masih berkutat jam segini? Pasti ada ide bagus
+1426	Bangun pagi sekali. Mulai dengan yang ringan
+1427	Senin. Mulai dari satu hal kecil
+1428	Selamat pagi. Meja kerja di saku Anda sudah siap
+1429	Selagi pikiran jernih, kerjakan yang berat?
+1430	Jam makan siang pun tidak bisa diam?
+1431	Sudah makan? Yuk kerjakan sesuatu sebentar
+1432	Selamat sore. Lanjutkan dari ide terakhir?
+1433	Seduh teh, santai saja
+1434	Jumat sore. Buat sesuatu yang seru
+1435	Sudah sore. Selesaikan yang ada atau mulai proyek baru?
+1436	Selamat malam. Waktu yang pas untuk menulis dengan tenang
+1437	Malam sunyi. Katakan saja apa yang terlintas
+1438	Akhir pekan. Lakukan yang Anda inginkan
+1439	Gambar ini tidak bisa dibaca
+1440	Avatar & nama panggilan
+1441	Bahasa
+1442	Ditampilkan di kiri bawah bilah samping; juga tercetak saat mengekspor laporan penggunaan bulanan
+1443	Ganti avatar
+1444	Catatan rilis
+1445	Cari catatan rilis…
+1446	Belum dirilis
+1447	Versi saat ini
+1448	Tidak ada versi yang cocok
+1449	{n} token hari ini
+1450	Lihat di halaman Penggunaan
+1451	Kuota {win} terpakai {n}%
+1452	Kuota atau saldo penyedia ini tidak tersedia
+1453	Lihat penggunaan
+1454	Penyedia lain
+1455	Ditampilkan setelah Anda mengirim pesan
+1456	Kuota dan saldo
+1457	Kuota dan pengeluaran
+1458	Ingatkan saat kuota terpakai 80% dan 95%
+1459	Zhuyue
+1460	Zhuyue · Ikuti sistem
+1461	Zhuyue · Terang
+1462	Zhuyue · Gelap
+1463	Hanya sesi ini yang berubah, berlaku mulai pesan berikutnya; sesi yang belum diatur sendiri mengikuti default di Pengaturan.
+1464	Kembali ikuti default
+1465	Mengikuti default: {model}
+1466	Ketuk model untuk memindahkan sesi ini ke “{name}”
+1467	Sesi ini kini memakai “{name}”, berlaku mulai pesan berikutnya
+1468	Lanjutkan sesi ini dengan “{name}”?\n\nSeluruh percakapan sebelumnya akan dibaca ulang oleh model penyedia baru: cache prompt dihitung dari awal, biaya mengikuti penyedia baru; sebagian catatan pemanggilan alat mungkin tidak dipahami model penyedia lain.
+1469	Mode eksekusi
+1470	Langsung
+1471	Lewat loader
+1472	Saat ini: {mode}
+1473	Mode eksekusi tersimpan. Mulai ulang gateway sekarang untuk menerapkannya? Terminal yang terbuka akan terputus.
+1474	Memulai ulang gateway…
+1475	Versi ini (targetSdk {n}) hanya bisa berjalan lewat loader, tidak bisa beralih ke eksekusi langsung
+1476	Masih ada tugas yang berjalan; mulai ulang setelah selesai
+1477	Loader glibc di paket ini bukan versi yang sama dengan yang ada di devkit, jadi “lewat loader” belum bisa dipakai: perbarui devkit dulu
+1478	Paket instalasi
+1479	Saat ini terpasang: targetSdk {n}
+1480	Pembaruan berikutnya beralih ke targetSdk {n}
+1481	Sistem tidak lagi mengizinkan pemasangan targetSdk 28; hanya 36 yang bisa dipakai
+1482	Beralih ke paket targetSdk {n}?\n\nAkan diunduh paket lain dari versi yang sama (sekitar 14 MB) dan dipasang menimpa paket ini. Percakapan, pengaturan, dan devkit tetap tersimpan. Aplikasi akan dimulai ulang sekali saat pemasangan.
+1483	Ada {n} pembaruan
+1484	Batas pemadatan konteks
+1485	Riwayat diringkas otomatis saat penggunaan mendekati batas ini. Batas rendah lebih hemat tetapi mengingat lebih sedikit; batas tinggi mengingat lebih banyak, tetapi setiap giliran lebih mahal dan lebih lambat.
+1486	{line} · {pct}% dari jendela
+1487	Belum diatur; Antigravity menentukan sesuai jendela model
+1488	Ambil foto
+1489	Tekan lama: tangkapan layar setelah 5 detik
+1490	Tampilkan alat
+1491	Sembunyikan alat
+1492	Tugas terjadwal tidak berjalan dengan akun langganan secara default
+1493	“{n}” akan berjalan dengan akun langganan: aktifkan lewat “Akun langganan” di bagian bawah halaman Tugas Terjadwal (penggunaan tanpa pengawasan tunduk pada ketentuan Google Antigravity), atau ganti tugas ke penyedia yang memakai API Key
+1494	Akun langganan
+1495	Izinkan berjalan dengan akun langganan
+1496	{n} tugas akan memakai akun langganan dan untuk sementara tidak berjalan
+1497	Akun langganan · tidak berjalan
+1498	Jalankan tugas terjadwal dengan akun langganan?\n\nTugas terjadwal berjalan sendiri saat tidak ada yang mengawasi. Penggunaan tanpa pengawasan tunduk pada ketentuan Google Antigravity, jadi pastikan penggunaan Anda sesuai. Jika ketentuan diperketat nanti, opsi ini mungkin perlu dimatikan.
+1499	Tugas terjadwal kini boleh berjalan dengan akun langganan
+1500	Nonaktif: tugas terjadwal tidak berjalan di akun langganan
+1501	"Terverifikasi": maintainer sudah menjalankan versi ini di perangkat sungguhan (unduh, memanggil alat, melanjutkan sesi terakhir). Versi yang ditandai "ada masalah yang diketahui" tidak akan dipasang oleh pembaruan otomatis.
+1502	Terverifikasi di perangkat sungguhan: {who}
+1503	Ada masalah yang diketahui: {why}
+1504	Diperbaiki di {v}
+1505	Terverifikasi
+1506	Belum terverifikasi
+1507	{v} punya masalah yang diketahui: {why}\n\nTetap beralih ke versi ini?
+1508	{n} perangkat
+1509	Menghitung kata…
+1510	Pindahkan ke Lainnya
+1511	Keluarkan dari Lainnya
+1512	Lainnya
+1513	Pindahkan semua ke Tong Sampah
+1514	Pindahkan {n} sesi di Lainnya ke Tong Sampah?
+1515	{n} dipindahkan ke Tong Sampah (dapat dipulihkan dalam {d} hari)
+1516	Berikutnya
+1517	Animasi antarmuka
+1518	Bilah samping, menu, serta transisi halaman dan penanda selesai; saat mengikuti sistem, tidak diputar jika "Hapus animasi" aktif di sistem
+1519	Alat pengembang
+1520	Pilih elemen
+1521	Ketuk bagian mana pun di halaman untuk memasukkannya ke kolom input
+1522	Sudah dimasukkan ke kolom input — sekarang tuliskan apa yang mau diubah
+1523	{sel} di {path}:
+1524	Masuk ke akun
+1525	Ukuran catatan lokal
+1526	Seberapa besar file catatan sesi ini di perangkat, termasuk isi percakapan dan pemanggilan alat. Ini bukan panjang konteks model saat ini, juga bukan penggunaan token atau biaya; catatan asli tetap disimpan setelah konteks dipadatkan, jadi ukurannya terus bertambah.
+1527	Penanda
+1528	Penanda dihapus
+1529	Penanda ditambahkan
+1530	Percakapan ini belum tersimpan. Tambahkan penanda setelah putaran pertama selesai dijawab.
+1531	Penanda di percakapan ini sudah mencapai {n}. Hapus beberapa dulu.
+1532	Pesan ini tidak ditemukan di catatan percakapan. Coba lagi nanti.
+1533	Posisi penanda tidak ditemukan. Dibuka di pesan terbaru.
+1534	Pertanyaan
+1535	Balasan
+1536	(Tanpa judul)
+1537	Tata letak layar lipat (eksperimental)
+1538	Saat terbuka, tata letak dibagi di lipatan: bilah samping, percakapan, dan panel kanan masing-masing mendapat satu bagian; saat setengah terbuka, dialog tidak menutupi lipatan; saat berdiri di atas meja, kolom input dipindah ke layar bawah.
+1539	{n} berjalan
+1540	{n} selesai
+1541	{n} gagal
+1542	{n} langkah
+1543	Arahan
+1544	Laporan
+1545	{n} pesan
+1546	belum terkirim
+1547	Ringkasan
+1548	utama
+1549	Proses subagen ini belum dimuat
+1550	{n} langkah sebelumnya
+1551	Construct
+1552	Construct · Ikuti sistem
+1553	Construct · Terang
+1554	Construct · Gelap
+1555	Kustom…
+1556	Font yang diimpor
+1557	Impor font…
+1558	File font tidak boleh lebih dari 40 MB
+1559	Mengimpor {name}…
+1560	Font ini sudah diimpor: {name}
+1561	{name} diimpor
+1562	Hapus font {name}? Tempat yang memakainya akan kembali ke font bawaan.
+1563	Hapus font {name}?
+1564	Perintah tersimpan
+1565	Perintah baru
+1566	Sisipkan
+1567	Belum ada perintah tersimpan. Ketuk "Perintah baru" untuk menyimpan satu.
+1568	Proyek ini belum punya perintah sendiri. Perintah yang disimpan di sini ditulis ke .claude/commands proyek, dan ikut bersama repositori jika proyeknya masuk git.
+1569	Nama (ketik /nama di kolom input untuk memakainya; huruf, angka, - dan _)
+1570	Deskripsi (tampil di daftar /, opsional)
+1571	mis. Susun masalah sesuai templat issue
+1572	Petunjuk argumen (opsional)
+1573	mis. <deskripsi masalah>
+1574	mis. Ubah masalah di bawah ini menjadi issue GitHub: judul satu baris, isi dibagi tiga bagian "Gejala", "Langkah reproduksi", dan "Harapan".\n\n$ARGUMENTS
+1575	Hapus perintah /{name}?
+1576	/{name} tersimpan. Ketik / di kolom input untuk memakainya
+1577	Kelola perintah tersimpan…
+1578	Simpan prompt panjang yang sering dikirim sebagai /perintah
+1579	Tombol bilah atas
+1580	Seret untuk mengubah urutan
+1581	Tetap tampil
+1582	Sembunyikan
+1583	Kembalikan ke bawaan
+1584	Di dalam ⋯
+1585	Warna aksen
+1586	Tombol di bawah pesan
+1587	Ketuk untuk menampilkan atau menyembunyikan; sembunyikan yang tidak dipakai
+1588	Pesan Anda
+1589	Warna kustom
+1590	Tosca
+1591	Hijau
+1592	Amber
+1593	Oranye
+1594	Merah
+1595	Magenta
+1596	Ungu
+1597	Ada sesi di proyek ini yang masih menghasilkan respons. Tunggu hingga selesai sebelum menghapus.
+1598	[Koneksi ke gateway terputus, menyambung ulang…]
+1599	Sesi sudah berganti, pesan ini tidak terkirim
+1600	Tidak terkirim: {msg}
+1601	Pulihkan
+1602	Gagal menghapus: {msg}
+1603	Gagal memuat daftar skill: {msg}
+1604	Gagal memuat log perbaikan: {msg}
+1605	Tempel API Key dulu, baru simpan
+1606	Gagal memuat penggunaan: {msg}
+1607	Gagal memuat daftar kemampuan: {msg}
+1608	Gagal memuat daftar proyek: {msg}
+1609	Gagal memuat instruksi: {msg}. Supaya teks asli tidak tertimpa, untuk sementara tidak bisa diedit di sini.
+1610	Gagal memuat tugas terjadwal: {msg}
+1611	Gagal memuat detail tugas: {msg}
+1612	Ada percakapan lain yang sedang berjalan: sudah diantrekan dan akan dijalankan saat gilirannya tiba
+1613	Tidak bisa menghitung waktu berikutnya: {e}
+1614	Jumlahnya minimal 1
+1615	File belum selesai dimuat, tunggu sebentar lalu simpan lagi
+1616	Gambar tidak bisa ditampilkan (file rusak atau formatnya tidak didukung)
+1617	Gagal menutup terminal: {msg}
+1618	Gagal menyegarkan: {msg}
+1619	Tugas dimatikan atau dihapus saat sedang diantrekan
+1620	Waktu untuk jalan sekali sudah lewat, jadi tugas dimatikan
+1621	Tugas ini sudah berjalan
+1622	Ekstra besar
+1623	Port (di kotak pairing)
+1624	Isi juga port dari kotak pairing (angka setelah titik dua)
+1625	Konfirmasi tindakan sensitif
+1626	Hendak membaca layar atau mengoperasikan aplikasi lain untuk Anda ({w})
+1627	Hendak membaca papan klip
+1628	Hendak membagikan file ke aplikasi lain
+1629	Tindakan sensitif
+1630	Pesan sebelumnya belum sampai ke gateway, jadi pesan ini belum dikirim. Coba lagi nanti
+1631	Tanggal berakhir wajib diisi
+1632	Gagal menyegarkan; menampilkan angka yang terakhir dimuat: {msg}
+1633	Gagal menyegarkan; menampilkan daftar yang terakhir dimuat: {msg}
+1634	Gagal menyegarkan; menampilkan data yang terakhir dimuat: {msg}
+1635	Daftar model masih dimuat, tunggu sebentar sebelum menyimpan
+1636	Pesan ini muncul beberapa kali dalam sesi, jadi tidak jelas putaran yang mana. Buka kembali sesi ini dan coba lagi.
+1637	Kolom input pesan
+1638	Ringkasan kuota
+1639	Pemeriksaan tanda tangan komponen dinonaktifkan (gateway dijalankan dengan sakelar pengujian)
+1640	Impor sebelumnya masih berjalan. Tunggu sampai selesai untuk mengimpor lagi.
+1641	Paket sesi melebihi 4 GB. Ekspor dalam beberapa kali.
+1642	Arsip terlalu besar setelah diekstrak; tidak ada yang diimpor
+1643	Ruang penyimpanan tidak cukup
+1644	Gambar eksternal · {host} · ketuk untuk memuat
+1645	Gambar eksternal dimuat saat diketuk
+1646	Gambar web yang dirujuk di file md ditampilkan sebagai tombol dulu dan baru diminta saat diketuk, sehingga server tujuan tidak bisa melihat kapan Anda membacanya
+1647	"{name}" cukup besar ({s}), sedang dimasukkan ke ruang kerja…
+1648	Sesi ini ada di tong sampah
+1649	Online
+1650	File ini tidak dapat diekspor
+1651	Halaman ini mencoba terhubung ke internet ({hosts}) dan telah diblokir. Jika perlu, ketuk "Online" di atas.
+1652	CLAUDE.md terlalu besar (lebih dari 4 MB)
+1653	Ada baris dalam file yang melebihi {n} MB dan tidak dapat diproses
+1654	Ada entri di arsip ini yang akan ditulis ke luar arsip ({p}), jadi tidak diekstrak demi keamanan
+1655	CLAUDE.md proyek ini bukan file biasa (mungkin symlink), jadi tidak dibaca atau ditulis di sini
+1656	Pesan ini terlalu panjang (lebih dari 2.000.000 karakter). Kirim sebagai file saja.
+1657	Terlalu banyak file dengan nama sama di folder ekspor
+1658	Sedang mencopot…
+1659	Sedang mencopot. Langkah ini tidak dapat dibatalkan; tunggu hingga selesai.
+1660	Material
+1661	Material · Ikuti sistem
+1662	Material · Terang
+1663	Material · Gelap
+1664	Ikuti wallpaper
+1665	Judul otomatis
+1666	Sama dengan model percakapan
+1667	Nonaktif
+1668	Tampilkan di pemilih model
+1669	Penyedia yang sedang digunakan selalu tercantum di pemilih
+1670	Penyedia ini belum siap (belum masuk atau belum dikonfigurasi) — atur dulu di Pengaturan
+1671	Jendela konteks harus berupa bilangan bulat antara 1024 dan 16777216, atau bisa juga 256k, 1m
+1672	dari pengaturan penyedia
+1673	Daftar model
+1674	Konteks {used} · kapasitas tidak diketahui
+1675	Tampilkan {n} baris lagi (total {total} baris)
+1676	Proses terlalu panjang; hanya bagian terbaru yang ditampilkan
+1677	{n} sesi lain juga terputus pada saat yang sama; ditandai "Terputus" di daftar sesi.
+1678	{name} di dalam arsip rusak; tidak diimpor
+1679	git melewati batas waktu ({s} detik); prosesnya beserta hook yang dijalankannya telah dihentikan
+1680	Penyedia ini sedang digunakan. Ubah alamat atau kuncinya setelah giliran ini selesai.
+1681	Balasan ini tidak cocok dengan catatan sesi. Buka ulang sesi, lalu hapus.
+1682	Pertanyaan untuk balasan ini sudah dihapus, jadi balasannya tidak bisa dihapus sendiri. Urungkan penghapusan tadi, atau hapus balasan dulu lalu pertanyaannya.
+1683	{n} file dilampirkan ke draf sesi yang baru saja Anda tinggalkan
+1684	Bukan UTF-8
+1685	File ini berenkode {enc}. Menyimpannya akan merusak isi aslinya, jadi hanya bisa dilihat.
+1686	Format nama tidak valid
+1687	Parameter permintaan tidak valid
+1688	Izinkan, jalankan dengan mode saat ini ({m})
+1689	File yang akan di-commit tidak ada di repositori ini
+1690	File lampiran sesi tidak dapat dipindahkan, jadi sesi tetap di tempat semula: {err}
+1691	Belum ada file yang dipilih untuk di-commit
+1692	Daftar perubahan repositori tidak bisa dibaca; tidak ada yang di-commit
+1693	Daftar perubahan repositori tidak bisa dibaca; tidak ada yang dibatalkan
+1694	Hanya bisa membatalkan satu file sekaligus
+1695	Sudah ada file di {f}; pindahkan dulu sebelum membatalkan
+1696	Tidak bisa memastikan apakah Wi-Fi tersambung
+1697	Tutup lalu buka lagi untuk mencoba ulang
+1698	{n} dihentikan
+1699	Masuk antrean: tugas latar belakang masih berjalan dan giliran ini tidak bisa menerima pesan baru. Ketuk "Kirim sekarang" untuk menghentikan tugas lalu mengirim
+1700	{n} menunggu · Tugas latar belakang masih berjalan; giliran ini tidak menerima pesan sampai tugas selesai · "Kirim sekarang" menghentikannya lalu mengirim
+1701	Kirim sekarang akan menghentikan {n} tugas latar belakang yang masih berjalan. Lanjutkan?
+1702	Giliran ini tidak bisa lagi menerima perintah, jadi {n} tugas latar belakang harus dihentikan bersama. Lanjutkan?
+1703	{n} tidak berhenti: {list}
+1704	Silakan konfirmasi di dialog yang muncul…
+1705	Mematikan…
+1706	Aktif: perintah istimewa tidak lagi dikonfirmasi satu per satu
+1707	✓ Nonaktif, kembali mengonfirmasi tiap perintah
+1708	Ini file biner; membukanya sebagai teks akan membuat aplikasi macet.
+1709	Perintah ini berasal dari file konfigurasi repositori itu sendiri. Kalau repo diunduh dari internet atau diberi orang lain, periksa dulu di terminal. Lanjutkan?
+1710	Direktori zip terlalu besar
+1711	Alamat harus diawali http:// atau https://
+1712	Konfigurasi repositori ini sendiri akan menjalankan perintah pada langkah ini. Lanjutkan hanya kalau kamu memercayai repositori ini.
+1713	Folder ini ada di penyimpanan privat aplikasi dan tidak bisa dijadikan proyek
+1714	Terlalu banyak tugas terjadwal (maks. 500). Hapus beberapa dulu
+1715	Folder ekspor berupa symlink; tidak ditulisi
+1716	Paket berisi terlalu banyak sesi. Impor dalam beberapa kali
+1717	Proyek ini membawa pengaturan yang berjalan otomatis saat dibuka (hook, server MCP, dll.)
+1718	Izinkan dan ingat
+1719	Jangan muat ▾
+1720	Warna kertas
+1721	Latar tema Construct terang: ke kiri lebih putih, ke kanan lebih kuning
+1722	Putih
+1723	Kuning
+1724	Statistik penggunaan dihapus saat penghitungan ulang, jadi hasilnya dibuang.
+1725	File aplikasi telah diubah dan sudah dipulihkan dari paket aplikasi: 
+1726	Nama panggilan
+1727	Konfigurasi repositori ini tidak dapat dibaca (ada baris baru, tanda kutip, dan sejenisnya di nama), jadi demi keamanan tidak dijalankan.
+1728	Pengaturan tidak dapat ditulis ke disk; mungkin masih berlaku untuk jalannya ini, tetapi akan kembali ke nilai lama setelah mulai ulang (lihat log gateway untuk detail).
+1729	{n} item tidak bisa dipulihkan (tidak ada salinan saat dikonfirmasi, atau salinannya juga berubah), jadi giliran ini tidak dijalankan: {list}
+1730	Hook ({e}) menambahkan {n} karakter ke konteks giliran ini
+1731	Ditambahkan
+1732	diubah saat sebuah giliran berjalan
+1733	diubah lagi setelah dibatalkan (ke-{n})
+1734	Program yang ditinggalkan percakapan sebelumnya dan masih berjalan di latar belakang:
+1735	asal tidak diketahui
+1736	Percakapan sebelumnya meninggalkan program yang berjalan di latar belakang
+1737	Saya yang buat, simpan
+1738	Batalkan ▾
+1739	Batalkan dan hentikan
+1740	✓ Disimpan
+1741	↩ Dibatalkan dan dihentikan
+1742	↩ Dibatalkan
+1743	Batalkan perubahan
+1744	Konfigurasi tingkat pengguna berubah lagi setelah Anda mengonfirmasinya, jadi giliran ini tidak dimulai: {list}. Kirim pesan lagi dan konfirmasi di kartu yang muncul.
+1745	Diubah lalu dikembalikan
+1746	Aktif — otomatis mati pada {t}
+1747	Nama remote tidak valid
+1748	Aplikasi ditutup sistem saat Anda memilih lokasi, sehingga file yang akan disimpan hilang. Simpan lagi.
+1749	File sebelumnya masih menunggu lokasi penyimpanan
+1750	File aslinya sudah tidak ada (diganti nama, dipindah, atau dihapus).\nOK: simpan salinan dengan nama aslinya\nBatal: jangan simpan dulu, perubahan tetap di editor
+1751	Folder dengan nama ini sudah ada tetapi tidak berisi SKILL.md (kemungkinan sisa impor sebelumnya yang gagal). Hapus ~/.claude/skills/{d} di Berkas, lalu impor lagi
+1752	Tidak bisa membaca {path} di perangkat ini: mungkin ada di mesin jarak jauh, atau sudah dihapus
+1753	Untuk “Setiap beberapa jam”, waktu mulai harus lebih awal dari waktu selesai. Untuk melewati tengah malam, pecah menjadi dua tugas
+1754	Claude tidak menerima pesan ini. Ketuk "Kirim ulang" untuk mengembalikannya ke kotak input.
+1755	{n} pesan lain yang belum tersimpan juga berhenti; berikutnya muncul setelah yang ini ditangani.
+1756	Belum diatur: bawaan {line} · {pct}% dari jendela
+1757	Baris {n} pada Model lain tidak terbaca: tulis «model» atau «model jendela», jendela seperti 256k atau 1m
+1758	Model lain: paling banyak 64
+1759	Nama model tidak boleh berisi spasi, koma, atau karakter kontrol, dan maksimal 128 karakter: {id}
+1760	{n} dihapus, {m} sudah tidak ada (dihapus di tempat lain atau sudah di tempat sampah)
+1761	{n} dihapus, {m} masih membuat respons dan tidak dihapus, {k} sudah tidak ada
+1762	Dikembalikan ke draf sesi asal
+1763	Dihapus di sesi asal
+1764	Percakapan ini sudah tidak ada (dihapus atau datanya dibersihkan)
+1765	Percakapan ini dipindahkan ke tempat sampah
+1766	{n} terbaru dari {m}
+1767	Menampilkan {n} pertama dari {m} hasil. Coba kata yang lebih spesifik.
+1768	{n} percakapan lebih lama tidak ditampilkan. Cari berdasarkan judul atau isi.
+1769	Daftar tidak berhasil diperbarui (menampilkan yang sebelumnya): {msg}
+1770	Gagal memuat daftar percakapan: {msg}
+1771	Gagal memuat tempat sampah: {msg}
+1772	{p} dibanding periode yang sama bulan lalu
+1773	(percakapan lama atau terhapus)
+1774	Proyek dihapus · tidak akan berjalan
+1775	Proyek dihapus: jadwal akan dilewati. Edit tugas dan pilih proyek lagi.
+1776	Percakapan yang dilanjutkan sudah dihapus; jalankan berikutnya akan memulai yang baru
+1777	Menampilkan {n} terbaru dari {m} kali berjalan
+1778	Hapus tugas terjadwal “{n}”? Riwayat jalannya tidak akan terlihat lagi di aplikasi; percakapan yang disimpan tidak terpengaruh.
+1779	Perubahan belum disimpan: uji coba memakai versi yang tersimpan. Ketuk “Simpan” dulu, lalu coba.
+1780	Proyek tugas ini sudah dihapus: edit tugas dan pilih proyek lagi
+1781	Proyek “{n}” sudah dihapus: edit tugas dan pilih proyek lagi
+1782	Tugas sedang berjalan: tunggu selesai, atau hentikan di percakapannya, lalu hapus
+1783	Tampilkan {n} lagi
+1784	Penyedia "{id}" tidak ada, jadi giliran ini tidak dikirim.
+1785	Penyedia percakapan ini ("{id}") sudah dihapus, jadi giliran ini tidak dikirim. Pilih penyedia lain di panel model lalu kirim lagi.
+1786	Penyedia bawaan proyek ("{id}") sudah dihapus, jadi giliran ini tidak dikirim. Pilih ulang penyedia di pengaturan proyek.
+1787	Penyedia tugas sudah dihapus: edit tugas dan pilih yang lain
+1788	Penyedia untuk "{n}" sudah dihapus: edit tugas dan pilih yang lain
+1789	Balasan selesai
+1790	Balasan error
+1791	{n} dipindahkan ke sampah, {m} gagal: {msg}
+1792	{n} terlampir, {m} gagal: {msg}
+1793	Pencarian gagal: {msg}
+1794	Daftar file tidak terbaca: {msg}
+1795	File terlalu besar; server tidak menerimanya
+1796	Server tidak mengenali file yang diunggah
+1797	Server mengembalikan {status}
+1798	Memuat percakapan…
+1799	Gagal menghapus: {msg}
+1800	Masih mengunggah {n} file; kirim setelah selesai.
+1801	Gagal mengambil status pembaruan: {msg}
+1802	Hanya 1000 item pertama yang ditampilkan
+1803	Merge belum di-commit: commit semua perubahan sekaligus, atau batalkan dulu perubahan yang tidak ingin di-commit.
+1804	Gagal menyalin; tekan lama untuk memilih teks lalu salin
+1805	Proyek yang dihapus ({id})
+1806	3000 baris terakhir disalin
+1807	Disetel ke {line} (jendela model tidak diketahui; nilai Anda dipakai)
+1808	Nama file terlalu panjang (maks. 255 byte; satu karakter Tionghoa dihitung 3)
+1809	Gagal memeriksa pembaruan
+1810	Tidak ada izin mengakses lokasi ini (penyimpanan bersama memerlukan “Akses semua file” di pengaturan sistem)
+1811	Tidak ada izin mengakses folder ini (penyimpanan bersama memerlukan “Akses semua file” di pengaturan sistem)
+1812	Tidak ada izin membaca lokasi ini (penyimpanan bersama memerlukan “Akses semua file” di pengaturan sistem)
+1813	Proses terminal sudah berhenti; input tidak terkirim
+1814	Gagal membaca riwayat commit
+1815	Gagal membaca status file ini
+1816	Gagal membaca daftar file commit ini
+1817	Masih ada konflik yang belum selesai; selesaikan dulu sebelum commit.
+1818	Halaman ini gagal digambar
+1819	Folder ini bukan lagi repositori git
+1820	Folder ini tidak memiliki SKILL.md (mungkin sisa impor yang gagal); boleh dihapus.
+1821	Spreadsheet ini mengembang terlalu besar di dalamnya untuk dibuka dengan aman.
+1822	Informasi rentang sheet ini rusak dan tidak bisa dibaca
+1823	Pseudo-file sistem seperti ini tidak bisa dibaca dengan cara ini
+1824	Instruksi proyek belum disimpan; kembali akan membuang perubahan ini. Tetap kembali?
+1825	Layanan pratinjau tidak mengembalikan alamat
+1826	Gagal memuat bantuan: {msg}
+1827	Gagal memuat log perubahan: {msg}
+1828	Paket skill melebihi 64 MB; ekstrak lalu impor skill satu per satu
+1829	Nilai kolom cron tidak valid: {f}
+1830	Nilai kolom cron di luar rentang: {f}
+1831	Langkah cron tidak valid: {f}
+1832	Ekspresi cron harus terdiri dari lima kolom: menit jam hari bulan hari minggu
+1833	「{n}」: folder proyek tugas sudah tidak ada. Edit tugas dan pilih proyek atau folder lain
+1834	Bookmark tidak tersimpan: penyimpanan penuh atau tidak ada izin
+1835	Folder proyek tugas sudah tidak ada. Edit tugas dan pilih proyek atau folder lain
+1836	Tugas sekali jalan perlu tanggal
+1837	Waktu mulai harus 0–23 jam, 0–59 menit
+1838	Tanggal harus berformat YYYY-MM-DD
+1839	Waktu harus 0–23 jam, 0–59 menit
+1840	Pilih setidaknya satu hari (bilangan bulat 1–7)
+1841	Tanggal bulan harus 1–31 atau 「hari terakhir」
+1842	Interval harus bilangan bulat 1–24 jam
+1843	Gagal menyimpan: penyimpanan penuh atau tidak ada izin
+1844	Waktu selesai harus 0–23 jam, 0–59 menit
+1845	(Teks terlalu panjang; hanya menampilkan {n} karakter pertama)
+1846	Dalam mode aman, mode yang tidak bertanya tidak berlaku; sekarang «Tanya setiap kali»
+1847	Pengaturan tidak tersimpan; mode izin sebelumnya akan kembali setelah mulai ulang
+1848	Pesan asli terlalu panjang; hanya 65.000 karakter pertama yang dipulihkan
+1849	Sementara tidak dapat mengambil pemberitahuan keamanan
+1850	Mengambil pemberitahuan keamanan…
+1851	Host berubah, kunci lama telah dihapus; silakan isi ulang
+1852	Waktu reset sudah lewat; akan diperbarui setelah pesan berikutnya
+1853	Proyek dibuat; folder sudah berisi CLAUDE.md, jadi instruksi yang Anda isi tidak ditulis
+1854	Login resmi · sudah masuk
+1855	Login resmi · belum masuk
+1856	Login resmi · status masuk tidak dapat dipastikan
+1857	Login resmi · saat terakhir diperiksa sudah masuk
+1858	Login resmi · saat terakhir diperiksa belum masuk
+1859	Masuk ke akun Anda
+1860	Proses masuk masih berlangsung; tautan otorisasi akan terbuka begitu tersedia.
+1861	{n} diimpor; lalu gagal: {msg}
+1862	Toolkit diperbarui; belum ada versi yang cocok
+1863	Toolkit diperbarui dan indeks komponen belum memiliki versi untuk toolkit saat ini. Perbarui toolkit dulu, atau ketuk «Periksa pembaruan» untuk memuat ulang indeks.
+1864	Garis pemadatan minimal 100k; disimpan sebagai 100k
+1865	Tidak bisa menulis catatan pemasangan (penyimpanan penuh atau tidak ada izin); pemasangan ini tidak dilanjutkan
+1866	Berkas sudah ditempatkan, tetapi catatan pemasangan gagal ditulis (penyimpanan penuh atau tidak ada izin). Silakan pasang ulang atau hapus
+1867	Endpoint mengembalikan {s}, tetapi formatnya tidak sesuai, jadi kunci tidak bisa dipastikan: {what}
+1868	(kosong)
+1869	Alamat ini memakai http tanpa enkripsi: kunci dan percakapan dikirim ke mesin lain tanpa dienkripsi. Ganti ke https jika bisa.
+1870	Tugas terjadwal berjalan di gilirannya sendiri: dipindah ke depan dan dimulai begitu giliran saat ini selesai
+1871	Berhenti jika terlampaui dan dihitung gagal; hanya berlaku untuk API resmi
+1872	Gagal memuat riwayat: {msg} 
+1873	Selama pemasangan, {n} file bersama terhapus oleh pencopotan — silakan pasang ulang
+1874	Waktu masuk habis (15 menit)
+1875	Proses masuk masih berjalan — halaman otorisasi akan terbuka setelah alamatnya diterima
+1876	Info unduhan modul ini tidak lengkap — perbarui Devkit dulu
+1877	Paket modul tidak memiliki daftar file (MANIFEST), jadi demi keamanan tidak dipasang
+1878	Daftar file paket modul berisi jalur yang tidak valid: {file}
+1879	Modul "{name}" belum menyelesaikan penyiapan awal ({err}); memasang ulang akan mencobanya lagi
+1880	Daftar proyek tidak dapat disimpan (penyimpanan penuh atau tidak dapat ditulis); perubahan ini akan hilang setelah dimulai ulang
+1881	{n} percakapan tidak dapat dipindahkan ke tempat sampah, jadi folder tidak dihapus: {why}
+1882	{n} file bersama yang dibutuhkan komponen "{id}" telah dihapus
+1883	Gateway dihentikan sistem sebelum proses ini selesai
+1884	waktu habis
+1885	tidak ada keluaran
+1886	Menjalankan swauji… (butuh satu-dua menit)
+1887	Terakhir {time}: {pass} lulus, {fail} gagal
+1888	diukur sebelum Devkit atau aplikasi diperbarui
+1889	Belum ada hasil swauji
+1890	Proses terakhir tidak menghasilkan apa pun: {why}
+1891	Pemeriksaan yang gagal
+1892	Swauji perangkat
+1893	Ulangi swauji
+1894	Mingguan · {model}
+1895	Durasi
+1896	1 jam
+1897	4 jam
+1898	1 hari
+1899	3 hari
+1900	7 hari
+1901	Catatan sesi asli tidak bisa dihapus, jadi sesi tetap di tempat semula: {err}
+1902	Giliran ini tidak selesai: gateway dimulai ulang saat aplikasi diperbarui (dimulai {when}).
+1903	Giliran ini tidak selesai: gateway dihentikan atau dimulai ulang (dimulai {when}).
+1904	Folder kerja {dir} sudah tidak ada (dihapus, diganti nama, atau kartu penyimpanan dilepas), jadi giliran ini tidak dijalankan. Kembalikan foldernya, atau ubah path di pengaturan proyek, lalu kirim lagi.
+1905	Giliran ini terhenti sebelum dimulai (dikirim {when}).
+1906	Arsip berisi terlalu banyak berkas ({n}, maksimal {max}); tidak ada yang diimpor
+1907	Ekstrak pilihan ({n})
+1908	Kompres ({n})
+1909	Arsip: ketuk “Buka arsip” untuk melihat isinya, atau langsung ekstrak
+1910	Buka arsip
+1911	Ekstrak…
+1912	Setelah dinonaktifkan, Claude tidak melihatnya. File perintah tetap ada; bisa diaktifkan lagi kapan saja.
+1913	Hanya nama
+1914	Hanya saat kamu memanggilnya
+1915	Mode skill
+1916	Berlaku mulai giliran berikutnya
+1917	Nonaktifkan server MCP {name}? Pengaturannya disimpan dulu, jadi bisa diaktifkan lagi kapan saja.
+1918	Aktifkan server MCP {name}? Ini akan ditambahkan kembali: {target}
+1919	Hapus server MCP nonaktif {name}? Tidak bisa diaktifkan lagi dengan sekali ketuk.
+1920	~/.claude/settings.json bukan JSON yang valid. Perbaiki dulu
+1921	Hanya server MCP yang kamu tambahkan sendiri (cakupan pengguna) yang bisa dinonaktifkan
+1922	Daftar nonaktif tidak bisa ditulis
+1923	Tidak ada di daftar nonaktif
+1924	Komponen ini tidak terpasang
+1925	Modul ini tidak bisa dinonaktifkan
+1926	Kompres…
+1927	Encoding nama file
+1928	Jika nama rusak, coba encoding lain
+1929	{n} entri
+1930	Terenkripsi
+1931	Ekstrak semua…
+1932	Tutup arsip
+1933	Kembali ke arsip
+1934	Versi ini tidak menyertakan 7-Zip, jadi tidak bisa membuka arsip jenis ini
+1935	Tidak bisa membuka arsip: {msg}
+1936	{size} terkompresi
+1937	Tautan simbolik (tidak diekstrak)
+1938	Mengekstrak…
+1939	Kata sandi salah
+1940	Terlalu besar untuk pratinjau; ekstrak dulu
+1941	Ruang penyimpanan tidak cukup
+1942	Gagal mengekstrak: {msg}
+1943	Masukkan kata sandi
+1944	Kata sandi salah, coba lagi
+1945	OK
+1946	{n} item terpilih
+1947	Ekstrak {what}
+1948	Ekstrak ke
+1949	Folder saat ini
+1950	Kata sandi (kosongkan jika tidak terenkripsi)
+1951	File yang sudah ada dengan nama sama tidak ditimpa; yang baru diganti nama menjadi “nama (2)”. Tautan simbolik tidak diekstrak.
+1952	Ekstrak
+1953	Tulis path lengkap (diawali /)
+1954	Kompres “{name}”
+1955	Kompres {n} item
+1956	Nama arsip
+1957	Format
+1958	Tingkat kompresi
+1959	Simpan saja
+1960	Tercepat
+1961	Normal
+1962	Terkecil (lambat)
+1963	Kata sandi (opsional, zip / 7z)
+1964	Enkripsi juga nama file (7z)
+1965	Zip terenkripsi memakai AES-256, yang mungkin tidak bisa dibuka alat lama; jangan pakai kata sandi demi kompatibilitas. Folder kredensial seperti .ssh tidak dimasukkan.
+1966	Kompres
+1967	Tidak bisa mengekstrak atau mengompres ke lokasi ini
+1968	Versi ini tidak menyertakan 7-Zip
+1969	Arsip tidak bisa disimpan di dalam folder yang sedang dikompres
+1970	Mengekstrak
+1971	Mengompres
+1972	Diekstrak ke {path}
+1973	Dikompres menjadi {path}
+1974	Pilih
+1975	Kembalikan pengaturan awal
+1976	Dialog konfirmasi tidak muncul
+1977	Pasang ulang komponen ini (diunduh lagi)
+1978	Pasang ulang modul devkit ini (diunduh lagi)
+1979	Perbaiki devkit: unduh ulang versi ini dan pasang ulang; layanan dijeda 1–2 menit selama pemasangan
+1980	Perbaiki semua
+1981	Perbaiki
+1982	Menunggu
+1983	Sedang berjalan…
+1984	Diserahkan ke aplikasi
+1985	Sedang memperbaiki. Menutup halaman ini tidak menghentikannya; setelah selesai akan diperiksa ulang otomatis:
+1986	Perbaikan selesai:
+1987	Pantau langkah yang diserahkan ke aplikasi di Pengaturan → Pembaruan, lalu ketuk “Periksa catatan” lagi setelah selesai.
+1988	Perbaikan selesai, {n} langkah gagal
+1989	Perbaikan selesai
+1990	Akan diperbaiki dengan urutan ini, lalu diperiksa ulang otomatis:
+1991	Perbaiki item ini:
+1992	Pemasangan ulang mengunduh dari internet; file, percakapan, dan pengaturan Anda tidak terpengaruh. Lanjutkan?
+1993	Indeks gagal verifikasi tanda tangan, jadi komponen tidak bisa dipasang
+1994	Versi di indeks ({v}) lebih lama dari yang terpasang ({now}); penurunan versi ditolak
+1995	Perbaikan atau pemeriksaan sedang berjalan; coba lagi setelah selesai
+1996	Tidak ada masalah yang bisa diperbaiki otomatis
+1997	Masih ada langkah yang berjalan di aplikasi:
+1998	Langkah yang diserahkan ke aplikasi masih berjalan; ketuk “Periksa catatan” setelah selesai
+1999	Browser bawaan
+2000	Paket yang diunduh pkg
+2001	Memindai…
+2002	Aplikasi ini memakai {app}; sisa di perangkat {free}
+2003	Pemindaian terakhir: {when}
+2004	Belum pernah dipindai
+2005	Disimpan selamanya
+2006	Pembersihan otomatis terakhir: {when}, membebaskan {size}
+2007	Belum ada pembersihan otomatis
+2008	Cache
+2009	Total {size}; diunduh atau dibangun ulang otomatis bila perlu
+2010	Sedang dipakai
+2011	Sesi berjalan
+2012	Tak berubah 7 hari
+2013	Terakhir diubah: {when}
+2014	Hapus yang dipilih
+2015	File sementara
+2016	Total {size}, {old} di antaranya tak berubah 7 hari. Termasuk keluaran perintah latar belakang dan folder sementara sisa pengujian dan build
+2017	{n} terbesar
+2018	Bersihkan yang lebih dari 7 hari
+2019	Log debug, snapshot shell, log MCP, dan cadangan .claude.json: total {size}; {n} item ({auto}) bisa dibersihkan (lebih dari 30 hari; 5 cadangan terbaru disimpan)
+2020	{n} sesi, total {size}. Sesi tidak pernah dihapus otomatis; hapus dari daftar sesi, dan sesi masuk ke tempat sampah dulu
+2021	Data runtime komponen (~/.cccodroid)
+2022	{name} (dipasang dengan pkg)
+2023	Folder bersama /sdcard/cccodroid
+2024	Program dan file Anda
+2025	Hanya ukuran; tidak ada yang dihapus di sini
+2026	Tempat sampah sesi
+2027	{n} item, {size}; dikosongkan otomatis setelah 30 hari
+2028	Data runtime sisa komponen {id} yang dihapus
+2029	Statistik penggunaan
+2030	Tempat pembersihan lain
+2031	✓ Menghapus {n} item, membebaskan {size}
+2032	{n} item tidak dihapus (sedang dipakai atau di luar folder yang diizinkan)
+2033	Tidak ada yang dipilih
+2034	Hapus {n} item sementara yang dipilih? Tidak bisa dibatalkan.
+2035	Hapus data runtime sisa {id}? Saat dipasang ulang akan diunduh lagi.
+2036	✓ Dihapus
+2037	Penyimpanan
+2038	Ruang terpakai
+2039	Pindai
+2040	Penyimpanan sesi
+2041	Pembersihan otomatis
+2042	Hapus ({n})
+2043	Hapus {what} secara permanen? Tindakan ini tidak dapat dibatalkan.
+2044	Folder akan dihapus beserta seluruh isinya.
+2045	{n} item dihapus
+2046	(Giliran sebelumnya tidak selesai dengan normal; balasan di atas mungkin tidak lengkap)
+2047	Sesi berhasil diimpor, tetapi judul kustom tidak dapat disimpan (penyimpanan mungkin penuh atau tidak ada izin). Judul asli akan tampil setelah mulai ulang
+2048	Daftar sesi tidak dapat dibaca ({msg}); ini bukan berarti tidak ada sesi. Periksa izin penyimpanan lalu segarkan.
+2049	Permintaan habis waktu: gateway tidak merespons ({n} dtk)
+2050	Gateway offline: {msg} · Ketuk untuk mencoba lagi
+2051	Giliran sebelumnya gagal di latar belakang: {msg}
+2052	Alamat mengembalikan {s}, tetapi isi responsnya terlalu besar (lebih dari 8 MB) untuk memastikan kunci valid
+2053	Direktori tidak ada: {dir}; memakai {cwd} sebagai gantinya
+2054	API mengembalikan error, bukan balasan normal:
+2055	Batas maksimum garis pemadatan adalah 1M; disimpan sebagai 1M
+2056	HONOR / Huawei dan sistem serupa membekukan Shizuku di latar belakang dan memperlambat aktivasi: di Pengelolaan aplikasi → Shizuku, aktifkan "Abaikan pengoptimalan baterai".
+2057	Pertama dicatat: {time}
+2058	Waktu tidak diketahui
+2059	Variabel lingkungan, opsional, dipisahkan koma (KEY=nilai)
+2060	Header, opsional, dipisahkan koma (Header: nilai), mis. Authorization: Bearer token-anda
+2061	Header
+2062	MCP jarak jauh memakai header: tulis {bad} dengan titik dua, mis. Authorization: Bearer token-anda
+2063	MCP jarak jauh tidak mendukung variabel lingkungan: tulis header sebagai Header: nilai, mis. Authorization: Bearer token-anda
+2064	Hapus dari konfigurasi
+2065	Header saat ini
+2066	Variabel lingkungan saat ini
+2067	Perubahan {name} tersimpan
+2068	Gagal mengedit: {msg}
+2069	Gagal menyimpan: {msg}; konfigurasi lama dipulihkan apa adanya
+2070	Gagal menyimpan: {msg}, dan konfigurasi lama tidak bisa dipulihkan — silakan periksa manual
+2071	Tidak bisa membuka editor: {msg}
+2072	Mengedit {name}: kosongkan = pertahankan nilai, ketuk × untuk hapus, isi untuk mengganti
+2073	Server MCP ini tidak ditemukan (konektor akun tidak bisa diedit)
+2074	Sudah ada server MCP dengan nama ini
+2075	stdio tidak menyimpan header: {names} akan dibuang. Lanjutkan?
+2076	Jika server ada di perangkat ini, isi http://127.0.0.1:port — IP LAN berubah saat jaringan berganti dan koneksi putus
+2077	Ini tampak seperti alamat LAN: jika server ada di perangkat ini, ganti ke http://127.0.0.1:port — IP LAN berubah dan koneksi putus
+2078	Gabungkan PDF
+2079	Ekstrak halaman
+2080	Pisahkan per halaman
+2081	Putar halaman
+2082	Kompres PDF
+2083	PDF ke gambar
+2084	Halaman tidak valid. Gunakan format 1-3,5 dan periksa jumlah halaman.
+2085	Pemrosesan PDF gagal: {code}
+2086	File yang dipilih bukan PDF
+2087	Pindah ke atas
+2088	Pindah ke bawah
+2089	Pilih PDF di panel file atau klik “Pilih PDF…”.
+2090	Alat PDF belum tersedia: {tools}. Instal “Kotak alat PDF” di Ekstensi → Komponen opsional.
+2091	Mengimpor PDF…
+2092	Memproses PDF…
+2093	Pemrosesan selesai
+2094	Kompresi tidak memperkecil ukuran. File asli tetap tersimpan.
+2095	Buka folder hasil
+2096	Koneksi terputus. Mencoba lagi…
+2097	Kotak alat PDF
+2098	File hanya diproses di perangkat ini. File asli tidak ditimpa.
+2099	Operasi
+2100	Buka komponen opsional
+2101	Tambah dari panel file
+2102	Pilih PDF…
+2103	Gabungkan hingga 20 PDF. Pilih satu PDF untuk operasi lain.
+2104	Halaman
+2105	Format: 1-3,5. Kosongkan untuk semua halaman.
+2106	Sudut rotasi
+2107	Kualitas kompresi
+2108	Buku elektronik (ebook)
+2109	File kecil (screen)
+2110	Cetak (printer)
+2111	Format gambar
+2112	Resolusi
+2113	Rendah (72 DPI)
+2114	Tinggi (150 DPI)
+2115	Maksimal 100 halaman per proses. Sisi panjang gambar dibatasi 2048 piksel.
+2116	Folder hasil (baru)
+2117	Mulai pemrosesan
+2118	Pilih maksimal 20 PDF dengan total 256 MB.
+2119	Jumlah halaman PDF tidak boleh melebihi 1000.
+2120	PDF tidak dapat diproses. Pastikan file tidak rusak dan tanpa kata sandi.
+2121	Waktu pemrosesan habis. Kurangi halaman lalu coba lagi.
+2122	Tugas PDF sedang berjalan. Coba lagi nanti.
+2123	Instal komponen kotak alat PDF, lalu buka kembali.
+2124	Masukkan folder hasil baru di lokasi yang dapat ditulis.
+2125	Hasil melebihi 512 MB. Kurangi halaman atau resolusi.
+2126	berkas
+2127	Cadangan dari pemasangan sebelumnya belum dipulihkan. Coba lagi, atau hapus lalu pasang ulang.
+2128	[cc] Kesalahan pada skrip yang disuntikkan shell (detail disembunyikan oleh WebView)
+2129	\\[Attachment: (\\/[^\\n]+?) · [^\\n·,\\]]+, file is large and was not read directly, read by path when needed\\]
+2130	Antigravity meminta izin alat: {w}
+2131	Antigravity ingin bertanya kepada Anda
+2132	Jelaskan perubahan yang diinginkan (akan dikirim kembali ke Antigravity)
+2133	Opsional: beri tahu Antigravity alasannya / apa yang harus dilakukan
+2134	Terjadwal
+2135	Antigravity menunggu konfirmasi Anda
+2136	Biarkan Antigravity memutuskan tindakan mana yang perlu konfirmasi
+2137	Tidak bertanya apa pun. Antigravity dapat menghapus file dan menjalankan perintah apa saja tanpa izin Anda
+2138	Beralih ke “Izinkan semua”?\n\nAntigravity tidak akan bertanya lagi dan dapat mengubah atau menghapus file, menjalankan perintah apa pun, serta mengakses jaringan. Gunakan hanya jika Anda mempercayai tugas ini dan siap menanggung risikonya.
+2139	Masuk dengan akun Google Antigravity
+2140	Gunakan akun Google pribadi (Free / Pro / Ultra) atau akun perusahaan: cukup otorisasi sekali di browser, tanpa perlu memasukkan kunci.
+2141	Masukkan Kunci API Gemini
+2142	Gunakan Kunci API Gemini dari Google AI Studio atau endpoint kompatibel kustom, ditagih sesuai pemakaian.
+2143	Konteks telah mencapai batas pemadatan otomatis; sedang memadatkan riwayat…
+2144	Tugas latar belakang selesai, dilaporkan secara otomatis:
+2145	[Lampiran: 
+2146	, file berukuran besar sehingga tidak dibaca langsung; baca melalui jalurnya bila diperlukan]
+2147	Memulai proses masuk Google Antigravity…
+2148	Akun Google sudah masuk
+2149	Buka alamat di bawah ini di browser untuk menyelesaikan otorisasi Google, lalu tempel dan kirim kode otorisasi di Pengaturan → Endpoint:
+2150	Anda juga dapat menjalankan {cmd} di terminal dalam aplikasi untuk masuk.
+2151	Selaan terkirim — akan terlihat begitu langkah saat ini selesai
+2152	Antigravity CLI (agy) itu sendiri
+2153	Pasang ulang Antigravity CLI (agy)
+2154	Masuk ke akun Google Antigravity
+2155	Google Cloud / akun perusahaan
+2156	Mengikuti paket langganan akun Google Antigravity Anda; statistik token lokal ada di halaman “Penggunaan”
+2157	Keluar dari akun Google Antigravity di perangkat ini?
+2158	Kunci hanya disimpan di direktori privat aplikasi di perangkat ini dan hanya diberikan ke Antigravity CLI saat diperlukan untuk terhubung ke endpoint terkait.
+2159	Biru AGY
+2160	Balasan Antigravity
+2161	Shizuku sedang berjalan, tetapi belum memberikan izin kepada HachiNeo
+2162	vivo / iQOO: Pengaturan → Baterai → Manajemen konsumsi daya latar belakang → izinkan HachiNeo <b>penggunaan daya latar belakang tinggi</b>; di iManager izinkan <b>mulai otomatis</b> (jalur umum)
+2163	Huawei / Honor: Pengaturan → Peluncuran aplikasi → matikan “Kelola secara otomatis” untuk HachiNeo, lalu izinkan secara manual <b>luncur otomatis</b> dan <b>jalan di latar belakang</b> (jalur umum)
+2164	Terdeteksi HachiNeo dibekukan oleh sistem di latar belakang sebanyak {n} kali (terakhir sekitar {sec} detik, {at}).
+2165	Di pengaturan sistem, izinkan HachiNeo berjalan di latar belakang, matikan pengoptimalan baterai, dan izinkan mulai otomatis (nama menu berbeda di tiap merek).
+2166	Beri izin untuk HachiNeo
+2167	Pemasangan HachiNeo di debugging nirkabel telah dihapus: saat ini masih berfungsi, tetapi tidak dapat aktif otomatis setelah mulai ulang.
+2168	Shizuku tidak diaktifkan oleh HachiNeo: HachiNeo tidak dapat mengaktifkannya secara otomatis setelah mulai ulang. Cukup pasangkan sekali.
+2169	Sistem tidak memberi tahu HachiNeo saat booting ini (diblokir oleh manajemen “mulai otomatis”), sehingga tidak aktif otomatis; akan menyusul saat HachiNeo dibuka.
+2170	Agar aktif saat booting: izinkan mulai otomatis / mulai di latar belakang untuk HachiNeo di detail aplikasi; berlaku pada mulai ulang berikutnya.
+2171	Versi Antigravity CLI (agy)
+2172	Copot pemasangan Antigravity CLI (agy)?\n\nIni akan menghapus program agy yang telah diunduh dan tidak akan dipasang ulang secara otomatis. Ketuk “Pasang” di sini untuk mengunduhnya lagi saat diperlukan.\n\nLogin, sesi, dan pengaturan tetap disimpan; mengirim pesan saat belum terpasang akan meminta Anda memasangnya terlebih dahulu.
+2173	Pasang devkit dari file lokal?\n\nPilih file devkit-ha.chi.neo.tar.gz (atau .tar), dapat diunduh dari halaman rilis GitHub atau hachineo.net. File akan diverifikasi terhadap rilis resmi sebelum dipasang; layanan dijeda 1–2 menit selama pemasangan.\nPaket yang Anda pasang ke devkit dengan pip / npm -g akan tetap dipertahankan.
+2174	Shizuku belum aktif, sehingga aplikasi tidak dapat mengubah aksesibilitas sendiri: aktifkan HachiNeo secara manual di pengaturan aksesibilitas sistem. Mulai Android 13, aplikasi sideload harus mengizinkan pengaturan terbatas terlebih dahulu melalui Info aplikasi → menu kanan atas.
+2175	Build ini tidak memiliki lapisan native dan hanya mencatat waktu CPU (baterai, layar menyala, dan durasi latar depan memerlukan HachiNeo).
+2176	Nama model default (wajib, mis. gemini-3.8-flash)
+2177	URL daftar model (opsional; endpoint Gemini otomatis mendeteksi /v1beta/models)
+2178	Model lainnya (opsional, satu per baris; boleh tulis ukuran jendela setelah nama dipisahkan spasi, mis. gemini-4-neon 1m)
+2179	Kirim gambar bersama pesan (kompat.): centang jika model tidak dapat membaca gambar lampiran; lampiran akan dikirim langsung sebagai blok multimodal bersama pesan.
+2180	Menjalankan diagnostik Antigravity…
+2181	Kemampuan yang tersedia saat ini
+2182	Diperbaiki
+2183	Ada solusi sementara
+2184	(Ditentukan oleh Antigravity)
+2185	Antigravity CLI gagal dijalankan: {msg}
+2186	Konfigurasi tingkat pengguna Antigravity CLI memiliki perubahan yang belum dikonfirmasi. Kirim pesan terlebih dahulu, konfirmasi pada kartu yang muncul, lalu coba lagi.
+2187	Gagal mengambil daftar versi Antigravity CLI
+2188	Skrip pemasangan agy tidak ditemukan ({p})
+2189	Mode pengembangan hanya mengelola Antigravity CLI (agy) (aplikasi utamanya Anda bangun dan pasang sendiri di perangkat ini)
+2190	Memperbarui Antigravity CLI (agy)…
+2191	Gagal mengambil daftar versi Antigravity CLI: {err}
+2192	Runtime gateway sendiri telah diubah sehingga Antigravity CLI tidak dijalankan pada giliran ini. Gateway akan dimulai ulang saat idle dan dipulihkan dari paket pemasangan; kirim ulang sebentar lagi.
+2193	Antigravity CLI (agy) belum terpasang. Pasang terlebih dahulu di Pengaturan → Perbarui.
+2194	Program Antigravity CLI (agy) tidak ditemukan
+2195	Pengaturan → Perbarui: pasang ulang Antigravity CLI (agy)
+2196	Antigravity CLI (agy) belum terpasang. Ketuk “Pasang” di Pengaturan → Perbarui.
+2197	Konfigurasi tingkat pengguna Antigravity CLI memiliki perubahan yang belum dikonfirmasi atau sesi sebelumnya meninggalkan proses latar belakang, sehingga eksekusi ini tidak dimulai. Buka HachiNeo, kirim pesan, konfirmasi pada kartu yang muncul, lalu coba lagi.
+2198	Antigravity CLI (agy) belum terpasang. Pasang terlebih dahulu di Pengaturan → Perbarui, lalu kembali untuk masuk.
+2199	Masuk akun perusahaan: di layar masuk agy, pilih “Use a Google Cloud project” → “Continue with Google Cloud” lalu selesaikan otorisasi dengan akun perusahaan Anda.
+2200	Masuk akun pribadi: di layar masuk agy, pilih “Google OAuth” lalu selesaikan otorisasi dengan akun Google pribadi Anda.
+2201	Perintah garis miring, alat, keterampilan, dan ekstensi yang saat ini tersedia untuk Antigravity. Ketuk perintah garis miring untuk memasukkannya ke kotak input; status “Izinkan / Tanya / Tolak” mengikuti mode izin dan aturan.
+2202	Simpan prompt panjang yang sering dikirim sebagai perintah dan pilih dengan / di kotak input. Teks setelah /perintah akan mengisi $ARGUMENTS di isi prompt, lalu diperluas otomatis oleh gateway saat dikirim ke Antigravity.
+2203	Perilaku Antigravity
+2204	Default Material (palet Monet AGY); dapat diganti ke Native, Qiusuo, Zhuyue, atau Construct
+2205	Font untuk teks balasan Antigravity
+2206	Tingkat penalaran (thought_level)
+2207	Tingkat bervariasi menurut model (low / medium / high / xhigh). Anda juga dapat mengetik <code>/effort &lt;level&gt;</code> di kotak input.
+2208	Serahkan ke Antigravity
+2209	Kosong = biarkan Antigravity menentukan sesuai jendela konteks
+2210	Konfirmasi tiap tindakan secara default, sama seperti agy resmi: akan bertanya di percakapan sebelum mengedit file atau menjalankan perintah. “Izinkan semua” berarti Antigravity dapat menghapus file dan menjalankan perintah apa saja tanpa bertanya. Anda juga bisa beralih kapan saja melalui label izin di bawah kotak input.
+2211	Hanya membersihkan cache, file sementara yang tidak disentuh selama 7 hari, dan log kedaluwarsa; sesi, file Anda, dan program tidak pernah dihapus otomatis
+2212	Saat aktif, Anda dapat menjalankan <code>priv 'perintah'</code> di terminal sebagai shell (pm / am / settings / dumpsys / logcat / screencap…), dan Antigravity juga menggunakannya. Tanpa Shizuku, fitur pengembangan dasar tetap berjalan normal — hanya kemampuan debug ini yang tidak tersedia.
+2213	Aktifkan ulang otomatis setelah mulai ulang (perlu Wi‑Fi; menjalankan layanan latar belakang HachiNeo saat booting)
+2214	Izinkan Antigravity menggunakan alat perangkat (notifikasi, papan klip, membuka tautan / kalender / alarm, berbagi file…)
+2215	Nonaktif secara default. Aktifkan saat Anda ingin Antigravity menguji aplikasi buatan Anda atau mengirim file yang dihasilkannya ke aplikasi lain; saat aktif, setiap giliran membawa tambahan sekitar seribu hingga dua ribu token deskripsi alat.
+2216	Saluran Antigravity CLI
+2217	Buat rencana dulu
+2218	Wawancara untuk menyelaraskan rencana
+2219	Kolaborasi multi-agen
+2220	Orkestrasi mendalam
+2221	Kemampuan & alat
+2222	Gagal mengganti mode izin (agen menolak {mode}): {msg}
+2223	Tidak dapat memulihkan sesi sebelumnya (agen tidak mendukung lanjutkan atau pemulihan gagal), sehingga sesi baru dimulai. Giliran ini ditulis ke sesi baru, dan riwayat sesi lama tetap tersimpan secara lokal.
+2224	Pemadatan belum terkonfirmasi: konteks tidak menyusut (sebelum {pre}, sesudah {post}). Coba lagi /compact atau mulai sesi baru.
+2225	Masuk perusahaan: silakan masuk menggunakan akun Google perusahaan Anda di browser
+2226	Kode otorisasi tidak dapat ditulis ke agy (stdin sudah tertutup). Silakan mulai masuk kembali.
+2227	Kode otorisasi tidak dapat ditulis ke agy (stdin proses masuk sudah tertutup). Silakan mulai masuk kembali.
+2228	Penyedia berbasis login tidak memerlukan kunci API; masuk melalui alur resmi. Kunci yang Anda masukkan tidak disimpan.
+2229	Sudah dalam antrean; melewati eksekusi duplikat ini
+2230	Buka di dalam aplikasi
+2231	Build ini tidak memiliki lapisan native sehingga hanya mencatat waktu CPU (baterai dan layar menyala memerlukan HachiNeo).
+2232	Program Antigravity CLI telah diubah dan ditolak untuk dijalankan; 
+2233	File pemeliharaan Antigravity CLI
+2234	File konfigurasi Claude Code ini mengandung ciri instruksi pelanggaran (meminta model mengabaikan aturan, menyamar sebagai pesan sistem, dsb.). HachiNeo tidak memuatnya sehingga giliran ini tidak dijalankan. Ubah atau hapus bagian berikut lalu kirim ulang:\n{list}
+2235	Bukan arsip sesi HachiNeo
+2236	{p}: {n}
+2237	"{n}" {w}
+2238	Google Antigravity / Gemini
+2239	Lihat atau ganti model
+2240	Konteks
+2241	Padatkan riwayat percakapan untuk membebaskan ruang konteks
+2242	Apa yang terjadi
+2243	Apa yang Anda lakukan, apa yang diharapkan, dan apa yang sebenarnya terjadi. Tangkapan layar bisa langsung diseret ke sini.
+2244	Cara mereproduksi
+2245	Status proses tidak dapat disimpan (penyimpanan mungkin penuh atau tanpa izin). Jika aplikasi ditutup oleh sistem, giliran ini mungkin tidak dapat dipulihkan.
+2246	Status proses sebelumnya tidak dapat dipulihkan (catatan tidak terbaca atau formatnya salah), jadi giliran yang terputus dan pesan dalam antrean tidak akan muncul; berkas aslinya tetap disimpan.
+2247	Nama hanya boleh huruf, angka, - dan _, maksimal 40 karakter
+2248	Namanya sama dengan perintah bawaan. Pilih nama lain
+2249	Isi perintah tidak boleh kosong
+2250	Isi perintah terlalu panjang (maksimal 64 KB)
+2251	Perintah dengan nama itu sudah ada
+2252	Maksimal 10 font. Hapus satu dulu sebelum mengimpor
+2253	Ini file kumpulan font (.ttc) yang tidak bisa dipakai browser; gunakan ttf / otf tunggal
+2254	Bukan file font yang bisa dipakai. Hanya ttf, otf, woff, dan woff2 yang didukung
+2255	Model ini tidak mendukung tingkat penalaran “{effort}”; dijalankan dengan pengaturan default.
+2256	Agen menolak tingkat penalaran “{effort}” ({msg}); dijalankan dengan pengaturan default.
+2257	Belum diatur (tidak ada batas pemadatan default di bawah ACP)
+2258	Gagal membuat sesi baru: agen tidak mengembalikan ID sesi. Silakan coba lagi.
+2259	Output (berjalan)
+2260	Sisa AI Credits: {n}
+2261	Menyinkronkan kuota langganan Google Antigravity; sementara menampilkan penggunaan token lokal (ketuk Muat ulang di atas untuk memeriksa sekarang).
+2262	Gagal memulihkan sesi sebelumnya ({why}). Sesi saat ini dipertahankan tanpa membuat sesi baru; silakan coba lagi atau mulai obrolan baru secara manual.
+2263	Tidak dapat mengetahui apakah perangkat sedang diisi daya
+2264	Tidak dapat membaca level baterai saat ini
+2265	Indeks
+2266	Nama file memori tidak valid
+2267	Memori tidak ditemukan
+2268	Hanya file memori biasa yang boleh dilihat
+2269	File memori terlalu besar (lebih dari 1 MB)
+2270	Memori hanya-baca dan tidak dapat diubah di sini
+2271	Menunggu tugas latar belakang
+2272	diam {d}
+2273	sisa {d}
+2274	Terima pengumuman pemeliharaan
+2275	Cadangan proksi pihak ketiga GitHub (gh-proxy.com)
+2276	Pemeriksaan pertama: konfigurasi global berikut berlaku di setiap giliran. Pastikan Anda sendiri yang menambahkannya (membatalkan akan mencadangkannya ke ~/.ccapp-userconf/quarantine).
+2277	Pilih Urungkan jika bukan Anda yang mengubahnya (memulihkan konfigurasi, menghentikan proses sisa, dan mengarantina file baru), atau Simpan jika perubahan Anda.
+2278	Pemeriksaan keamanan bermasalah. Tolak jika Anda ragu dengan tindakan ini.
+2279	Konfigurasi proyek menjalankan program lokal secara langsung. Pilih Jangan muat jika sumbernya tidak dikenal (chat tetap berjalan); setelah diizinkan, konfirmasi hanya diminta saat ada perubahan.
+2280	Jika bukan permintaan Anda, ini mungkin injeksi instruksi dari halaman web atau file—sebaiknya tolak. Mengizinkan tidak akan menanyakan lagi aksi serupa pada giliran ini.
+2281	Perubahan konfigurasi pengguna belum dikonfirmasi
+2282	Pemeriksaan keamanan gagal — konfirmasi manual
+2283	Akan mengubah file prompt atau aturan keamanan: {w}
+2284	Akan mengakses kunci atau kredensial login: {w}
+2285	Terputus, menyambung ulang… (generasi tetap berjalan)
+2286	Menganggur hampir 1 jam; memadatkan konteks otomatis untuk menghemat pemakaian berikutnya (dapat dimatikan di Pengaturan).
+2287	Menunggu konfirmasi
+2288	Perubahan baru
+2289	File konfigurasi diubah dari luar; dipulihkan ke pengaturan saat ini: 
+2290	File runtime diubah dari luar; proteksi pemulihan aktif: 
+2291	Chat baru menunggu konfirmasi · lihat “Chat belum disimpan” di bilah samping
+2292	Siap · {n} tugas latar berjalan
+2293	Siap · menyelesaikan tugas latar
+2294	Status {n} operasi tidak diketahui saat terputus ({list}). Periksa hasilnya sebelum melanjutkan.
+2295	Konfirmasi kedaluwarsa ({n} mnt tanpa respons); giliran tidak dimulai ({when}).
+2296	Progres sebelumnya tersimpan. Ketuk Lanjutkan untuk meneruskan dari titik henti.
+2297	Pesan terkirim — tidak perlu kirim ulang
+2298	Pengiriman belum terkonfirmasi: {msg}
+2299	Penyimpanan penuh, draf tidak tersimpan. Salin atau kirim sekarang.
+2300	Copot komponen {name}? (File milik Anda tidak terpengaruh.)
+2301	Hapus juga cache runtime {size} milik {name} ({path})?
+2302	Ekspor dan bagikan paket diagnostik?\n\nBerisi: versi & perangkat, status toolkit & pemeriksaan mandiri, log terbaru yang telah disensor, catatan perbaikan, hasil koneksi jaringan.\nTidak berisi: kunci, kredensial, email, isi pesan, maupun riwayat sesi.
+2303	(status cache; gagal memuat ulang: {msg})
+2304	Selesaikan otorisasi di browser, lalu tempel kode otorisasi di bawah.
+2305	Atau jalankan perintah login langsung di terminal bawaan:
+2306	Sebaiknya atur batas pemakaian di konsol penyedia, dan segera ganti Key jika dicurigai bocor.
+2307	Ringkasan bulan ini
+2308	Contoh templat (ganti dengan alamat layanan sebenarnya)
+2309	Pemanggilan pihak ketiga dikonfigurasi sendiri; penyedia dapat melihat Key, kode, dan percakapan Anda. Gunakan hanya layanan tepercaya.
+2310	Chat belum disimpan
+2311	Jalankan sekarang
+2312	Berjalan otomatis sesuai jadwal di direktori terpilih dan menyimpan hasilnya sebagai sesi. Aksi yang butuh konfirmasi otomatis ditolak; jadwal terlewat mengikuti kebijakan tiap tugas.
+2313	Melewati sisa tugas hari itu saat batas tercapai (hanya menghitung biaya API resmi; pemanggilan pihak ketiga tidak dihitung).
+2314	Tugas terjadwal nonaktif secara bawaan untuk langganan pribadi. Pastikan sesuai ketentuan layanan sebelum mengaktifkan (API Key bebas batas).
+2315	Dilewati kali ini
+2316	Menggunakan pemanggilan pihak ketiga: tidak masuk batas biaya, hanya dibatasi durasi sekali jalan.
+2317	Login dengan langganan pribadi: eksekusi terjadwal yang sering dapat memicu pembatasan akun; disarankan memakai API Key.
+2318	Silakan gabung grup untuk diskusi umum; untuk lapor bug gunakan Pengaturan → Umpan balik di GitHub (otomatis menyertakan info perangkat & cek mandiri).
+2319	Kontribusi terjemahan, pengujian, dokumentasi, dan kode sangat terbuka — lihat panduan kontribusi di repositori.
+2320	Browser eksternal tidak dilindungi sandbox; skrip dapat membaca file sekitar dan mengakses layanan lokal. Lanjutkan hanya untuk halaman tepercaya.
+2321	File biner — tidak dapat dibuka sebagai teks.
+2322	Izinkan halaman ini mengakses internet?\n\nSaat online, skrip dapat mengirim keluar file hingga 3 tingkat folder di atasnya. Aktifkan hanya untuk halaman tepercaya.
+2323	File terlalu besar ({size}). Beralih ke Tata letak asli (PDF) atau buka dengan aplikasi eksternal.
+2324	Menginstal LibreOffice di latar belakang…
+2325	[Proses berhenti]
+2326	[Gagal mengirim, menyambung ulang gateway]
+2327	Ada pesan serupa di bawah yang belum tersimpan — tunggu giliran ini selesai sebelum menandai
+2328	Belum ada markah. Ketuk ikon markah di bawah pesan untuk menambahkan.
+2329	Memuat ulang antarmuka…
+2330	Versi aplikasi ini belum mendukung pemulihan otomatis; perbarui aplikasi atau mulai ulang gateway
+2331	Guliran macet? Tekan lama judul bilah atas ~0,6 dtk untuk memulihkan
+2332	Perintah latar telah selesai tetapi mesin tidak merespons lebih dari {d}; ketuk Hentikan atau kirim pesan baru.
+2333	Konflik status pengiriman — silakan kirim ulang.
+2334	Penyedia ini belum didukung di Antigravity: atur protocol:"gemini" (endpoint protokol Gemini) atau gunakan login Google.
+2335	Sela (tambahkan ke giliran saat ini)
+2336	↩ Pulihkan draf yang dihapus
+2337	Perubahan berlaku mulai pesan berikutnya.
+2338	Warna aksen tombol, tautan, dan pilihan (kontras menyesuaikan tema terang/gelap otomatis)
+2339	Sematkan di bilah atas, masukkan ke “⋯”, atau sembunyikan; seret pegangan kiri untuk mengurutkan
+2340	Mendukung ttf / otf / woff / woff2 (≤ 40 MB, maks. 10); aktifkan lewat “Kustom…” di atas setelah diimpor
+2341	Menyembunyikan penyedia dari menu model namun tetap menyimpan konfigurasi dan kunci
+2342	Buat judul sesi otomatis setelah balasan pertama (memakai sedikit token; dapat memilih model ringan)
+2343	Selalu minta konfirmasi saat membaca kredensial (.env / SSH / API Key), baca/ketuk layar, papan klip, atau berbagi keluar (termasuk saat Izinkan Semua) untuk mencegah prompt injection.
+2344	Memadatkan otomatis sesi >200rb token setelah menganggur ~54 mnt untuk menekan jeda dan pemakaian token.
+2345	Izinkan baca/tulis di luar ruang kerja lewat additionalDirectories sekaligus menjadi pintasan di penjelajah file.
+2346	Jalankan beberapa sesi secara paralel (~ratusan MB RAM per sesi; 1 = berurutan).
+2347	Otomatis sesuai paket: eksekusi langsung pada targetSdk 28, lewat pemuat sistem pada targetSdk 36 (perlu mulai ulang gateway).
+2348	Izinkan menghentikan aplikasi latar di luar daftar putih (perlu Shizuku)
+2349	Menghentikan aplikasi latar sebelum perintah berat (<code>cc-mem run -- cmd</code>); mempertahankan layar depan, layar belah, aplikasi ber-notifikasi tetap (proksi/musik), peluncur, IME, aksesibilitas, VPN, Shizuku, dan daftar putih.
+2350	Menyimpan sesi lokal selamanya kecuali dihapus manual ke Sampah.
+2351	Lewati konfirmasi per perintah istimewa (risiko ditanggung sendiri): jalankan perintah Shizuku tanpa dialog selama batas waktu; perintah yang menyentuh aplikasi ini atau Shizuku tetap dicegat sebisa mungkin, namun tidak semua bentukbypass dapat tertangkap. Untuk satu sesi, centang pada kotak konfirmasi
+2352	targetSdk 28 paling kompatibel secara bawaan; otomatis beralih ke targetSdk 36 jika ditolak perangkat baru tanpa menghapus data.
+2353	Memperbarui Antigravity CLI otomatis; memberi tahu usai unduhan versi aplikasi baru (atau instal saat menganggur lewat Shizuku); toolkit diunduh lewat Wi‑Fi untuk dipasang saat buka berikutnya.
+2354	Mengambil pemberitahuan pemeliharaan bertanda tangan tiap 3 jam (permintaan statis tanpa data perangkat); berhenti saat dimatikan.
+2355	Mati secara bawaan: mengunduh lewat proksi pihak ketiga hanya jika sumber resmi & mirror gagal (proksi melihat IP publik; hash & tanda tangan tetap diverifikasi).
+2356	Ekspor log tersensor & status lingkungan (tanpa kunci, email, dan isi chat) untuk pelacakan masalah atau lampiran Issue.
+2357	Ekspor paket diagnostik
+2358	Membuka halaman Issue baru berisi model perangkat, versi OS, dan hasil cek mandiri (tanpa log maupun chat).
+2359	Mereset konfigurasi pengguna, pengaturan aplikasi, dan file startup shell (dicadangkan ke ~/.ccapp-reset); sesi, ruang kerja, toolkit, dan kunci tetap disimpan.
+2360	Memeriksa kompiler, Python, Node, git, dll. lalu menyinkronkan statusnya ke Antigravity (otomatis diuji ulang usai pembaruan).
+2361	Gagal memuat antarmuka — ketuk untuk mencoba lagi
+2362	Antigravity CLI gagal pemeriksaan integritas, jadi tidak dijalankan: {why}
+2363	Mesin saat ini (Antigravity CLI) belum mendukung pengelolaan marketplace plugin
+2364	Mesin saat ini (Antigravity CLI) belum mendukung subperintah MCP ini
+2365	Konfigurasi MCP bukan JSON yang valid
+2366	Folder bersama /sdcard/hachineo
+2367	Pengaturan model "{model}" ditolak oleh agen ({msg}); dijalankan dengan model bawaan.
+2368	Model lokal di perangkat telah dihapus; otomatis beralih kembali ke {name}.
+2369	agy plugin list tidak menghasilkan keluaran
+2370	Versi Antigravity CLI ini belum memiliki manifes resmi bertanda tangan, sehingga giliran ini tidak dimulai. Memeriksa ulang secara daring — coba lagi dalam 1–2 menit, atau pasang ulang di Pengaturan → Pembaruan.
+2371	Biner Antigravity CLI tidak cocok dengan manifes resmi bertanda tangan dan mungkin telah diubah, sehingga giliran ini tidak dimulai. Pasang ulang di Pengaturan → Pembaruan lalu coba lagi.
+2372	Proyek ini berisi konfigurasi jalan otomatis yang belum dipercaya, sehingga giliran ini tidak dimulai.
+2373	Belum ada plugin yang terpasang.
+2374	Penyedia ini belum didukung di Antigravity: Antigravity CLI tidak memiliki saluran kunci API pihak ketiga umum. Deklarasikan protocol:"gemini" (untuk endpoint berprotokol Gemini) atau beralih ke Gemini / penyedia login.
+2375	Penyedia ini tidak tersedia dalam mode Antigravity murni; silakan pilih penyedia lain.
+2376	Konteks {used} / batas {line} · akhir giliran
+2377	Konteks {used} / batas {line} · memadatkan…
+2378	Antarmuka lama ({from}) telah dihentikan; otomatis beralih kembali ke {name}.
+2379	Menjalankan CLI resmi <code>agy</code> melalui <code>GOOGLE_GEMINI_BASE_URL</code> + <code>GEMINI_API_KEY</code>.
+2380	Komponen ini telah dihentikan
+2381	Hanya mendukung antarmuka Google / Gemini bawaan
+2382	Antarmuka lama ({id}) telah dihentikan dalam mode khusus Antigravity; gunakan login Google atau antarmuka Gemini.
+2383	Jendela konteks (opsional, jumlah token, mis. 1m; kosongkan jika tidak tahu)
+2384	Kunci berfungsi (daftar model, {n} model)
+2385	Kunci berfungsi (daftar model)
+2386	Kunci berfungsi (pesan uji)
+2387	Kunci tidak valid atau tidak cocok dengan endpoint: {msg}
+2388	Server menolak akses (403) — kemungkinan pembatasan wilayah, jaringan, atau firewall, bukan masalah kunci: {msg}
+2389	File memori terlalu besar untuk dipindai; diubah namanya menjadi .ccapp-skip (hapus akhiran untuk memulihkan): {list}
+2390	Memadatkan…
+2391	Padatkan akhir giliran
+2392	Hanya menampilkan {n} item pertama; ekstrak untuk melihat selebihnya
+2393	Nonaktif: Antigravity tidak akan terhubung. Pengaturannya disimpan; ketuk Aktifkan untuk menambahkannya lagi.
+2394	Isi perintah (yang dikirim ke Antigravity; $ARGUMENTS diganti dengan teks setelah /nama)
+2395	Terlalu banyak file yang berubah; hanya menampilkan {n} item pertama
+2396	Minta Antigravity menulis pesan dan commit
+2397	Diff terlalu panjang; hanya menampilkan bagian awal
+2398	File berubah setelah Anda membukanya (mungkin diubah oleh Antigravity).\nOK: timpa dengan versi Anda\nBatal: buang perubahan Anda dan muat ulang
+2399	Sebagian direktori sesi sementara tidak dapat dibaca; marka buku terkait tetap dipertahankan.
+2400	Manifes paket komponen kosong
+2401	Entri manifes paket komponen tidak valid: {file}
+2402	Jenis file tidak terduga dalam paket komponen: {file}
+2403	Gagal menulis ~/.claude/settings.json
+2404	Gagal menyimpan status keterampilan
+2405	Folder ini dilindungi (root sistem/penyimpanan bersama atau berisi direktori privat aplikasi) dan tidak dapat dihapus
+2406	Pasang ulang komponen “{id}” di halaman Ekstensi
+2407	Gagal memeriksa konfigurasi tingkat pengguna, sehingga giliran ini tidak dimulai: {msg}
+2408	Menurunkan izin sementara ke konfirmasi default serta menonaktifkan alat perangkat bawaan dan ekspansi perintah kustom tanpa mengubah file lokal; matikan untuk memulihkan.
+2409	Jalankan
+2410	Cari
+2411	Daftar
+2412	Cari web
+2413	Ambil web
+2414	Delegasi
+2415	Pesan
+2416	Perbarui langkah
+2417	Perbarui tugas
+2418	Kelola tugas
+2419	Baca {n} berkas
+2420	Ubah {n} berkas
+2421	Jalankan {n} perintah
+2422	{n} pencarian
+2423	{n} langkah lain
+2424	{n} perintah
+2425	{n} pencarian
+2426	{n} gambar
+2427	{n} berkas
+2428	{s}, dkk.
+2429	kode keluar {n}
+2430	dihentikan oleh {s}
+2431	Menunggu balasan
+2432	Langkah
+2433	{n} file diubah
+2434	Lihat perubahan
+2435	Catatan edit sesi ini
+2436	Tidak ada perubahan yang belum di-commit di ruang kerja
+2437	Buka file
+2438	Tampilkan bilah tinjauan perubahan di atas kolom input
+2439	File yang diubah dalam sesi ini diringkas dalam satu bilah; ketuk untuk melihat perubahan baris demi baris per file. Jika dimatikan, tidak ada yang ditampilkan atau dicatat
+2440	{n} baris
+2441	Tampilkan jumlah baris, durasi, dan nomor baris pada langkah
+2442	Langkah yang diciutkan menampilkan berapa baris yang dibaca atau diubah (+/−) dan berapa lama perintah berjalan; saat membuka hasil baca file, nomor baris ditampilkan. Rencana yang dibuat agy dengan update_steps juga muncul di daftar tugas di atas kolom input
+2443	Baris langkah seragam (uji coba)
+2444	Baris langkah, grup langkah, pemikiran, dan subagen diseragamkan menjadi «ikon · isi · status dan panah», panah di ujung, plus garis pemisah antara proses dan jawaban. Hanya tata letak yang berubah; tema dan warna tetap
+2445	Perintah
+2446	Dokumen ini terlalu besar saat dibuka. Beralih ke "Tata letak asli" untuk pratinjau PDF, atau buka di aplikasi eksternal.
+2447	Lompat ke terbaru
+2448	Tampilan area pesan bermasalah
+2449	Pulihkan sekarang
+2450	Selesaikan target otomatis
+2451	Pengingat terjadwal
+2452	Simpan aturan & skill
+2453	Jalankan secara otonom hingga target benar-benar tercapai
+2454	Terpakai {n}%
+2455	Sinkronisasi kuota langganan gagal; menampilkan cache lama (mungkin dibatasi wilayah atau kelayakan)
+2456	5 jam terpakai
+2457	Mingguan terpakai
+2458	Terpakai minggu ini · {group}
+2459	Terpakai minggu ini · Akun resmi
+2460	Terpakai minggu ini {p}%
+2461	Memuat ulang…
+2462	Antarmuka diperbarui; akan dimuat ulang otomatis setelah Anda menyimpan atau keluar dari instruksi proyek
+2463	Pesan sebelumnya belum terkonfirmasi, sehingga pesan ini belum dikirim. Silakan coba lagi
+2464	Terpakai 5 jam · {group}
+2465	Terpakai 5 jam · Akun resmi
+2466	Terpakai 5 jam {p}%
+2467	URL endpoint kompatibel OpenAI, mis. https://api.openai.com/v1, atau jembatan lokal seperti http://127.0.0.1:8787/v1
+2468	Nama model (wajib, mis. gpt-4o; tulis model upstream yang dikonfigurasi di jembatan)
+2469	Menghubungkan endpoint kompatibel OpenAI Chat Completions melalui adaptor Gemini→OpenAI bawaan gateway. agy hanya menerima kunci lokal sekali pakai; kunci upstream tidak pernah keluar dari gateway.
+2470	Endpoint kompatibel OpenAI belum siap: {msg}
+2471	Alamat endpoint tidak benar: {msg}
+2472	Isi dulu alamat endpoint kompatibel OpenAI, mis. https://api.openai.com/v1
+2473	Isi dulu nama model, mis. gpt-4o
+2474	Alamat endpoint belum diisi
+2475	Nama model belum diisi
+2476	Endpoint membalas {s}: {msg}
+2477	Endpoint membalas {s}, tetapi kunci tidak dapat dipastikan valid: {msg}
+2478	Alamat endpoint harus diawali http:// atau https://
+2479	Alamat endpoint tidak boleh memuat nama pengguna atau kata sandi
+2480	API Key untuk endpoint kompatibel OpenAI belum diisi
+2481	Nama model yang valid untuk endpoint kompatibel OpenAI belum diisi
+2482	Endpoint kompatibel OpenAI belum dikonfigurasi; isi alamat endpoint, nama model, dan API Key pada kartu pengaturan di bawah ini.
+2483	Saluran izin ACP saat ini tidak mendukung pengiriman jawaban pertanyaan; harap konfirmasi izin panggilan saja, atau balas langsung di obrolan.
+2484	Batas konkurensi harus berupa bilangan bulat antara {min} dan {max}
+2485	Saat ini dalam mode {mode} (bukan Google OAuth); otomatis beralih ke mode tim kompatibel terkendali (orkestrasi peran daun 2 lapis: hachineo-team-*).
+2486	Saat ini dalam mode {mode} (bukan Google OAuth); otomatis mengaktifkan /boost kompatibel (riset mendalam hachineo-team-researcher → tinjauan kritis independen hachineo-team-reviewer → keluaran terpadu).
+2487	Verifikasi keamanan tambahan akun Google diperlukan (Verification Required). Model tidak dapat dipanggil hingga verifikasi selesai.
+2488	Selesaikan verifikasi di browser
+2489	Periksa ulang status masuk
+2490	Selesaikan verifikasi tambahan akun Google sebelum memanggil model
+2491	Masuk resmi · menunggu verifikasi keamanan
+2492	Perlu verifikasi akun Google
+2493	Work Island bawaan hanya didukung di aplikasi Android
+2494	Dihentikan; tidak ada perubahan.
+2495	Tidak dapat mengubahnya: pengaturan tidak dapat ditulis ke disk (penyimpanan mungkin penuh atau izin tidak tersedia).
+2496	Tidak dapat mengubahnya: saat menunggu daftar model, antarmuka, model, atau intensitas berpikir sesi ini diubah di tempat lain. Jalankan kembali dengan pengaturan saat ini.
+2497	(hanya mengubah sesi ini)
+2498	(mengubah default global)
+2499	,
+2500	Bawaan {n} token (80% dari jendela konteks)
+2501	Default {n} token (model pihak ketiga menggunakan 80% jendela)
+2502	Bawaan (Antigravity menentukan berdasarkan jendela model)
+2503	　(jendela model saat ini {n})
+2504	Ambang kompaksi otomatis: **{line}**{window}\n\nPenggunaan: `/autocompact 400k`, `/autocompact 1m`; kembali ke default: `/autocompact off`. Kolom "Kompaksi otomatis" di halaman Pengaturan adalah nilai yang sama.
+2505	`{arg}` tidak dikenali. Gunakan `400k`, `1m`, atau angka saja; gunakan `off` untuk kembali ke default.
+2506	{n} terlalu kecil; ambang kompaksi minimal 10k.
+2507	Batas kompresi otomatis diatur ke **{n} token**. `/compact` akan berjalan otomatis saat konteks mencapai batas ini (atau segera jika sudah terlampaui).
+2508	Batas kompresi otomatis dikembalikan ke bawaan (Antigravity menentukan berdasarkan jendela model).
+2509	\n\n> **Catatan**: {raw} berada di luar rentang yang didukung (100k–1M); diterapkan sebagai {n}.
+2510	\n\n> **Catatan**: Nilai ini lebih besar daripada jendela model saat ini ({n}); batas jendela akan tercapai lebih dulu.
+2511	\n\n> **Catatan**: Pengaturan tidak dapat ditulis ke disk dan hanya berlaku selama proses ini berjalan; setelah mulai ulang, nilai sebelumnya akan dipulihkan.
+2512	Penyedia saat ini: **{provider}** (asli)\n\n> Antigravity menentukan model sendiri untuk penyedia ini dan tidak menyediakan daftar model yang dapat diganti, sehingga `/model` tidak berlaku di sini.\n> Untuk menentukan model, atur `defaultModel` langsung di `ccapp-providers.json`.
+2513	 · Mendukung gambar
+2514	Tidak diketahui
+2515	{on}`{id}` — {name}\n    Konteks {ctx}{img} · effort {eff}
+2516	> Nama model diproses langsung oleh Antigravity dan akan menampilkan galat jika salah ketik.
+2517	> Penyedia pihak ketiga **mungkin melakukan fallback diam-diam** untuk nama yang tidak dikenal, jadi nama dicek di sini agar kamu tidak mengira peralihan berhasil.
+2518	Penyedia saat ini: **{provider}**\nModel saat ini: **{model}**　(effort **{effort}**)\n\nModel tersedia:\n\n{lines}\n\nPenggunaan: `/model <id>`　Ubah intensitas berpikir: `/effort`\n\n{note}
+2519	\n\n({n} kecocokan lainnya tidak ditampilkan)
+2520	- `{id}`{name}  Konteks {ctx}
+2521	Beberapa model cocok dengan `{arg}`. Silakan pilih lagi dengan ID lengkap:\n\n{lines}{more}
+2522	Penyedia saat ini (**{provider}**) tidak menyediakan daftar model, sehingga `/model` tidak berlaku.\n> Untuk penyedia asli, Antigravity menentukan model sendiri; untuk menentukan model, ubah `defaultModel` di `ccapp-providers.json`.
+2523	Model `{arg}` tidak ada.\n\nTersedia: {models}\n\n({provider} mungkin melakukan fallback diam-diam saat menerima nama yang tidak dikenal, jadi dicegah di sini agar kamu tidak mengira peralihan berhasil)
+2524	- **Catatan**: Model ini tidak mendukung effort sebelumnya; telah disesuaikan ke `{eff}`\n
+2525	- **Catatan**: Model ini tidak mendukung tingkat effort sebelumnya; dikembalikan ke bawaan (belum diatur)\n
+2526	Beralih ke **{model}**{name}\n\n- Jendela konteks: {ctx}\n- Modalitas input: {modalities}\n- Tingkat effort: {levels}\n{effortChange}\nBerlaku mulai pesan berikutnya{scope}.
+2527	　(default model)
+2528	Intensitas berpikir untuk model saat ini **{model}**: **{effort}**\n\n{lines}\n\nPenggunaan: `/effort <level>`\n\n> Semakin tinggi levelnya, semakin lama model berpikir dan biasanya semakin baik kualitasnya. Latensi karakter pertama yang terukur: `low` ≈ 0.9s, `max` ≈ 2.3s.
+2529	(belum diatur)
+2530	Intensitas berpikir telah diatur ke **{effort}** (model {model}).\n\nBerlaku pada pesan berikutnya{scope}.
+2531	`{arg}` bukan level untuk {model}; telah diatur ke level terdekat, **{alias}**.\n\nModel ini mendukung: {levels}
+2532	`{arg}` bukan level yang valid. **{model}** mendukung: {levels}
+2533	Perintah tidak dikenal /{name}
+2534	pkg: Toolkit belum terinstal sepenuhnya ($PREFIX/.devkit-ok tidak ditemukan)
+2535	pkg: Nama paket aplikasi ini harus tepat 10 karakter agar dapat ditulis ulang dengan panjang yang sama (saat ini {target})
+2536	Penggunaan: pkg <perintah> [argumen]\n  install <paket…>        Instal beserta dependensinya. Paket yang tidak ada dalam daftar putih memerlukan --unverified\n  uninstall <paket…>      Hapus paket yang diinstal dengan pkg (sinonim: remove); dependensi yang tidak lagi diperlukan juga dihapus\n  list                 Tampilkan paket yang diinstal dengan pkg\n  search <kata kunci>      Cari di repositori (nama dan deskripsi)\n  show <paket>            Info paket: versi, ukuran, dependensi, status instalasi, dan penginstalnya\n  files <paket>           Tampilkan file yang disertakan paket yang diinstal dengan pkg\n  update                 Unduh ulang indeks repositori (biasanya disegarkan otomatis sekali sehari)\n  upgrade [paket…]        Tingkatkan paket yang diinstal dengan pkg ke versi baru di repositori\n  restore                Setelah toolkit diperbarui, instal ulang paket yang sebelumnya diinstal dengan pkg\n  verified               Tampilkan paket yang telah diuji di perangkat ini (daftar putih)\nCatatan: Paket berasal dari repositori resmi Termux dan diinstal setelah path-nya disesuaikan dengan aplikasi ini. Paket bawaan toolkit (clang, python, node…)\ntidak ditingkatkan melalui pkg, tetapi diperbarui bersama toolkit.
+2537	pkg:
+2538	{url}: {error}
+2539	pkg lain (pid {pid}) sedang berjalan; coba lagi setelah selesai
+2540	\npkg: Terinterupsi (jalankan lagi perintah yang sama untuk melanjutkan)
+2541	{packages} berada di modul "{module}" pada toolkit
+2542	 dsb.
+2543	\nInstal dulu dari Ekstensi → Modul Toolkit, lalu jalankan pkg install (jangan instal salinan terpisah agar tidak bentrok dengan modul)
+2544	Tanda tangan Release tidak dapat diperoleh
+2545	{path} tidak ada di Release
+2546	Hash yang tercatat di Packages.gz dan Release tidak cocok
+2547	pkg: Gagal menyegarkan repositori {repo} ({error}); untuk sementara gunakan indeks lama
+2548	pkg: Indeks repositori {repo} tidak dapat diperoleh ({error}); repositori ini dilewati untuk saat ini
+2549	{name} memerlukan {op} {version}, sedangkan toolkit memiliki {have} (tunggu pembaruan toolkit)
+2550	{name} tidak ada di repositori{from}
+2551	(diperlukan oleh {from})
+2552	{dependency} (diperlukan oleh {name}) tidak ada di repositori
+2553	{name} memerlukan {dependency} {op} {version}, sedangkan repositori memiliki {have}
+2554	  Unduhan dari {host} bermasalah, beralih ke mirror…
+2555	{name} {version}: File ini sudah tidak ada di repositori (indeks kedaluwarsa)
+2556	{name}: Unduhan gagal atau checksum file tidak cocok
+2557	Bukan deb (arsip ar)
+2558	File deb terpotong
+2559	{name}: data.tar tidak ada dalam deb
+2560	{name}: Gagal mengekstrak paket: {error}
+2561	{path} mengarah ke luar prefiks melalui symlink ({real}); file tidak akan ditulis ke sana
+2562	  ({kind} {name} menghasilkan kode keluar {code}; lanjutkan)
+2563	{name} tidak ada di repositori{near}
+2564	. Yang mirip: {near}
+2565	{name} ditujukan untuk aplikasi Termux sendiri dan tidak berguna di HachiNeo
+2566	{name} sudah tersedia di toolkit ({version}); tidak perlu diinstal
+2567	Versi tidak diketahui
+2568	Catatan menyatakan {name} telah terinstal, tetapi file-nya tidak lengkap; menginstal ulang
+2569	Instalasi {name} sebelumnya belum selesai; lanjutkan instalasi
+2570	{name} {version} sudah terinstal (sebelumnya diinstal sebagai dependensi; kini dicatat sebagai instalasi manual)
+2571	{name} {version} sudah terinstal
+2572	{name} belum diverifikasi di HachiNeo. Untuk tetap mencoba, tambahkan --unverified: pkg install --unverified {name}\nTerverifikasi di perangkat ini: {verified}
+2573	Ada masalah dependensi:
+2574	Tidak terinstal (tambahkan --unverified untuk memaksa instalasi dengan risiko sendiri)
+2575	Tidak ada yang perlu diinstal
+2576	Akan menginstal {count} paket: {packages}
+2577	Unduhan sekitar {download}; setelah terinstal menggunakan sekitar {installed}
+2578	Ruang penyimpanan tidak cukup: perlu sekitar {need}, tersisa {free}
+2579	Mengunduh [{current}/{total}] {name} {version} ({size})
+2580	{error}, menyegarkan indeks repositori lalu mencoba lagi…
+2581	Menginstal {name} …
+2582	{files} file{patched}{shared}
+2583	, {n} ditulis ulang
+2584	, {n} sudah ada dan dipertahankan
+2585	Mengonfigurasi {name}
+2586	⚠ {name} terinstal, tetapi "{command}" gagal: {error}
+2587	{name} disertakan dengan toolkit (atau komponen ekstensi) dan tidak dapat dihapus dengan pkg
+2588	{name} belum pernah diinstal dengan pkg
+2589	{name} memerlukan {dependencies}; hapus {name} terlebih dahulu (atau tambahkan --force)
+2590	Tidak ada yang perlu dihapus
+2591	Menghapus: {packages}
+2592	Tidak ada yang perlu diinstal ulang
+2593	Instal ulang setelah pembaruan toolkit: {packages}
+2594	Catatan: Versi toolkit telah berubah dan {packages} yang sebelumnya diinstal dengan pkg sudah tidak ada; jalankan pkg restore untuk menginstalnya kembali
+2595	Catatan: pkg restore sebelumnya belum selesai ({packages}); jalankan pkg restore sekali lagi untuk melanjutkan instalasi
+2596	Apa yang ingin diinstal? pkg install <paket>
+2597	Apa yang ingin dihapus? pkg uninstall <paket>
+2598	Belum ada paket yang diinstal dengan pkg (paket bawaan toolkit tidak dihitung)
+2599	(dependensi)
+2600	 ⚠ Instalasi belum selesai; instal ulang atau hapus
+2601	Apa yang ingin dicari? pkg search <kata kunci>
+2602	[terinstal]
+2603	[toolkit]
+2604	[teruji]
+2605	…Total {total}; hanya 60 pertama yang ditampilkan
+2606	Tidak ditemukan
+2607	{name} tidak ada di repositori
+2608	Paket: {name}
+2609	Versi repositori: {version} ({repo})\nUnduhan: {download}  Terinstal: {installed}\nDeskripsi: {description}\nBeranda: {homepage}\nDependensi: {dependencies}
+2610	Tidak ada
+2611	Status: {state}
+2612	{version} terinstal dengan pkg{dependency}
+2613	(sebagai dependensi)
+2614	Bawaan toolkit {version}
+2615	Belum terinstal
+2616	Teruji di perangkat ini: {verified}\n
+2617	Tidak (instalasi memerlukan --unverified)
+2618	Indeks repositori diperbarui sebagian{failed}{stale}
+2619	, tidak dapat diperoleh: {repos}
+2620	, untuk sementara menggunakan indeks lama: {repos}
+2621	Indeks repositori telah diperbarui
+2622	Semua paket yang diinstal dengan pkg sudah versi terbaru (paket bawaan toolkit diperbarui bersama toolkit)
+2623	Versi baru tersedia: {packages}
+2624	Perintah tidak dikenal {command}
+2625	tidak ada keluaran (kode keluar {n})
+2626	Gagal membaca: {msg}
+2627	 ({name})
+2628	Utas
+2629	Giliran
+2630	Tingkat penalaran
+2631	Minimal
+2632	Sangat tinggi
+2633	Tingkat detail
+2634	Kebijakan persetujuan
+2635	Saat diminta
+2636	Kontrol terperinci
+2637	Jangan pernah tanya
+2638	Konfirmasi manual wajib
+2639	Izinkan untuk sesi ini
+2640	Diff lengkap tidak tersedia sebelum persetujuan. Mengizinkan akan memberi akses tulis ke:
+2641	Mesin dimulai ulang. Permintaan persetujuan ini kedaluwarsa dan tidak ada perubahan yang diterapkan.
+2642	Kode perangkat
+2643	Kode verifikasi
+2644	API Responses
+2645	Proksi kompatibilitas lokal
+2646	Model saat ini tidak mendukung tingkat "{preferred}"; dialihkan ke "{effective}".
+2647	Penggunaan konteks
+2648	Batalkan giliran ini
+2649	Cabangkan utas
+2650	Arsipkan
+2651	Mode rencana
+2652	Sub-agen
+2653	Terminal latar belakang
+2654	Jendela batas laju
+2655	Diatur ulang dalam {time}
+2656	Tersisa {pct}%
+2657	Saldo kredit
+2658	Mode kotak pasir
+2659	Permintaan izin
+2660	Lama (hanya baca)
+2661	Ini adalah sesi lama hanya-baca. Buat ringkasan untuk melanjutkan di utas Codex baru.
+2662	Lanjutkan dengan ringkasan
+2663	Codex CLI belum terpasang. Mulai ulang aplikasi atau unduh Codex CLI di Pengaturan.
+2664	Proses penamaan otomatis mandiri tidak diaktifkan untuk mesin ini
+2665	Gagal mengambil daftar versi Codex CLI: {err}
+2666	Mesin saat ini (Codex) tidak menggunakan sistem plugin Antigravity; gunakan .agents/skills atau MCP
+2667	Subperintah ekstensi CLI ini belum didukung oleh mesin saat ini (Codex)
+2668	Default (ditentukan Codex berdasarkan jendela konteks model)
+2669	Ambang kompresi otomatis dikembalikan ke default (ditentukan Codex berdasarkan jendela model).
+2670	Penyedia saat ini: **{provider}** (asli)\n\n> Codex menentukan model sendiri untuk penyedia ini tanpa daftar pilihan — `/model` tidak berlaku di sini.\n> Untuk menetapkan model, isi `defaultModel` di `ccapp-providers.json`.
+2671	> Nama model langsung diproses oleh Codex; salah ketik akan langsung gagal.
+2672	(Ditentukan Codex)
+2673	Penyedia saat ini (**{provider}**) tidak menyediakan daftar model, sehingga `/model` tidak berlaku.\n> Untuk penyedia asli, Codex menentukan modelnya sendiri; ubah `defaultModel` di `ccapp-providers.json` untuk menentukan.
+2674	Penyedia ini tidak tersedia pada mode saat ini; silakan pilih penyedia lain
+2675	AGENTS.md proyek ini bukan file biasa (mungkin tautan simbolik) sehingga tidak dibaca atau ditulis di sini
+2676	AGENTS.md terlalu besar (melebihi 4 MB)
+2677	Preset penyedia tidak didukung
+2678	Program Codex CLI tidak ditemukan
+2679	Pengaturan → Pembaruan: Pasang ulang Codex CLI
+2680	Perubahan konfigurasi pengguna Codex yang belum dikonfirmasi atau proses latar belakang tersisa mencegah eksekusi ini. Buka Codnexture, kirim pesan, konfirmasi di kartu, lalu coba lagi.
+2681	"{n}" memakai akun langganan: aktifkan "Akun langganan" di bagian bawah halaman Tugas Terjadwal (penggunaan tanpa pengawasan mengikuti ketentuan OpenAI / ChatGPT), atau ganti ke penyedia API Key
+2682	Bukan arsip sesi Codnexture
+2683	Penyedia lama ({id}) tidak didukung pada mode ini. Gunakan login ChatGPT atau penyedia OpenAI / Endpoint API Kustom.
+2684	Direktori bernama sama sudah ada tanpa SKILL.md (kemungkinan sisa impor gagal). Hapus ~/.codex/skills/{d} di File lalu impor ulang
+2685	Codex CLI belum terpasang. Pasang terlebih dahulu di Pengaturan → Pembaruan, lalu kembali untuk masuk.
+2686	Jalankan codex login di terminal untuk mengotorisasi akun ChatGPT / OpenAI Anda.
+2687	Konfigurasi MCP ini tidak ditemukan
+2688	Penyedia berbasis login tidak memiliki konfigurasi kunci untuk dihapus
+2689	Percakapan ini masih dibuat. Tunggu sampai selesai sebelum membuat cabang.
+2690	Gagal membuat cabang: {msg}
+2691	Percakapan ini masih dibuat. Tunggu sampai selesai sebelum membatalkan giliran.
+2692	Tidak ada yang bisa dibatalkan untuk giliran ini di riwayat percakapan.
+2693	Codex CLI tidak cocok dengan segel integritas lokal dan mungkin telah diubah, sehingga giliran ini tidak dimulai. Pasang ulang di Pengaturan → Pembaruan lalu coba lagi.
+2694	Simpan alamat loopback lokal ini terlebih dahulu sebelum menguji koneksi atau mengambil daftar model
+2695	URL endpoint tidak boleh berisi spasi atau karakter kontrol
+2696	Format URL endpoint tidak valid
+2697	URL endpoint tidak boleh berisi parameter kueri atau fragmen
+2698	Alamat non-loopback hanya mendukung https://
+2699	Tidak dapat menggunakan port lokal milik gateway sendiri
+2700	Alamat IP privat atau khusus diblokir demi keamanan
+2701	Mulai memperbarui Codex CLI
+2702	API Key tidak boleh berisi spasi atau karakter kontrol
+2703	Masukkan ulang API Key saat mengubah domain endpoint
+2704	Harap lengkapi jawaban
+2705	Harap isi kolom wajib terlebih dahulu: {fields}
+2706	ID sesi tidak valid.
+2707	Jalur Antigravity CLI tidak tersedia
+2708	Endpoint kompatibel OpenAI belum siap
+2709	Agen tidak mengembalikan ID sesi baru
+2710	Branch lokal bernama {b} sudah ada dan belum melacak {r}. Beralih langsung ke branch lokal {b}, atau hapus/ganti namanya sebelum checkout branch jarak jauh.
+2711	Gagal membuat cabang: mesin saat ini tidak mendukung percabangan sesi.
+2712	Gagal membuat cabang: mesin mengembalikan ID sesi yang tidak valid.
+2713	Sesi asli berubah saat percabangan berlangsung, silakan coba lagi.
+2714	Gagal membuat cabang: ID sesi tujuan sudah ada.
+2715	Cabang · 
+2716	Menyinkronkan status pengembalian, tunggu sebentar sebelum membatalkan.
+2717	Untuk mencegah riwayat lokal tidak sinkron dengan riwayat mesin, /undo dinonaktifkan; tekan lama gelembung pesan dan gunakan "Urungkan giliran ini" (hanya mengurungkan percakapan, tanpa mengubah file ruang kerja).
+2718	Gagal mengurungkan: mesin tidak dapat mengembalikan riwayat, sehingga catatan lokal tidak diubah.
+2719	Untuk mencegah ketidaksesuaian riwayat lokal dengan mesin, pengembalian riwayat Codex (/undo) dinonaktifkan sementara di versi ini hingga transaksi giliran presisi tersedia.
+2720	Percakapan ini memiliki pemunduran riwayat yang belum terkonfirmasi dan sedang direkonsiliasi. Selesaikan rekonsiliasi terlebih dahulu.
+2721	Percakapan ini memiliki pemunduran riwayat yang belum terkonfirmasi. Selesaikan rekonsiliasi sebelum mengirim.
+2722	Gagal membuat cabang: pesan susulan di tengah giliran tidak dapat dijadikan titik cabang.
+2723	Gagal membuat cabang: ID giliran mesin tidak tersedia, riwayat tidak dapat dipotong dengan aman.
+2724	Gagal memundurkan: pesan susulan di tengah giliran adalah bagian dari giliran ini; mundurkan seluruh giliran.
+2725	Gagal memundurkan: giliran riwayat ini tidak memiliki ID giliran mesin sehingga tidak dapat dimundurkan dengan aman.
+2726	Gagal memundurkan: percakapan ini memiliki transaksi riwayat yang belum selesai.
+2727	Hasil pemunduran belum pasti; percakapan dikunci menunggu rekonsiliasi dan catatan lokal tidak diubah.
+2728	Catatan lokal berubah saat pemunduran; percakapan dikunci untuk rekonsiliasi.
+2729	Percakapan berubah selama pemunduran. Silakan coba lagi.
+2730	Jumlah giliran yang dimundurkan harus berupa bilangan bulat positif.
+2731	Tidak cukup giliran riwayat yang dapat dimundurkan.
+2732	GEMINI.md proyek ini bukan file biasa (mungkin tautan simbolik), jadi tidak dibaca atau ditulis di sini
+2733	GEMINI.md terlalu besar (lebih dari 4 MB)
+2734	Target instruksi tidak didukung
+2735	File instruksi ini bersifat hanya-baca dan tidak dapat ditimpa langsung
+2736	Instruksi proyek telah diubah dari luar. Muat ulang sebelum menyimpan.
+2737	Folder dengan nama sama sudah ada tanpa SKILL.md (kemungkinan sisa impor yang gagal). Hapus ~/.gemini/config/skills/{d} di File lalu impor lagi
+2738	Konfigurasi telah diubah di tempat lain. Muat ulang lalu coba lagi.
+2739	File konfigurasi telah diubah oleh operasi lain. Muat ulang lalu coba lagi.
+2740	Konten instruksi tidak ada; kirimkan delete: true secara eksplisit untuk menghapus.
+2741	Mengosongkan instruksi akan menghapus file; kirimkan delete: true secara eksplisit untuk mengonfirmasi.
+2742	Menyimpan atau menghapus instruksi proyek memerlukan revisi saat ini. Muat ulang lalu coba lagi.
+2743	Gagal membuat cabang: ID thread mesin yang tercatat tidak cocok dengan percakapan ini.
+2744	Gagal mengembalikan: ID thread mesin yang tercatat tidak cocok dengan percakapan ini.
+2745	Gagal mengarsipkan thread Codex; entri sampah tetap disimpan agar dapat dicoba lagi: {msg}
+2746	Maksimal {n} endpoint kompatibel kustom dapat ditambahkan
+2747	Gagal menyimpan kredensial titik akhir; konfigurasi telah dikembalikan.
+2748	Gagal membersihkan kredensial titik akhir; penghapusan tidak selesai.
+2749	Pembatalan lokal telah ditulis, tetapi pembersihan log transaksi gagal; sesi dikunci sambil menunggu rekonsiliasi.
+2750	Tersedia build perbaikan untuk versi ini
+2751	Verifikasi Codex CLI gagal ({r})
+2752	Ditemukan Codex CLI versi lama tanpa generasi; instal ulang untuk menyertakannya dalam verifikasi
+2753	Terdeteksi pengaturan tingkat atas di ~/.codex/config.toml yang tidak berlaku di dalam shard ({keys}). Silakan sesuaikan di aplikasi pada «Pengaturan → Penyedia & model / Batas pemadatan konteks».
+2754	Pencopotan belum selesai (gagal menghapus sebagian file atau menyimpan kepemilikan bersama). Silakan coba lagi.
+2755	File status statistik penggunaan telah mencapai batas perlindungan kapasitas, sehingga pencatatan inkremental dan backfill dijeda untuk mencegah penghitungan ganda. Hapus statistik penggunaan untuk melanjutkan secara otomatis.

@@ -1,0 +1,2755 @@
+1	Sessions
+2	Réglages
+3	Capacités
+4	à l'instant
+5	il y a {n} min
+6	@(v) => `il y a ${v.n} heure${v.n > 1 ? "s" : ""}`
+7	@(v) => `il y a ${v.n} jour${v.n > 1 ? "s" : ""}`
+8	Erreur du script d'interface : {msg}
+9	Copié
+10	Échec de la copie
+11	Copier
+12	Vous
+13	Commande
+14	Renvoyer
+15	Partager
+16	Aide
+17	{n} étapes
+18	Échecs
+19	{n} caractères
+20	{n}k caractères
+21	Afficher la suite ({left} restants)
+22	… ({left} non affichés)
+23	Terminé
+24	Échec
+25	Interrompu
+26	(aucune sortie)
+27	Entrée
+28	Résultat
+29	En cours
+30	Réflexion
+31	Contexte {used} / seuil de compactage {line} · {pct} %
+32	Contexte {used} / {total} · {pct} %
+33	Nouvelle session
+34	Chargement…
+35	Charger les messages précédents
+36	Lecture de l'historique impossible : {msg}
+37	Prêt
+38	L'interface a été mise à jour, rechargement…
+39	Connecté
+40	Interrompu
+41	Génération
+42	Génération…
+43	Contexte effacé, nouvelle session
+44	{n} en attente · envoyés à la fin de ce tour
+45	Tout effacer
+46	Intervention : s'insère dans le tour en cours sans l'interrompre
+47	Retirer celui-ci
+48	Démarrage de la connexion…
+49	Impossible de démarrer la connexion
+50	Aucune session pour l'instant
+51	Renommée
+52	Ce tour se termine, impossible d'intervenir — placé en tête de file à la place
+53	En file d'attente ; envoi à la fin de ce tour
+54	Échec de l'envoi
+55	Aucun résultat
+56	Commandes slash
+57	 · correspondant à « {q} »
+58	Référencer le fichier · {path}
+59	Impossible de joindre « {name} » : {msg}
+60	@(v) => `${v.n} fichier${v.n > 1 ? "s" : ""} joint${v.n > 1 ? "s" : ""}`
+61	{name} joint
+62	Contenu partagé inséré
+63	Impossible d'ouvrir le dossier : {msg}
+64	Retirer
+65	Dossier
+66	Fichier
+67	@(v) => `${v.n} élément${v.n > 1 ? "s" : ""}`
+68	@(v) => `${v.n} élément${v.n > 1 ? "s" : ""} · ${v.path}`
+69	(dossier vide)
+70	Lecture…
+71	… (tronqué)
+72	Lecture impossible
+73	pas d'aperçu intégré
+74	Insérer le @chemin
+75	Télécharger
+76	Chemin du dossier inséré
+77	Chemin du fichier inséré
+78	Aucune session passée.
+79	Renommer
+80	Supprimer
+81	Nouveau nom de session
+82	Supprimé
+83	Actualiser la liste
+84	Déconnecter la session
+85	 · sans clé
+86	@(v) => String(v.n)
+87	Impossible de lire la liste des points d'accès : {msg}
+88	Ajoutez une clé puis enregistrez
+89	Basculé vers {name} (effectif au prochain message)
+90	Échec de la requête : {msg}
+91	✓ Connecté : <b>{email}</b>
+92	✓ Connecté
+93	En attente de l'autorisation dans le navigateur…
+94	Non connecté
+95	Démarrage impossible
+96	Échec de la connexion : {msg}
+97	✓ Connecté : {email}
+98	, touchez « Utiliser ce point d'accès » pour basculer
+99	La connexion ne s'est pas terminée
+100	Déconnecté
+101	Échec de la déconnexion : {msg}
+102	Effacer la clé de {name} ?
+103	Effacée
+104	Enregistré
+105	Test en cours…
+106	Point d'accès
+107	Modèle par défaut
+108	Créer une clé sur le site du fournisseur ↗
+109	Coller la clé d'API
+110	Enregistrée (…{tail}) ; laisser vide pour conserver
+111	Enregistrer
+112	Tester
+113	Effacer la clé
+114	● Utilisé
+115	Utiliser ce point d'accès
+116	Lecture…
+117	Vérification de l'état de connexion…
+118	Se connecter avec un autre compte
+119	Se déconnecter
+120	Annuler la connexion
+121	Pas ouvert automatiquement ?
+122	Ouvrir ici
+123	Nom du modèle rapide (facultatif, utilisé par les sous-agents ; vide = identique ci-dessus)
+124	URL du point d'accès, par ex.
+125	Ajouter
+126	Le nom du modèle par défaut est requis
+127	Ajouté
+128	Shizuku n'est pas installé
+129	Shizuku est installé mais son service ne tourne pas (relancez-le dans l'application Shizuku après un redémarrage)
+130	Impossible de joindre le service d'arrière-plan de l'application
+131	RedMagic / Nubia : Infos de l'appli → Consommation de la batterie → Optimisation de la batterie → <b>Exécution en arrière-plan : autoriser</b> (autorisez aussi le <b>démarrage automatique</b> : c'est ce qui réactive Shizuku au démarrage et restaure tout après une mise à jour)
+132	ZTE : Infos de l'appli → Consommation de la batterie → Optimisation de la batterie → <b>Exécution en arrière-plan : autoriser</b>, <b>démarrage automatique : autoriser</b>
+133	Xiaomi / Redmi : Infos de l'appli → <b>Économiseur de batterie : aucune restriction</b>, activez le <b>démarrage automatique</b> (chemin courant ; peut varier selon la version du système)
+134	OPPO / OnePlus / Realme : Infos de l'appli → Économie d'énergie → <b>Autoriser l'activité en arrière-plan</b>, <b>Autoriser le démarrage automatique</b> (chemin courant)
+135	Pendant le gel, la passerelle et les tâches en cours s'arrêtent net et ne reprennent qu'au retour au premier plan. Un service de premier plan n'empêche pas ce type de gel imposé par le constructeur.
+136	✓ Prêt · commandes exécutées en tant que {who}
+137	État inconnu
+138	 (la dernière demande a été refusée)
+139	Démarrez le service dans l'application Shizuku (activez « Démarrer au boot (débogage sans fil) ») et vérifiez que cette application est autorisée.
+140	Demandé
+141	Le code d'appairage comporte 6 chiffres
+142	Code d'appairage à 6 chiffres
+143	Appairer
+144	Réappairer
+145	Installer et activer
+146	Activer (débogage sans fil)
+147	Ouvrir Shizuku
+148	Télécharger manuellement
+149	Autoriser le démarrage auto
+150	Actualiser
+151	Exécution en arrière-plan
+152	Ouvrir les réglages système
+153	C'est fait, masquer cet avis
+154	Shizuku (privilèges de débogage)
+155	Renfort de maintien en vie : relève la limite de « processus fantômes » d'Android (pour que les sous-processus des compilations parallèles ne soient pas tués), ajoute à la liste blanche de batterie, autorise l'exécution en arrière-plan
+156	À jour
+157	Mise à jour disponible
+158	Téléchargement
+159	Téléchargé, prêt à installer
+160	Installation
+161	Erreur
+162	Non vérifié
+163	Mettre à jour
+164	Télécharger et installer
+165	Installer
+166	Réessayer
+167	Vérification…
+168	Dernière vérification : {at}
+169	Jamais vérifié
+170	Rechercher des mises à jour
+171	Lire
+172	Écrire
+173	Mettre à jour le kit de développement ?\n\nLa taille à télécharger est indiquée à côté de cet élément (reprise possible) ; l'installation met le service en pause 1 à 2 minutes.\nCe que vous avez installé dans le kit avec pip / npm -g est conservé.
+174	Démarré
+175	Activer le renfort de maintien en vie ?\n\nCela modifie quelques réglages système : la limite des processus fantômes (toutes les applications), la liste blanche de batterie et les limites d'exécution en arrière-plan de cette application. Désactiver l'interrupteur restaure les deux premiers.
+176	Application…
+177	Restauration…
+178	✓ Appliqué
+179	 (limite de processus fantômes {n})
+180	✓ Restauré
+181	(par défaut : {model})
+182	(par défaut — Antigravity décide)
+183	(par défaut — Antigravity décide selon le modèle)
+184	(ce fournisseur ne propose pas de liste de modèles)
+185	Contexte {n} · sortie max {out} · entrée {mods}
+186	 | Valeur par défaut ; pour une seule session, choisissez-en une autre via l’étiquette du modèle sous la zone de saisie
+187	Aucun modèle sélectionné → <b>Antigravity décide</b> (le compte officiel utilise actuellement <code>{model}</code> par défaut).
+188	le modèle par défaut intégré d'Antigravity
+189	<br>La liste ci-dessus correspond à tout ce que le compte peut utiliser ; choisissez-en un pour le fixer.
+190	Ce fournisseur laisse Antigravity choisir le modèle et ne propose aucune liste. Pour en imposer un, définissez <code>defaultModel</code> dans <code>ccapp-providers.json</code>.
+191	Impossible de récupérer la liste des modèles : {msg}
+192	Plus le niveau est élevé, plus la réflexion est longue. Valeur par défaut ; pour une seule session, choisissez-en une autre sous la zone de saisie
+193	Par défaut
+194	(aucun dossier supplémentaire)
+195	Échec de l'enregistrement
+196	(aucune sortie)
+197	Échec : {msg}
+198	Autre
+199	(pas encore de données — envoyez un message et elles seront récupérées depuis le CLI)
+200	Interrogation…
+201	(aucun serveur MCP)
+202	Actualisé
+203	Déconnecté ; le prochain message ouvrira une nouvelle session
+204	Nouvelle session démarrée
+205	Runtime manquant
+206	Clé d'API requise
+207	Impossible de joindre la passerelle : {msg}
+208	Passerelle hors ligne
+209	Connexion à la passerelle…
+210	Modèle
+211	Récupéré en direct depuis <code>/models</code> du fournisseur ; vous pouvez aussi taper <code>/model &lt;id&gt;</code> dans le champ de saisie.
+212	Mode de permission
+213	acceptEdits · accepter les modifications automatiquement
+214	auto · décider automatiquement
+215	plan · plan seulement, sans exécution
+216	/sdcard/un/dossier
+217	Seuil de compactage automatique (tokens)
+218	L'historique est résumé automatiquement quand l'usage approche de cette valeur. Vide signifie aucune intervention ; vous pouvez aussi taper <code>/autocompact &lt;n&gt;k</code> dans le champ de saisie.
+219	État d'exécution
+220	Lancer doctor
+221	Outils
+222	Compétences
+223	Sous-agents
+224	Serveurs MCP
+225	Interroger MCP
+226	Plugins
+227	Sessions et réglages
+228	Connexion…
+229	Explorateur de fichiers
+230	Palette de commandes
+231	Plus
+232	Joindre des images ou des fichiers
+233	Intervenir
+234	Envoyer
+235	Fermer
+236	Point d'accès
+237	Dossier parent
+238	Filtrer ce dossier…
+239	Éléments cachés
+240	Choisir un fichier…
+241	Insérer dans le champ
+242	Nouvelle session
+243	Relâchez pour joindre
+244	Passerelle
+245	Runtime
+246	manquant
+247	Fournisseur
+248	Amont
+249	Identifiant
+250	connexion officielle
+251	clé configurée
+252	non configuré
+253	Génération
+254	en cours
+255	inactif
+256	 · {n} en attente
+257	Espace de travail
+258	Compactage du contexte…
+259	Contexte compacté : {pre} → {post} jetons
+260	Contexte compacté
+261	Arrêté — {n} en attente, pas d'envoi automatique · touchez ⚡ pour envoyer
+262	Envoyer celui-ci
+263	En file
+264	En pause
+265	Envoyer maintenant
+266	Annuler
+267	Apparence
+268	Système
+269	Durée {d}
+270	Vérification
+271	Endommagé
+272	Réparer
+273	Vérifier
+274	Réparer le kit de développement ?\n\nLes parties installées de la version actuelle seront retéléchargées (avec reprise) puis réinstallées ; le service est suspendu 1 à 2 minutes pendant l'installation.\nCe que vous avez installé avec pip / npm -g est conservé.
+275	Annuler la sélection
+276	Sélectionner
+277	Retour aux sessions
+278	Corbeille
+279	Tout désélectionner
+280	Tout sélectionner
+281	{n} sélectionnée(s)
+282	Exporter la sélection
+283	Supprimer la sélection
+284	Les sessions supprimées restent ici {n} jours, puis sont effacées automatiquement.
+285	Vider la corbeille
+286	La corbeille est vide.
+287	Supprimée {time}
+288	Restaurer
+289	Supprimer définitivement
+290	Importation…
+291	{n} session(s) importée(s), {m} déjà présente(s) ignorée(s)
+292	{n} session(s) importée(s)
+293	Échec de l'importation : {msg}
+294	Les transcriptions peuvent contenir des clés, jetons ou contenus de fichiers que vous avez collés. N'envoyez l'archive exportée qu'à un endroit de confiance. Continuer ?
+295	Échec de l'exportation : {msg}
+296	{n} session(s) exportée(s) : {file}
+297	Mettre les {n} sessions sélectionnées à la corbeille ? Restaurables pendant {d} jours.
+298	{n} supprimée(s), {m} en cours de génération non supprimée(s)
+299	Mise à la corbeille
+300	Supprimer définitivement les {n} sessions de la corbeille ? Action irréversible.
+301	Échec de la restauration : {msg}
+302	Une session avec le même identifiant existe déjà
+303	Suppression définitive en cours, impossible de restaurer
+304	Cette session n'est pas dans la corbeille
+305	Suppression définitive en cours (stockage en attente)
+306	Restaurée
+307	Supprimer définitivement cette session ? Action irréversible.
+308	Mise à la corbeille (restaurable pendant {d} jours)
+309	Désactivé
+310	Désactiver
+311	Activer
+312	Désinstaller
+313	Annulé
+314	Échec de l'installation : {msg}
+315	Aucune compétence dans ~/.claude/skills. Les plugins peuvent aussi apporter les leurs.
+316	Connecteur du compte
+317	Aucun serveur MCP.
+318	Compétence {name} installée
+319	Échec de l'ajout : {msg}
+320	{name} ajouté
+321	Désinstaller le plugin {name} ?
+322	Supprimer la compétence {name} ? Tout son dossier sera effacé.
+323	Retirer le serveur MCP {name} ?
+324	Mode sans échec : les personnalisations (CLAUDE.md, compétences, plugins, hooks, MCP) ne sont pas chargées
+325	Quitter le mode sans échec
+326	Mode sans échec activé ; effectif au prochain message
+327	Mode sans échec désactivé ; effectif au prochain message
+328	Préparation des journaux…
+329	Partage impossible : {msg}
+330	Mode sans échec
+331	Journaux
+332	Cette version n'a pas de journal de réparation.
+333	Aucune entrée. Installations, vérifications, réparations et récupérations au démarrage sont toutes consignées ici.
+334	réinitialisation {time}
+335	5 heures
+336	Hebdomadaire
+337	Quota mis à jour à l'instant
+338	Quota mis à jour il y a {n} min (actualisé après chaque tour)
+339	Extensions
+340	Importer
+341	Dépannage
+342	Journal de réparation
+343	Installer une compétence depuis un zip
+344	Vérification… (chaque serveur est testé, quelques secondes)
+345	Ajouter un serveur MCP
+346	Nom (lettres, chiffres, - _ .)
+347	Commande (stdio) ou URL (http / sse)
+348	Variables d'env. / en-têtes, facultatif, séparés par des virgules (CLÉ=valeur ou Header: valeur)
+349	Ouvrir / modifier
+350	Ouvrir
+351	Abandonner les modifications non enregistrées ?
+352	Pas d’aperçu intégré pour ce type de fichier.
+353	Ouvrir comme texte
+354	Fichier trop volumineux ({size}) ; téléchargez-le pour le voir.
+355	Modifier
+356	Aperçu
+357	Retour à la ligne
+358	Échec de l’enregistrement : {msg}
+359	Mot de passe incorrect, réessayez :
+360	Ce PDF est protégé par un mot de passe :
+361	Impossible d’ouvrir le PDF : {msg}
+362	Échec du chargement du terminal : {msg}
+363	Impossible d’ouvrir le terminal : {msg}
+364	Aucun assistant de pseudo-terminal trouvé (ptyhost / python3)
+365	Impossible d’ouvrir un nouveau terminal : {msg}
+366	Fermer ce terminal ? Tout ce qui s’y exécute sera arrêté.
+367	[processus terminé, code {code}]
+368	[déconnecté de la passerelle]
+369	Coller dans le terminal :
+370	Sélection copiée
+371	Tout copié
+372	Terminal
+373	Afficher en texte (sélectionner et copier)
+374	Nouveau terminal
+375	Appui long pour sélectionner du texte
+376	Ouvrir dans la visionneuse
+377	Cet emplacement est protégé et ne peut pas être ouvert ici : {p}
+378	Fichier introuvable : {p}
+379	Impossible d'ouvrir : {msg}
+380	Environ {a} à télécharger, {b} une fois installé
+381	Non installé
+382	Pas encore de version pour votre boîte à outils actuelle
+383	Installation dans la boîte à outils…
+384	Installé
+385	La boîte à outils a été mise à jour — réinstallation nécessaire
+386	Installation incomplète — réinstallation nécessaire
+387	Échec de l'installation
+388	Annuler
+389	Réinstaller
+390	Impossible de charger la liste des composants : {msg}
+391	Aucun composant disponible pour l'instant.
+392	Désinstallé
+393	Navigateur
+394	Composants optionnels
+395	Communauté
+396	Non vérifié sur un appareil
+397	Certaines listes de composants n'ont pas pu être chargées : {msg}
+398	Personne n'a encore vérifié {name} sur un vrai appareil. L'installation peut échouer ou le composant ne pas fonctionner. Installer quand même ?
+399	Réservé aux appareils Snapdragon (GPU Adreno) — non pris en charge sur cet appareil
+400	Snapdragon uniquement
+401	À installer d'abord : {names}
+402	Requis par {names} — désinstallez d'abord ces composants
+403	Connecté à GitHub ; git push est configuré
+404	Connecté à GitHub, mais les identifiants git n'ont pas été configurés. Lancez gh auth setup-git dans le terminal
+405	Demande d'un code à usage unique à GitHub…
+406	Saisissez ce code à usage unique dans le navigateur. Tout se termine automatiquement après votre autorisation :
+407	Copier et ouvrir le navigateur
+408	Actuel
+409	Connexion expirée
+410	Basculer vers ce compte
+411	Se déconnecter
+412	Pas connecté à GitHub. Connectez-vous pour utiliser gh et git push.
+413	Le code à usage unique a expiré. Reconnectez-vous
+414	Connecter un autre compte
+415	Se connecter à GitHub
+416	Code copié — collez-le dans la page qui s'ouvre
+417	Se déconnecter du compte GitHub {name} ? gh supprimera son jeton enregistré.
+418	Demander à chaque fois
+419	Accepter les modifications
+420	Plan uniquement
+421	Automatique
+422	Ne pas demander
+423	Tout autoriser
+424	… ({n} lignes au total)
+425	Ou écrivez votre propre réponse…
+426	Chemin concerné : {p}
+427	Raison : {r}
+428	Approuver, confirmer chaque étape
+429	Approuver, accepter les modifications
+430	Retravailler ▾
+431	Envoyer la réponse
+432	Ne pas répondre ▾
+433	Autoriser
+434	Toujours autoriser
+435	Autoriser, et ne plus demander pour les modifications
+436	Refuser ▾
+437	Plan en attente d’approbation
+438	Confirmation requise
+439	Envoyer l’avis
+440	Refuser
+441	Refuser et arrêter
+442	Choisissez une option ou écrivez votre réponse
+443	✓ Plan approuvé
+444	✓ Répondu
+445	✓ Autorisé (toujours)
+446	✓ Autorisé
+447	✗ Refusé et arrêté
+448	✗ Refusé
+449	Retiré
+450	Arrêté (le tour est terminé)
+451	Expiré
+452	Le mode d’autorisation est désormais « Demander à chaque fois », comme par défaut dans la version officielle : Claude demande avant de modifier des fichiers ou d’exécuter des commandes. Pour tout autoriser à nouveau, touchez l’étiquette d’autorisation ci-dessous.
+453	Claude attend votre accord
+454	Voir
+455	{n} de plus
+456	Tout autoriser
+457	En attente de votre accord…
+458	Lit librement ; demande avant de modifier des fichiers, d’exécuter des commandes ou d’aller en ligne
+459	Modifie sans demander ; demande encore avant d’exécuter des commandes
+460	Lecture et planification ; agit après votre approbation
+461	Passé à « {m} » — appliqué tout de suite à ce tour
+462	Passé à « {m} »
+463	Changer le mode d’autorisation
+464	default · demander à chaque fois (par défaut)
+465	dontAsk · ne pas demander (refuser tout ce qui demande confirmation)
+466	bypassPermissions · tout autoriser
+467	↩ Renvoyé pour révision
+468	Se connecter depuis un terminal
+469	Collez le code d'autorisation (ou l'URL complète de rappel)
+470	Envoyer le code
+471	Collez d'abord le code d'autorisation.
+472	Envoyé — en attente de la fin de la connexion par agy…
+473	Échec de l'envoi
+474	Le processus de connexion est déjà terminé. Veuillez relancer la connexion.
+475	Le code d'autorisation est vide.
+476	Les identifiants locaux ont été supprimés, mais la vérification indique toujours une session active (ils sont peut-être stockés ailleurs). Lancez agy dans le terminal intégré et exécutez /logout.
+477	Déconnecté du compte Google.
+478	Il n'y avait aucun identifiant de connexion local.
+479	Outils de développement
+480	Documents et bureautique
+481	Image, audio et vidéo
+482	Calcul scientifique
+483	Conception électronique
+484	3D et modélisation
+485	Inférence IA
+486	GPU et pilotes
+487	Réseau
+488	Tout
+489	Installés
+490	À mettre à jour
+491	Activés
+492	Officiels
+493	Fournis par des composants
+494	Installés par vous
+495	Injoignables
+496	Locaux
+497	Distants
+498	Notifications
+499	Notifier quand une tâche se termine (seulement si l'app est en arrière-plan)
+500	Notifier quand Claude a besoin de vous (commandes, plans, questions ; depuis la notification on peut seulement refuser — pour autoriser, ouvrez l'app et lisez la demande en entier)
+501	Ouvrir les réglages de notification du système
+502	Les notifications de cette app sont désactivées dans les réglages du système : ces interrupteurs n'ont aucun effet.
+503	Un type de notification (« Besoin de vous » ou « Tâche terminée ») est désactivé dans les réglages du système.
+504	Ce tour n'est pas allé au bout : le système a fermé l'app en arrière-plan (commencé le {when}).
+505	La conversation n'avait pas encore été créée : Claude n'a pas reçu ce message. Touchez « Renvoyer » pour le remettre dans la zone de saisie.
+506	Continuer
+507	Ignorer
+508	Le tour précédent a été interrompu par le système. Reprends là où tu t'es arrêté et termine-le.
+509	Le tour précédent a été interrompu par le système ; {n} message(s) en file sont en attente et ne partiront pas seuls · touchez ⚡ pour envoyer
+510	Enregistré : {name}
+511	Fichier introuvable
+512	Aucun sélecteur de fichiers disponible sur ce système
+513	{n} sessions exportées
+514	Enregistrer dans…
+515	Partager…
+516	Échec du partage
+517	Avant de commencer, connectez un modèle (choisissez l'une des deux voies) :
+518	Se connecter
+519	Choisir une API et saisir une clé
+520	Les deux sont dans ☰ → Réglages → API, modifiables à tout moment.
+521	Faites glisser pour redimensionner, double-touchez pour réinitialiser
+522	Nouveau fichier
+523	Nouveau dossier
+524	Un élément portant ce nom existe déjà
+525	Échec : {msg}
+526	Nom du dossier
+527	Nom du fichier (changez l'extension pour un autre type)
+528	Nouveau texte
+529	Le nom ne peut pas contenir /
+530	Renommer en
+531	Gestionnaire de mémoire
+532	Liste blanche : un nom de paquet par ligne, par ex. com.tencent.mm
+533	Enregistrer la liste blanche
+534	Voir la mémoire
+535	Nettoyer maintenant
+536	Activer le gestionnaire de mémoire ?\n\nLe nettoyage arrêtera les applis en arrière-plan absentes de la liste blanche. Elles restent arrêtées jusqu’à ce que vous les rouvriez ou que le système les réveille : vous risquez de manquer leurs messages entre-temps. Ajoutez à la liste blanche les applis dont vous voulez toujours recevoir les messages (messageries, par exemple).
+537	✓ Activé
+538	✓ Désactivé
+539	Nom de paquet invalide : {list}
+540	✓ Liste blanche enregistrée ({n})
+541	Mesure en cours…
+542	{avail} disponibles sur {total}. Applis en arrière-plan pouvant être arrêtées : {n}, environ {sum} : {list}
+543	Activez d’abord l’interrupteur ci-dessus
+544	Nettoyage…
+545	✓ Arrêtées : {n}. Mémoire disponible {a} → {b}
+546	Aucune appli en arrière-plan à arrêter
+547	Données d'exécution supprimées
+548	(actuel — absent de la liste du fournisseur)
+549	L'URL doit commencer par http:// ou https://
+550	Fournisseur inconnu
+551	La connexion par compte n'a pas de clé à tester : regardez plutôt l'état de connexion
+552	Aucune clé saisie
+553	Connexion impossible : {err}
+554	Ce n'est pas un fichier zip
+555	Le répertoire du zip est corrompu
+556	Méthode de compression non prise en charge : {name}
+557	Aucune session à exporter
+558	manifest.json manquant : ce n'est pas une archive de sessions
+559	(La conversation précédente a été condensée en résumé)
+560	Le kit de développement n'est pas complètement installé (ou vient d'un fichier local sans identité de version) : impossible d'installer des composants
+561	Composant inconnu
+562	Ce composant ne fonctionne que sur les appareils Qualcomm Snapdragon (GPU Adreno) ; il est inutilisable ici
+563	Ce composant n'a pas encore de version pour votre kit de développement actuel. Mettez le kit à jour ou réessayez plus tard
+564	Espace de stockage insuffisant : environ {n} Mo nécessaires
+565	Le fichier téléchargé n'a pas passé la vérification (supprimé ; réessayer le retéléchargera)
+566	Fichier manquant dans le paquet du composant : {file}
+567	Un fichier du paquet du composant n'a pas passé la vérification : {file}
+568	Copie dans le kit de développement en cours : cette étape ne peut pas être interrompue
+569	gh n'est pas installé
+570	gh s'est terminé avec le code {code}
+571	Erreur interne : {err}
+572	Aucune URL de connexion reçue
+573	Aucune clé API configurée. Saisissez votre clé {name} dans les réglages.
+574	cc-mem introuvable
+575	Dans la version de développement, Shizuku est géré par l'app Shizuku elle-même (priv passe par rish)
+576	Délai dépassé
+577	Numéro de version inattendu : {v}
+578	La nouvelle version a échoué à l'essai (--version a renvoyé « {v} »)
+579	Aucune nouvelle version à installer : recherchez d'abord les mises à jour
+580	Non pris en charge dans la version de développement : {op}
+581	Le nom ne peut contenir que des lettres, chiffres, points, tirets bas et tirets
+582	Commande ou URL manquante
+583	L'archive ne contient pas de SKILL.md
+584	Nom de skill invalide
+585	Un skill nommé « {name} » existe déjà : supprimez d'abord l'ancien
+586	Ce fournisseur est en cours d'utilisation : attendez la fin de ce tour pour le supprimer.
+587	Ce tour est encore en cours de génération. Changez de fournisseur une fois terminé (le changement remplace la clé et le modèle utilisés).
+588	Cette session est en cours de génération.
+589	Aucune clé saisie pour « {name} ». Ajoutez-la dans Réglages → Point de terminaison et enregistrez, ou changez de point de terminaison.
+590	Trop de messages en file d'attente.
+591	Opération inconnue
+592	Ce tour est encore en cours de génération. Déconnectez-vous une fois terminé.
+593	Ce tour est déjà terminé
+594	Il a déjà été répondu à cette demande
+595	C'est fait, revoir au prochain démarrage
+596	D'accord, nouvelle vérification après le prochain démarrage.
+597	Autres conversations en cours : {n}
+598	Une autre conversation attend votre réponse · ouvrez la liste des conversations
+599	Limite de conversations simultanées atteinte ({max}) ; envoi dès qu'une place se libère · en attente : {n}
+600	Limite de conversations simultanées atteinte. Mis en file ; envoi dès qu'une place se libère
+601	À confirmer
+602	Conversations simultanées au maximum
+603	Indisponible
+604	Mensuel
+605	Entrée {i} · Sortie {o} · Cache {c}
+606	Tokens aujourd'hui
+607	Tokens au total
+608	L'enregistrement commence après le premier échange avec ce fournisseur
+609	Modifié
+610	Nouveau fichier
+611	Renommé
+612	Conflit
+613	Binaire
+614	Ce dossier n'est pas encore un dépôt git.
+615	Créer un dépôt ici
+616	Dépôt créé
+617	Modifications dans {n} fichier(s)
+618	Aucune modification
+619	Arbre de travail propre : rien n'a changé depuis le dernier commit.
+620	Touchez un fichier pour voir les lignes modifiées
+621	Remettre ce fichier dans l'état du dernier commit
+622	Message de commit : ce qui a changé (obligatoire)
+623	Valider {n} fichier(s) sélectionné(s)
+624	{f} est un nouveau fichier : annuler revient à le supprimer. Continuer ?
+625	Remettre {f} dans l'état du dernier commit ? Ses modifications non validées seront perdues.
+626	Annulé
+627	Regarde les modifications de ces fichiers dans {root}, écris un message de commit concis, puis valide uniquement ceux-ci : {files}
+628	Écrivez un message de commit
+629	Validé
+630	Avant votre premier commit, indiquez à git votre nom et votre e-mail (inscrits dans l'historique, stockés sur cet appareil).
+631	Nom
+632	E-mail
+633	Enregistrer et valider
+634	Aucune différence
+635	Fichier binaire : comparaison ligne par ligne impossible
+636	← Retour à ce commit
+637	← Retour aux modifications
+638	Historique de ce fichier
+639	Trop de modifications : seule la première partie est affichée
+640	Aucun commit pour l'instant.
+641	Historique de {f} uniquement
+642	Tout afficher
+643	Charger plus
+644	← Retour à l'historique
+645	Voir le diff complet du commit
+646	Diff
+647	Historique
+648	Identique au dernier commit
+649	Des modifications ne sont pas enregistrées ; ceci compare la version sur le disque au dernier commit.
+650	Le chemin n'existe pas
+651	Git n'a pas encore votre nom et votre e-mail (pour signer les commits).
+652	Validé {hash}
+653	Indiquez le nom et l'e-mail
+654	Versions (git)
+655	Modifications
+656	Versions
+657	{n} sélectionnés
+658	Commencez à écrire…
+659	Gras
+660	Italique
+661	Barré
+662	Code
+663	texte du lien
+664	description de l'image
+665	chemin de l'image
+666	Rétablir
+667	Titre
+668	Citation
+669	Liste à puces
+670	Liste numérotée
+671	Liste de tâches
+672	Lien
+673	Image
+674	Séparateur
+675	Rechercher et remplacer
+676	Rechercher
+677	Remplacer
+678	Suivant
+679	Précédent
+680	Respecter la casse
+681	Regex
+682	Mot entier
+683	Tout remplacer
+684	Des modifications non enregistrées de la dernière fois ({time}) existent. Les restaurer ?\nOK : restaurer\nAnnuler : supprimer le brouillon
+685	Échec du chargement de l'éditeur, texte brut utilisé : {msg}
+686	Tous les projets
+687	Ce projet ({name})
+688	Modifier
+689	Enregistrer
+690	Batterie
+691	Heure
+692	Jour
+693	Semaine
+694	Estimation du système (Shizuku requis)
+695	Dernières 24 heures
+696	14 derniers jours
+697	12 dernières semaines
+698	CPU de l'app {d}
+699	Premier plan {d}
+700	Écran allumé {d}
+701	Batterie consommée {p}
+702	Niveau de batterie
+703	Charge
+704	Consommation de l'appareil
+705	Temps CPU de l'app
+706	Temps écran allumé
+707	Écran allumé
+708	App au premier plan
+709	L'enregistrement vient de commencer (un relevé toutes les 5 minutes). Revenez un peu plus tard.
+710	Batterie {p}
+711	En charge
+712	Sur batterie
+713	Estimation du système (depuis la dernière charge complète, {ago}) : cette app a utilisé environ {mah} mAh, soit {pct} des {used} mAh consommés par l'appareil, dont {scr} mAh pour l'écran. Rang {rank} sur {n} apps.
+714	Estimation du système (depuis la dernière charge complète, {ago}) : l'appareil a consommé {used} mAh ; rien d'enregistré pour cette app.
+715	Android attribue la consommation de l'écran à l'app au premier plan : plus une app reste ouverte, plus elle monte au classement. La part CPU est ce que l'app a réellement consommé. Vérifié {time}.
+716	Interrogation du système…
+717	Impossible d'obtenir les données : {msg} (configurez d'abord Shizuku ci-dessus)
+718	Aucune donnée reçue
+719	Aujourd’hui
+720	7 derniers jours
+721	30 derniers jours
+722	Épingler
+723	Désépingler
+724	Rechercher dans les conversations…
+725	Recherche dans les conversations…
+726	Aucune conversation ne contient « {q} ».
+727	{n} occurrences
+728	Modifiée {time}
+729	Créée {time}
+730	Changer ou créer une branche
+731	Pas encore de branche distante associée
+732	Vérifier s’il y a de nouveaux commits distants (ne modifie pas vos fichiers)
+733	Récupérer
+734	Récupérer les nouveaux commits distants (avance rapide uniquement)
+735	Tirer
+736	Envoyer vos nouveaux commits locaux
+737	Pousser
+738	Premier envoi de {b} : une branche du même nom sera créée sur le dépôt distant et associée. Continuer ?
+739	Demander à Claude d’intégrer les commits distants ?
+740	La branche actuelle de {root} a divergé du dépôt distant. Lance d’abord git fetch, explique quels commits chaque côté possède, puis intègre les commits distants (rebase si possible ; en cas de conflit, arrête-toi et demande-moi), et dis-moi le résultat. Ne pousse pas.
+741	Supprimée à distance
+742	Extraire
+743	Changer
+744	Nom de la nouvelle branche, ex. fix/login
+745	Créer et basculer
+746	La nouvelle branche part du commit actuel ; les modifications non validées suivent.
+747	Branches locales
+748	Pas encore de commit, donc pas encore de branche.
+749	Branches uniquement distantes
+750	Ce dépôt n’a pas encore de dépôt distant (remote) : envoi et récupération indisponibles.
+751	Branche changée
+752	Saisissez un nom de branche
+753	{n} lignes supprimées ici
+754	La ligne {n} est nouvelle (absente du dernier commit)
+755	{n} lignes supprimées ici :
+756	Modifiée ; dans le dernier commit c’était :
+757	Voir le diff complet du fichier
+758	Pas de connexion après trois minutes ; le réseau est peut-être coupé.
+759	Le dépôt distant demande une connexion. Pour GitHub : connectez-vous une fois dans Extensions → GitHub (cela configure aussi l’envoi https de git) ; pour les autres sites, configurez les identifiants dans le terminal.
+760	Clé SSH refusée. Ajoutez la clé publique de cet appareil à votre compte distant, ou passez l’adresse distante en https et connectez-vous avec GitHub.
+761	Impossible de joindre le dépôt distant. Vérifiez le réseau ou le proxy.
+762	Le dépôt distant a des commits que vous n’avez pas en local. Tirez d’abord, puis poussez.
+763	Le local et le distant ont chacun de nouveaux commits (ils ont divergé) : avance rapide impossible. Vous pouvez demander à Claude de fusionner ou de rebaser.
+764	Des modifications non validées seraient écrasées. Validez ou annulez ces fichiers, puis réessayez.
+765	Ce dépôt n’a pas encore de dépôt distant (remote).
+766	La branche actuelle n’a pas de branche distante associée. Poussez une fois pour l’associer.
+767	Il reste des conflits non résolus. Réglez-les avant de tirer.
+768	Vous n’êtes sur aucune branche. Basculez sur une branche avant de pousser.
+769	Récupéré : {n} nouveaux commits distants
+770	Récupéré : aucun nouveau commit
+771	Déjà à jour
+772	Récupération terminée
+773	Rien à pousser
+774	Envoyé
+775	Nom de branche invalide
+776	Il reste des conflits non résolus. Réglez-les avant de changer de branche.
+777	Passé sur {b} ({n} modifications non validées ont suivi)
+778	Passé sur {b}
+779	Branches
+780	« {q} » introuvable dans les messages chargés
+781	Installer depuis un fichier de boîte à outils déjà téléchargé
+782	Fichier local…
+783	Journal des commandes privilégiées
+784	Aucune commande n’a encore été exécutée via priv
+785	{n} dernières entrées (les plus récentes d’abord). Conservées sur cet appareil uniquement, jamais envoyées.
+786	Capture dans {n} s : passez à l’app à capturer
+787	Capture jointe
+788	Échec de la capture (Shizuku est-il disponible ? Réglages → Shizuku)
+789	Capture faite
+790	Convertir en PDF avec LibreOffice
+791	Mise en page d’origine
+792	Impossible de lire ce document : {msg}
+793	(Le document est vide)
+794	Impossible de lire ce classeur : {msg}
+795	(Cette feuille est vide)
+796	La feuille est trop grande : seules les {r} premières lignes et {c} premières colonnes sont affichées. Utilisez « Mise en page d’origine » ou téléchargez-la pour tout voir.
+797	Mise en page web
+798	Conversion en PDF avec LibreOffice…
+799	La première ouverture prend un peu de temps ; le résultat est mis en cache
+800	Échec de la conversion
+801	Ce type de fichier doit être converti avec LibreOffice pour être affiché, et LibreOffice n’est pas disponible ici.
+802	Pour afficher ce type de fichier, installez d’abord LibreOffice (environ 190 Mo à télécharger, 830 Mo une fois installé). Une seule installation, et les fichiers PowerPoint, Word et Excel s’ouvriront directement.
+803	Installer LibreOffice
+804	LibreOffice est installé
+805	LibreOffice n’a pas pu être installé : {msg}
+806	LibreOffice n’a pas pu le convertir
+807	Personnalisé
+808	Tâches en arrière-plan
+809	Session introuvable.
+810	Ce tour est introuvable dans l’historique de la session. Actualisez et réessayez.
+811	Connexion
+812	Préparation
+813	Démarrage, connexion des outils
+814	Connecté, en attente de sortie
+815	Erreur de connexion, tentative {a}/{m}
+816	Réflexion
+817	Rédaction des paramètres de {name}
+818	Workflow
+819	{d} écoulé
+820	{n} tours
+821	Arrêter
+822	{n} en arrière-plan
+823	{n} de plus
+824	{n} de plus
+825	{i} sur {n}
+826	Cette tâche d'arrière-plan est déjà terminée
+827	Compactage au repos
+828	Tâches
+829	Tâches terminées
+830	attend {ids}
+831	Étapes du sous-agent
+832	Arrêté
+833	Aucun enregistrement
+834	Commandes :
+835	Signature de l'index invalide ; rejeté
+836	Index non signé ; rejeté
+837	{cmd} a quitté avec le code {code} : {err}
+838	Signaler sur GitHub
+839	Un nouveau ticket GitHub va s’ouvrir avec ceci déjà rempli. Vous pourrez le modifier avant de l’envoyer :
+840	Source
+841	Ouvrir dans le navigateur
+842	Impossible d’ouvrir l’aperçu
+843	L’aperçu affiche le fichier tel qu’il est enregistré. Enregistrer d’abord vos modifications ?
+844	Nouveautés
+845	Compris
+846	Nom
+847	depuis {src}
+848	Statistiques d’utilisation
+849	Bilan du mois
+850	conversations
+851	{p} par rapport au mois dernier
+852	Jours actifs
+853	{n} / {d} jours
+854	Plus longue série
+855	{n} jours
+856	Jour le plus actif · {n}
+857	Jour le plus actif
+858	Appels d’outils
+859	{n}
+860	Claude a écrit
+861	Par jour
+862	Heure de la journée
+863	Surtout vers {h} h
+864	Modèles les plus utilisés
+865	{t} réponses · {i} tokens lus
+866	Hier
+867	Cette semaine
+868	La semaine dernière
+869	Ce mois-ci
+870	Le mois dernier
+871	L’enregistrement est en pause.
+872	Enregistré en direct depuis le {d}.
+873	Les données antérieures ont été recalculées depuis les anciennes sessions (les sessions supprimées sont perdues).
+874	Seuls les comptes et l’usage sont conservés, jamais le contenu ; les données restent sur l’appareil.
+875	Recalcul depuis les anciennes sessions…
+876	Terminé : {f} fichiers de session, {n} messages.
+877	Recalculer les statistiques avant le {d} à partir des sessions restantes ? Les sessions supprimées ne comptent plus, les chiffres peuvent baisser.
+878	Effacer les statistiques de {m} ?
+879	Effacer toutes les statistiques ? L’enregistrement repart de zéro.
+880	Mois précédent
+881	Mois suivant
+882	Enregistrer l’image
+883	Partager
+884	Gérer les données
+885	Enregistrer les statistiques
+886	Recalculer depuis les sessions
+887	Effacer ce mois
+888	Tout effacer
+889	Groupe QQ
+890	Touchez pour copier le numéro
+891	QR code
+892	Masquer le QR code
+893	QR code du groupe QQ
+894	Discussions
+895	Signaler un problème
+896	Contribuer
+897	Numéro {n} copié
+898	Communauté et contribution
+899	Communauté et retours
+900	Non installé : {msg}
+901	Ni un zip, ni un SKILL.md avec un name
+902	Une compétence porte déjà ce nom
+903	Ce composant ne fonctionne que sur les appareils à GPU ARM Mali (Dimensity, Exynos…) ; il ne peut pas tourner ici
+904	GPU ARM Mali uniquement (Dimensity, Exynos…) ; inutilisable ici
+905	Mali uniquement
+906	Outils de l’appareil
+907	Les appels sont confirmés comme pour tout autre outil, selon votre mode d’autorisation. Ce qui ouvre une autre appli ne fait que préremplir : c’est vous qui enregistrez, envoyez ou appelez dans cette appli.
+908	Lecture de l’écran et appuis (accessibilité)
+909	Désactivé (par défaut)
+910	Activé au besoin, désactivé après inactivité (Shizuku doit être activé)
+911	Toujours activé (consomme plus de batterie)
+912	Désactiver après inactivité (minutes)
+913	Ouvrir les réglages d’accessibilité
+914	Service d’accessibilité : connecté
+915	Service d’accessibilité : désactivé
+916	Service d’accessibilité : désactivé pour l’instant (activé au besoin)
+917	État de l’appareil
+918	Notifications
+919	Lire le presse-papiers
+920	Écrire dans le presse-papiers
+921	Ouvrir applis / liens / agenda…
+922	Partager des fichiers
+923	Applis installées
+924	Lire l’écran
+925	Appuyer
+926	Balayer / défiler
+927	Saisir du texte
+928	Retour / accueil et autres touches
+929	Capture d’écran
+930	Modèle et effort de réflexion
+931	Effort de réflexion
+932	Rechercher un modèle
+933	Ce modèle n’a pas de niveaux d’effort
+934	Utilisés récemment
+935	Tous ({n})
+936	Aucun modèle correspondant
+937	Natif · Suivre le système
+938	Natif · Clair
+939	Natif · Sombre
+940	Quête · Suivre le système
+941	Quête · Clair
+942	Quête · Sombre
+943	Panneau Git
+944	Démarrage de Shizuku en un geste (débogage sans fil)
+945	Recherche de code et lecture des diffs par Claude
+946	Compilation de programmes natifs
+947	Création d’APK
+948	Débogage USB
+949	Composants GPU (Blender, navigateur…)
+950	Traitement audio et vidéo
+951	Mise en page, analyse de tableaux, traitement d’images
+952	Obligatoire
+953	Bibliothèques partagées
+954	Occupe {b}
+955	Utilisé dans l’app par : {list}
+956	Dépend de : {list}
+957	Utilisé par ces modules : {list}
+958	Utilisé actuellement par : {list}
+959	{n} commandes, {p} paquets
+960	Source : dépôts officiels Termux · instantané {s}
+961	{names} en a encore besoin — désinstallez-les d’abord
+962	Désinstaller ce module ? Ses commandes sont retirées de la boîte à outils ; les fichiers encore utilisés par d’autres modules ou composants sont conservés. Vous pourrez le réinstaller à tout moment.
+963	Seront aussi installés : {list}. Continuer ?
+964	Installez d’abord ces modules de la boîte à outils : {names} (section « Modules de la boîte à outils » en haut d’Extensions)
+965	Module introuvable : {id}
+966	La boîte à outils est en un seul bloc : aucun module à installer
+967	Un autre module est en cours d’installation ; réessayez quand il aura fini
+968	La boîte à outils a été installée depuis un fichier local : impossible de savoir de quelle version télécharger les modules. Mettez-la d’abord à jour une fois dans les Paramètres
+969	Espace insuffisant : environ {need} Mo nécessaires, {free} Mo libres
+970	Fichier manquant dans le paquet du module : {file}
+971	Échec de la vérification d’un fichier du paquet du module : {file}
+972	La boîte à outils est en un seul bloc : aucun module à désinstaller
+973	Le module de base ne peut pas être désinstallé
+974	Les bibliothèques partagées suivent les modules qui les utilisent et ne se désinstallent pas seules
+975	Un module est en cours d’installation ; réessayez quand il aura fini
+976	Modules de la boîte à outils
+977	La boîte à outils de développement est découpée en modules selon l’usage : n’installez que ce qui vous sert. Le module de base est obligatoire ; les bibliothèques partagées s’installent et se retirent automatiquement avec les modules qui les utilisent.
+978	Commandes principales :
+979	{n} en attente · le tour précédent de cette conversation n'est pas tout à fait terminé (tâches en arrière-plan ou finalisation) ; envoi dès qu'il se termine
+980	En file : le tour précédent de cette conversation n'est pas tout à fait terminé ; envoi dès qu'il se termine
+981	Désinstaller le kit de développement ?\n\nLe kit entier est supprimé, avec les composants installés dedans, les modules ajoutés et tout ce que vous avez installé avec pip / npm -g / pkg, puis l’installation initiale reprend pour choisir à nouveau la source de téléchargement et les modules.\n\nConversations, espace de travail, connexion et réglages sont conservés. Les terminaux ouverts seront fermés.
+982	Épinglée {v}
+983	Épingler une version…
+984	Version…
+985	Suivre un canal (la mise à jour auto le suit)
+986	Épingler une version (la mise à jour auto n'y touche plus)
+987	Rechercher une version
+988	Connexion, sessions et réglages sont conservés ; une version ancienne peut manquer de fonctions récentes.
+989	Suivre {ch}
+990	Canal stable officiel
+991	Dernière publication, plus récente que stable, parfois moins stable
+992	Installée
+993	Épinglée
+994	Aucune version correspondante
+995	Impossible d'obtenir la liste des versions
+996	Déjà réglé ainsi
+997	Épinglée sur {v}, changement en cours
+998	Suit désormais {ch}
+999	La version de développement ne peut pas épingler (stable / latest seulement)
+1000	Voir le détail
+1001	Les enregistrements et le disque divergent à {n} endroits :
+1002	Les enregistrements correspondent au disque
+1003	Que faire : 
+1004	Vérification…
+1005	Échec de la vérification
+1006	Pas de boîte à outils ici, rien à vérifier
+1007	Le marqueur d'installation de la boîte à outils (.devkit-ok) est absent ; l'installation n'est peut-être pas terminée
+1008	Paramètres → Mettre à jour : réparer la boîte à outils
+1009	Impossible de lire l'enregistrement d'installation du composant « {id} »
+1010	Réinstallez ce composant depuis la page Extensions
+1011	Le composant « {id} » n'a pas fini de s'installer la dernière fois
+1012	Désinstallez-le puis réinstallez-le depuis la page Extensions
+1013	Le composant « {id} » a été installé sur une ancienne boîte à outils ; ses fichiers ont disparu au changement
+1014	Réinstallez-le depuis la page Extensions (ou plus tard, quand vous en aurez besoin)
+1015	L'enregistrement du composant « {id} » contient {n} chemins mal formés
+1016	Envoyez un paquet de diagnostic au développeur
+1017	Les commandes du composant « {id} » ont disparu : {cmds}
+1018	Il manque {n} des {total} fichiers du composant « {id} »
+1019	{n} entrées de listes de paquets pointent hors de cette appli
+1020	{n} paquets sont incomplets ({m} fichiers manquants)
+1021	Le module « {name} » est marqué installé mais n'a pas de manifeste
+1022	Désinstallez-le puis réinstallez-le dans Extensions → Modules de la boîte à outils
+1023	Le module « {name} » n'a pas fini de s'installer la dernière fois
+1024	Réinstallez-le dans Extensions → Modules de la boîte à outils
+1025	Le module « {name} » n'a pas de liste de fichiers (FILES) ; le désinstaller laisserait des fichiers
+1026	Il manque {n} des {total} fichiers du module « {name} »
+1027	Vérifier les enregistrements
+1028	Cette session n'est pas encore enregistrée. Supprimez après une réponse complète
+1029	Génération en cours. Attendez la fin pour supprimer
+1030	Aucun message de votre part avant cette réponse : impossible de la supprimer seule
+1031	Supprimer ce message ? Claude ne le verra plus (sa réponse reste).
+1032	Supprimer cette réponse ? Ses appels d'outils et résultats partent avec, et Claude ne les verra plus.
+1033	Entrée envoie
+1034	Entrée ajoute une ligne. Ctrl + Entrée ou le bouton d'envoi envoie
+1035	Cette session est en cours de génération. Attendez la fin pour supprimer.
+1036	Rien à supprimer pour ce message dans l'historique de la session.
+1037	Seule la dernière suppression peut être annulée.
+1038	La sauvegarde n'existe plus.
+1039	La session a du nouveau contenu depuis la suppression : annulation impossible.
+1040	Touche Entrée
+1041	Envoyer (Maj + Entrée pour une nouvelle ligne)
+1042	Nouvelle ligne (Ctrl + Entrée ou bouton d'envoi pour envoyer)
+1043	Utilisation
+1044	Choisir les éléments épinglés…
+1045	Replier la barre latérale
+1046	Nouvelle discussion
+1047	Discussions
+1048	{n} en cours
+1049	Plus ancien
+1050	Toutes les conversations
+1051	Exporter
+1052	Supprimer (vers la corbeille)
+1053	Changer de fournisseur / compte
+1054	Communauté · Discussions
+1055	Général
+1056	Fournisseur et modèle
+1057	Arrière-plan et parallèle
+1058	Appareil et autorisations
+1059	Les claviers de téléphone n'ont pas de Maj : choisissez nouvelle ligne pour écrire sur plusieurs lignes
+1060	Éléments épinglés du panneau latéral
+1061	Le reste va dans « Plus »
+1062	Mise à jour automatique
+1063	Paquet de diagnostic
+1064	Composants, modules, liste des paquets et disque concordent-ils
+1065	Ce que l'installation, la vérification et la réparation ont fait
+1066	Rechercher commandes, outils, compétences…
+1067	Rechercher dans l'aide…
+1068	Pas de partage système ici — copié dans le presse-papiers
+1069	En cours
+1070	Sélection multiple
+1071	Importer des conversations (.zip)
+1072	Déconnecter la conversation actuelle
+1073	{n} modules
+1074	{n} composants
+1075	Kit de dév.
+1076	Composants
+1077	libre
+1078	Nécessite un GPU Mali
+1079	Nécessite Snapdragon
+1080	Mise à jour dispo
+1081	Non installé
+1082	Pas encore de version compatible
+1083	Inutilisable sur cet appareil
+1084	Vérifié sur appareil
+1085	Utilisé : {name}
+1086	Réduire
+1087	Détails
+1088	Suffisant au rythme actuel
+1089	À ce rythme, épuisé avant la fin
+1090	Quota hebdo · compte Claude
+1091	tokens · {n} tours
+1092	tokens · {n} conversations
+1093	Succès du cache
+1094	Ce mois · plus c'est haut, plus on économise
+1095	Quota hebdo {p} %
+1096	Aujourd'hui {n} tokens
+1097	Date
+1098	Tours
+1099	Non utilisé
+1100	Rien d'enregistré ce mois-ci
+1101	CPU de l'app
+1102	La batterie indique la baisse de tout l'appareil aujourd'hui ; le CPU est le temps de travail réel de l'app (Claude et ses commandes compris).
+1103	Messages
+1104	Tours de réponse
+1105	Tokens d'entrée
+1106	Tokens de sortie
+1107	Tokens lus du cache
+1108	Demander
+1109	Par règle
+1110	Mode d'autorisation : {m} · {n} règles
+1111	Non connecté
+1112	Appui long sur une conversation : épingler, renommer, exporter, supprimer
+1113	Sélection, import, corbeille, actualiser et déconnecter sont dans le ⋯ à côté du titre ; pour une conversation, touchez son ⋯ ou appui long.
+1114	Usage quotidien
+1115	14 derniers jours · tokens
+1116	Graphique
+1117	Tableau
+1118	Par modèle
+1119	Part des tokens ce mois
+1120	Conversations les plus coûteuses
+1121	Détail
+1122	Créer l'image du rapport mensuel
+1123	Exporter en CSV
+1124	Détail de la consommation
+1125	Rapport mensuel
+1126	Modifier les règles
+1127	MCP
+1128	Installer/retirer dans Extensions → MCP
+1129	Retour
+1130	Usage et énergie
+1131	Natif
+1132	Qiusuo
+1133	Clair / sombre
+1134	Clair
+1135	Sombre
+1136	Par défaut pour les nouvelles conversations ; modifiable sous la zone de saisie
+1137	Compacter quand le contexte atteint ce nombre de tokens
+1138	Répertoires supplémentaires
+1139	Quota hebdomadaire
+1140	Par jour / par modèle / rapport mensuel
+1141	Temps CPU de l'app et baisse de batterie de l'appareil
+1142	Me demander
+1143	Accepter les modifs
+1144	Plan
+1145	Auto
+1146	Refuser sans demander
+1147	Hors projet
+1148	Tâches planifiées
+1149	Mises à jour des composants vérifiées
+1150	Projets
+1151	Comprend les images
+1152	Effacer
+1153	Déplacer vers un projet…
+1154	Aujourd'hui {t}
+1155	Demain {t}
+1156	Hier {t}
+1157	Tous les jours {t}
+1158	En semaine {t}
+1159	Chaque {d} {t}
+1160	Dernier jour du mois {t}
+1161	Le {d} de chaque mois {t}
+1162	Toutes les {h} h ({a}–{b})
+1163	Une fois · {d} {t}
+1164	{n} s
+1165	{m} min {s} s
+1166	{n} conversations
+1167	Dossier introuvable
+1168	Nouveau projet
+1169	Un projet = un dossier de travail avec ses propres instructions (CLAUDE.md), son modèle et ses permissions par défaut. Les conversations lancées dans un projet s'exécutent dans ce dossier.
+1170	Aucun projet pour l'instant. Créez-en un ou ajoutez un dossier existant.
+1171	Suivre le réglage global
+1172	Aucune conversation pour l'instant
+1173	Instructions · CLAUDE.md
+1174	Incluses dans chaque conversation
+1175	Ce qu'est ce projet, comment le compiler, les règles maison…
+1176	Annuler les modifications
+1177	Réglages par défaut
+1178	(uniquement pour les nouvelles conversations de ce projet)
+1179	Modèle
+1180	Le .mcp.json propre au projet : {list}
+1181	Pas de .mcp.json ; serveurs globaux utilisés
+1182	Ouvrir dans l'explorateur de fichiers
+1183	Mémoire
+1184	{n} éléments
+1185	Ce que Claude a noté dans ce projet
+1186	Nouveau
+1187	Activé
+1188	Désactivé
+1189	Aucune
+1190	Nom du projet
+1191	Changer la couleur
+1192	Ouvrir le dossier dans l'explorateur
+1193	Ouvrir ce dossier dans le terminal
+1194	Supprimer le projet…
+1195	Nouveau projet
+1196	Créer dans l'espace de travail
+1197	Utiliser un dossier existant
+1198	Les conversations déjà lancées dans ce dossier y sont ajoutées automatiquement
+1199	Cloner depuis git
+1200	Saisissez l'adresse du dépôt ; il sera cloné dans l'espace de travail
+1201	Instructions (écrites dans CLAUDE.md, facultatif)
+1202	Créer
+1203	Le nom du projet ne peut pas être vide
+1204	Clonage…
+1205	Création…
+1206	Projet créé
+1207	Supprimer le projet « {n} »
+1208	Supprimer seulement le projet ; garder le dossier et les conversations
+1209	Les conversations reviennent dans « Hors projet » ; le dossier reste dans {p}
+1210	Supprimer aussi le dossier
+1211	Les conversations vont à la corbeille (récupérables) ; le dossier est supprimé définitivement
+1212	Le dossier {p} sera supprimé définitivement. Continuer ?
+1213	Projet supprimé
+1214	Aucun projet
+1215	Cette conversation est encore en cours ; déplacez-la quand elle s'arrête
+1216	Déplacer vers un projet (l'historique de la conversation va dans le dossier du projet)
+1217	Déplacée vers « {n} »
+1218	Retirée du projet
+1219	{n} activées
+1220	Prochaine {w}
+1221	Manquée une fois : 
+1222	Jamais lancée
+1223	Ne sera plus lancée
+1224	Désactivée
+1225	Activer/désactiver
+1226	Activées
+1227	Désactivées
+1228	Aucune tâche planifiée. Par exemple, faites-lui vérifier la CI chaque matin.
+1229	Coût et budget
+1230	Aujourd'hui {a} / limite quotidienne {b}
+1231	Aujourd'hui {a} · sans limite quotidienne
+1232	Modifier la limite
+1233	Ce mois-ci {c} · {n} exécutions
+1234	Réussies {a} · échouées {b} · ignorées {c}
+1235	Réveil
+1236	S'exécute à l'heure tant que l'appli tourne
+1237	Le minuteur est dans la passerelle : les tâches s'exécutent à l'heure tant que l'appli est ouverte ou tourne en arrière-plan. Si le système la ferme ou si l'appareil est éteint, l'exécution est manquée et gérée selon le réglage « Si manquée » à la prochaine ouverture.
+1238	Pour finir écran verrouillé, autorisez l'exécution en arrière-plan et évitez le blocage par l'optimisation de batterie
+1239	Réglages
+1240	Oui
+1241	Non
+1242	Où
+1243	Continuer la même conversation (garde le contexte précédent)
+1244	Nouvelle conversation à chaque fois
+1245	Suivre le projet / global
+1246	Permissions
+1247	Peut modifier les fichiers du dossier du projet
+1248	Autoriser seulement : {l}
+1249	Lecture seule
+1250	 ; toute action demandant votre accord est refusée
+1251	Conditions
+1252	Uniquement en Wi-Fi
+1253	Uniquement en charge
+1254	Ignorer sous {p} % de batterie
+1255	S'exécute dès qu'il y a du réseau
+1256	Si une autre conversation tourne
+1257	Attendre son tour
+1258	Ignorer cette fois
+1259	Lancer quand même (occupe un emplacement parallèle)
+1260	Limites
+1261	Coût illimité
+1262	{n} min
+1263	Réessayer {n} fois
+1264	Pas de nouvel essai
+1265	Si manquée
+1266	Me demander à la prochaine ouverture
+1267	Lancer une fois juste après le démarrage
+1268	Ignorer
+1269	Avertir à chaque fois
+1270	Seulement en cas d'échec
+1271	Seulement si quelque chose est trouvé (réponse différente de « {q} »)
+1272	Ne pas avertir
+1273	Enregistrer le résultat comme conversation
+1274	Validité
+1275	Se désactive après exécution
+1276	Jusqu'au {d}
+1277	Se désactive après {n} exécutions ({m} pour l'instant)
+1278	Sans fin
+1279	Activée
+1280	Désactivée
+1281	Ne s'exécute pas d'elle-même
+1282	Mettre en pause
+1283	En pause jusqu'à {w} ; reprend automatiquement
+1284	Reprend automatiquement
+1285	Pas de pause
+1286	Sauter la prochaine
+1287	Pause 1 jour
+1288	Pause 1 semaine
+1289	En pause
+1290	À faire
+1291	Comment ça s'exécute
+1292	Historique
+1293	Échecs
+1294	En cours…
+1295	Lancer maintenant
+1296	Essai
+1297	Nouvel essai n° {n}
+1298	Pas encore exécutée
+1299	Limite quotidienne (USD, 0 = aucune). Quand les tâches planifiées l'atteignent dans la journée, les suivantes sont ignorées.
+1300	Rattrapage lancé
+1301	Activée : {f}
+1302	Désactivée
+1303	Impossible de lancer (conditions non remplies ou budget du jour épuisé ; voir l'historique)
+1304	Essai lancé : non enregistré ; le résultat est dans une nouvelle conversation
+1305	Lancée : la conversation apparaît dans Récents ; vous serez averti selon le réglage
+1306	Dupliquer
+1307	(copie)
+1308	Exporter en JSON (copier dans le presse-papiers)
+1309	Tous les jours à {time}
+1310	ces jours-là à {time}
+1311	Chaque mois le {day} à {time}
+1312	le {n}
+1313	dernier jour
+1314	Toutes les {h} heures, seulement entre {a} et {b}
+1315	Se désactive après son exécution.
+1316	Cron standard à cinq champs : minute heure jour mois jour-de-semaine.
+1317	p. ex. Vérifier la CI chaque matin
+1318	Que doit faire Claude
+1319	Dites clairement quoi faire et comment rendre compte. Personne n'est là : il ne peut pas vous poser de questions.
+1320	Pour « ne me dérange que s'il y a quelque chose » : demandez-lui de répondre une phrase fixe quand il ne trouve rien (p. ex. « Tout est vert ») et choisissez ci-dessous « Seulement si quelque chose est trouvé ».
+1321	Où s'exécuter
+1322	Projet : {n}
+1323	Quand
+1324	Toutes les quelques heures
+1325	Une fois
+1326	Indépendantes ; un résultat par exécution, facile à parcourir
+1327	Continuer la même conversation
+1328	Garde le contexte précédent (utile pour « qu'est-ce qui a changé depuis la dernière fois ») ; s'allonge et est compactée automatiquement
+1329	Peut lire les fichiers et lancer des commandes de consultation ; ne modifie rien (essayez ainsi quelques jours)
+1330	Écritures hors du dossier, installations, suppressions, etc. sont toutes refusées
+1331	Choisir les outils autorisés
+1332	p. ex. seulement Bash(git *) et WebFetch ; tout le reste est refusé
+1333	Plus de réglages
+1334	Conditions (si non remplies, l'exécution est ignorée et notée)
+1335	Ignorer si la batterie est sous
+1336	Peu importe
+1337	Si une autre conversation tourne à ce moment
+1338	Lancer quand même
+1339	« Lancer quand même » occupe un emplacement parallèle (Réglages → Arrière-plan et parallélisme). L'attente dure 30 minutes au plus, ensuite l'exécution est ignorée.
+1340	Limites
+1341	Coût max par exécution
+1342	Illimité
+1343	Durée max par exécution
+1344	{n} h
+1345	En cas d'échec
+1346	Réessayer une fois
+1347	Réessayer deux fois
+1348	Réseau coupé, erreur d'API, limite dépassée
+1349	Si manquée
+1350	Appareil éteint, gelé par le système, pas de réseau
+1351	Après exécution
+1352	Seulement si quelque chose est trouvé
+1353	La phrase qu'il répond quand il ne trouve rien
+1354	Pas d'avertissement si la réponse est exactement celle-ci
+1355	Tout est vert
+1356	Marquée d'une horloge dans la liste ; désactivé, seul l'historique la garde
+1357	Inclure le résultat précédent
+1358	Lui rappelle ce qu'il a dit la dernière fois (uniquement pour « Nouvelle conversation à chaque fois »)
+1359	Jusqu'à une date
+1360	Désactiver après N exécutions
+1361	Modifier la tâche planifiée
+1362	Nouvelle tâche planifiée
+1363	Faire un essai
+1364	Incompréhensible : {e}
+1365	Prochaine {a}
+1366	, puis {b}
+1367	Impossible de calculer la prochaine exécution (l'heure est-elle déjà passée ?)
+1368	Le nom et la tâche sont tous deux obligatoires
+1369	Choisissez au moins un jour
+1370	« Seulement si quelque chose est trouvé » demande la phrase qu'il répond quand il ne trouve rien
+1371	Créée : {f}
+1372	Clonage expiré (5 minutes)
+1373	Conversation introuvable
+1374	Projet introuvable
+1375	Le dossier n'existe pas : {d}
+1376	L'adresse du dépôt doit commencer par https:// ou git@
+1377	Échec du clonage : {msg}
+1378	Ce dossier est déjà un projet
+1379	Ce dossier ne peut pas être supprimé
+1380	Le cron demande cinq champs : minute heure jour mois jour-de-semaine
+1381	Date de fin dépassée ; tâche désactivée
+1382	Exécution ignorée selon le réglage
+1383	Les dépenses du jour ont atteint la limite
+1384	Tâche planifiée ignorée
+1385	« {n} » : les dépenses du jour ont atteint la limite
+1386	Pas en Wi-Fi
+1387	Pas en charge
+1388	Batterie {b} %, sous {m} %
+1389	Une conversation est en cours
+1390	Une conversation est en cours ; toujours pas son tour après 30 minutes
+1391	(Résultat précédent, pour référence)
+1392	(pas de réponse)
+1393	Limite de {m} minutes dépassée ; arrêtée
+1394	Arrêtée
+1395	Une erreur s'est produite
+1396	Coût ${c} au-delà de la limite par exécution ${m}
+1397	({n} actions demandant un accord refusées)
+1398	Essai terminé
+1399	Tâche planifiée terminée : {n}
+1400	Tâche planifiée échouée : {n}
+1401	Manquée (l'appli ne tournait pas) ; ignorée selon le réglage
+1402	Manquée ; pas rattrapée
+1403	Tâche introuvable
+1404	Les outils volumineux ne sont pas installés avec l'appli ; la désinstallation ne supprime que les fichiers du composant. Ceux marqués d'un bouclier ont été vérifiés sur un vrai appareil avec cette version de la boîte à outils.
+1405	Joindre des fichiers
+1406	Parcourir les fichiers
+1407	Compacter le contexte
+1408	Configuration
+1409	Astuces
+1410	Comment puis-je vous aider ?
+1411	Tapez / pour les compétences et commandes
+1412	Police de l'interface
+1413	Par défaut : Inter et Source Han Sans intégrées, insensibles aux thèmes de police du système
+1414	Police des réponses
+1415	Serif
+1416	Sans serif
+1417	Taille du texte
+1418	Conversation et zone de saisie
+1419	Petite
+1420	Moyenne
+1421	Grande
+1422	Batterie faible. Commençons par un truc rapide
+1423	Branché. Le gros chantier peut tourner
+1424	Tard dans la nuit, l'écran encore allumé
+1425	Encore là à cette heure ? L'idée doit être bonne
+1426	Debout tôt. Commençons en douceur
+1427	Lundi. Une petite chose pour commencer
+1428	Bonjour. Votre atelier de poche est prêt
+1429	L'esprit clair. On attaque le plus dur ?
+1430	Même à la pause déjeuner ?
+1431	Déjà mangé ? Un petit quelque chose en passant
+1432	Bon après-midi. On reprend le fil ?
+1433	Un thé, et on prend son temps
+1434	Vendredi soir. Faisons un truc amusant
+1435	Fin de journée. On boucle, ou on démarre autre chose ?
+1436	Bonsoir. Le bon moment pour écrire
+1437	Nuit calme. Dites ce qui vous vient
+1438	Week-end. Faites ce qui vous plaît
+1439	Impossible de lire cette image
+1440	Avatar et pseudo
+1441	Langue
+1442	Affichés en bas de la barre latérale et sur les bilans mensuels exportés
+1443	Changer d'avatar
+1444	Notes de version
+1445	Rechercher dans les notes de version…
+1446	Non publiée
+1447	Version actuelle
+1448	Aucune version correspondante
+1449	{n} tokens aujourd’hui
+1450	Voir dans Utilisation
+1451	Limite {win} : {n} % utilisés
+1452	Ce fournisseur ne donne ni quota ni solde
+1453	Voir l’utilisation
+1454	Autres fournisseurs
+1455	Affiché après l’envoi d’un message
+1456	Quota et solde
+1457	Quota et dépenses
+1458	Me prévenir à 80 % et 95 % d’une limite
+1459	Zhuyue
+1460	Zhuyue · Suivre le système
+1461	Zhuyue · Clair
+1462	Zhuyue · Sombre
+1463	Ne change que cette session, à partir du prochain message ; les sessions sans choix propre suivent la valeur par défaut des réglages.
+1464	Revenir à la valeur par défaut
+1465	Valeur par défaut : {model}
+1466	Touchez un modèle pour passer cette session sur « {name} »
+1467	Cette session utilise désormais « {name} », à partir du prochain message
+1468	Poursuivre cette session avec « {name} » ?\n\nToute la conversation sera relue par le modèle du nouveau fournisseur : le cache de prompt repart de zéro et la facturation suit le nouveau fournisseur. Certains appels d’outils peuvent ne pas être compris par le modèle d’un autre fournisseur.
+1469	Mode d’exécution
+1470	Direct
+1471	Via le chargeur
+1472	Actuellement : {mode}
+1473	Mode d’exécution enregistré. Redémarrer la passerelle maintenant pour l’appliquer ? Les terminaux ouverts seront déconnectés.
+1474	Redémarrage de la passerelle…
+1475	Cette version (targetSdk {n}) ne fonctionne que via le chargeur ; impossible de passer en exécution directe
+1476	Des tâches sont en cours ; redémarrez quand elles seront terminées
+1477	Le chargeur glibc du paquet n’est pas la même version que celui de la boîte à outils ; « via le chargeur » est indisponible pour l’instant : mettez d’abord la boîte à outils à jour
+1478	Paquet d’installation
+1479	Installé : targetSdk {n}
+1480	La prochaine mise à jour passera à targetSdk {n}
+1481	Le système n’accepte plus targetSdk 28 : seul 36 fonctionne ici
+1482	Passer au paquet targetSdk {n} ?\n\nL’autre paquet de la même version (environ 14 Mo) sera téléchargé et installé par-dessus. Conversations, réglages et boîte à outils sont conservés. L’app redémarre une fois pendant l’installation.
+1483	{n} mise(s) à jour disponible(s)
+1484	Seuil de compaction
+1485	L’historique est résumé automatiquement quand l’usage approche ce seuil. Plus bas : plus économique mais moins de mémoire ; plus haut : plus de mémoire mais chaque tour coûte plus et va moins vite.
+1486	{line} · {pct} % de la fenêtre
+1487	Non défini ; Antigravity décide selon la fenêtre du modèle
+1488	Prendre une photo
+1489	Appui long : capture dans 5 s
+1490	Afficher les outils
+1491	Masquer les outils
+1492	Par défaut, les tâches planifiées ne s'exécutent pas avec un compte d'abonnement
+1493	« {n} » utiliserait un compte d'abonnement. Activez-le sous « Compte d'abonnement » en bas de la page Planifié (l'usage sans surveillance relève des conditions de Google Antigravity), ou choisissez un fournisseur à clé API
+1494	Compte d'abonnement
+1495	Autoriser l'exécution avec un compte d'abonnement
+1496	{n} tâche(s) utiliseraient le compte d'abonnement et ne s'exécuteront pas pour l'instant
+1497	Abonnement · ne s'exécutera pas
+1498	Exécuter les tâches planifiées avec votre compte d'abonnement ?\n\nLes tâches planifiées s'exécutent seules, sans personne pour surveiller. L'usage sans surveillance relève des conditions de Google Antigravity : assurez-vous que votre usage les respecte. Si elles se durcissent, il faudra peut-être désactiver cette option.
+1499	Les tâches planifiées peuvent maintenant utiliser le compte d'abonnement
+1500	Désactivé : les tâches planifiées n'utiliseront pas le compte d'abonnement
+1501	« Vérifiée » : le mainteneur a testé cette version sur un vrai appareil (téléchargement, appels d'outils, reprise d'une session). Les versions marquées « problème connu » ne sont pas installées par la mise à jour automatique.
+1502	Vérifiée sur : {who}
+1503	Problème connu : {why}
+1504	corrigé dans {v}
+1505	Vérifiée
+1506	pas encore vérifiée
+1507	{v} a un problème connu : {why}\n\nPasser quand même à cette version ?
+1508	({n} appareils)
+1509	Comptage des mots…
+1510	Classer dans Divers
+1511	Retirer de Divers
+1512	Divers
+1513	Tout mettre à la corbeille
+1514	Mettre les {n} sessions de Divers à la corbeille ?
+1515	{n} mis à la corbeille (récupérables pendant {d} jours)
+1516	Suivant
+1517	Animations de l’interface
+1518	Entrée et sortie de la barre latérale, des menus et des pages, et signaux de fin. En mode système, désactivées si « Réduire les animations » est activé
+1519	Outils de dév.
+1520	Choisir un élément
+1521	Touchez une partie de la page pour l’ajouter au message
+1522	Ajouté au message — dites maintenant quoi modifier
+1523	{sel} dans {path} :
+1524	Se connecter
+1525	Taille de l'historique local
+1526	Taille du fichier d'historique de cette conversation sur l'appareil, messages et appels d'outils compris. Ce n'est ni la longueur de contexte actuelle du modèle, ni la consommation de tokens ou le coût. L'historique d'origine est conservé après la compaction du contexte, il ne fait donc que grossir.
+1527	Signet
+1528	Signet retiré
+1529	Signet ajouté
+1530	Cette conversation n'est pas encore enregistrée. Ajoutez un signet une fois la première réponse terminée.
+1531	Cette conversation a déjà {n} signets. Supprimez-en d'abord quelques-uns.
+1532	Message introuvable dans l'historique de la conversation. Réessayez dans un instant.
+1533	Emplacement du signet introuvable. Ouvert au dernier message.
+1534	Question
+1535	Réponse
+1536	(Sans titre)
+1537	Mise en page pliable (expérimental)
+1538	Déplié, l’écran est partagé le long du pli : barre latérale, conversation et volet latéral ont chacun leur panneau. À demi ouvert, les boîtes de dialogue évitent le pli ; posé sur une table, le champ de saisie passe dans la moitié basse.
+1539	{n} en cours
+1540	{n} terminé(s)
+1541	{n} en échec
+1542	{n} étapes
+1543	Consigne
+1544	Rapport
+1545	{n} messages
+1546	non remis
+1547	Synthèse
+1548	principal
+1549	Les étapes de ce sous-agent ne sont pas encore chargées
+1550	{n} étapes précédentes
+1551	Construct
+1552	Construct · Selon le système
+1553	Construct · Clair
+1554	Construct · Sombre
+1555	Perso…
+1556	Polices importées
+1557	Importer une police…
+1558	Un fichier de police ne peut pas dépasser 40 Mo
+1559	Importation de {name}…
+1560	Cette police est déjà importée : {name}
+1561	{name} importée
+1562	Supprimer la police {name} ? Les endroits qui l'utilisent reviennent à la police par défaut.
+1563	Supprimer la police {name} ?
+1564	Invites enregistrées
+1565	Nouvelle invite
+1566	Insérer
+1567	Aucune invite enregistrée. Touchez « Nouvelle invite » pour en ajouter une.
+1568	Ce projet n'a pas encore ses propres invites. Celles enregistrées ici vont dans .claude/commands du projet et suivent le dépôt s'il est sous git.
+1569	Nom (tapez /nom dans la zone de saisie ; lettres, chiffres, - et _)
+1570	Description (affichée dans la liste /, facultative)
+1571	ex. : mettre un problème au format ticket
+1572	Indication d'argument (facultative)
+1573	ex. : <description du problème>
+1574	ex. : transforme le problème ci-dessous en ticket GitHub : un titre d'une ligne, et un corps avec « Ce qui se passe », « Étapes pour reproduire » et « Attendu ».\n\n$ARGUMENTS
+1575	Supprimer /{name} ?
+1576	/{name} enregistrée. Tapez / dans la zone de saisie pour l'utiliser
+1577	Gérer les invites…
+1578	Enregistrer vos invites fréquentes en /commandes
+1579	Boutons de la barre du haut
+1580	Glisser pour réordonner
+1581	Épinglé
+1582	Masqué
+1583	Rétablir
+1584	Dans ⋯
+1585	Couleur d'accent
+1586	Boutons sous les messages
+1587	Touchez pour afficher ou masquer chaque bouton ; masquez ceux que vous n'utilisez pas
+1588	Vos messages
+1589	Couleur personnalisée
+1590	Sarcelle
+1591	Vert
+1592	Ambre
+1593	Orange
+1594	Rouge
+1595	Magenta
+1596	Violet
+1597	Une session de ce projet est encore en cours de génération. Attendez qu’elle se termine avant de supprimer.
+1598	[Connexion à la passerelle perdue, reconnexion…]
+1599	Vous avez changé de conversation : ce message n'a pas été envoyé
+1600	Non envoyé : {msg}
+1601	Récupérer
+1602	Échec de la suppression : {msg}
+1603	Impossible de charger la liste des compétences : {msg}
+1604	Impossible de charger le journal de réparation : {msg}
+1605	Collez d'abord une clé API, puis enregistrez
+1606	Impossible de charger l'utilisation : {msg}
+1607	Impossible de charger les capacités : {msg}
+1608	Impossible de charger les projets : {msg}
+1609	Impossible de charger les instructions : {msg}. La modification est désactivée pour ne pas écraser l'original.
+1610	Impossible de charger les tâches planifiées : {msg}
+1611	Impossible de charger les détails de la tâche : {msg}
+1612	Une autre conversation est en cours : la tâche est en file d'attente et s'exécutera à son tour
+1613	Impossible de calculer la prochaine exécution : {e}
+1614	Le nombre doit être d'au moins 1
+1615	Le fichier est encore en cours de chargement. Réessayez dans un instant.
+1616	Impossible d'afficher l'image (fichier endommagé ou format non pris en charge)
+1617	Impossible de fermer le terminal : {msg}
+1618	Échec de l'actualisation : {msg}
+1619	La tâche a été désactivée ou supprimée pendant qu'elle attendait
+1620	L'heure de l'exécution unique est passée : la tâche a été désactivée
+1621	Cette tâche est déjà en cours
+1622	Très grand
+1623	Port (dans la fenêtre)
+1624	Saisissez aussi le port de la fenêtre (le nombre après les deux-points)
+1625	Confirmer les actions sensibles
+1626	Veut lire l’écran ou piloter d’autres applis ({w})
+1627	Veut lire le presse-papiers
+1628	Veut partager un fichier vers une autre appli
+1629	Action sensible
+1630	Le message précédent n'a pas encore atteint la passerelle : celui-ci n'a pas été envoyé. Réessayez dans un instant
+1631	Choisissez une date de fin
+1632	Échec de l'actualisation ; chiffres du dernier chargement affichés : {msg}
+1633	Échec de l'actualisation ; liste du dernier chargement affichée : {msg}
+1634	Échec de l'actualisation ; contenu du dernier chargement affiché : {msg}
+1635	La liste des modèles se charge encore ; patientez avant d'enregistrer
+1636	Ce message apparaît plusieurs fois dans la conversation : impossible de savoir de quel tour il s'agit. Rouvrez la conversation et réessayez.
+1637	Saisie du message
+1638	Aperçu de l'utilisation
+1639	La vérification des signatures des composants est désactivée (la passerelle a été lancée avec l'option de test)
+1640	Une importation est déjà en cours. Attendez qu’elle se termine.
+1641	Le paquet de sessions dépasserait 4 Go. Exportez en plusieurs fois.
+1642	L’archive est trop volumineuse une fois décompressée. Rien n’a été importé.
+1643	Espace de stockage insuffisant
+1644	Image externe · {host} · touchez pour charger
+1645	Charger les images externes au toucher
+1646	Les images web des fichiers Markdown s'affichent d'abord comme un bouton et ne sont chargées qu'au toucher : leurs serveurs ne savent pas quand vous lisez
+1647	« {name} » est volumineux ({s}) ; enregistrement dans l'espace de travail…
+1648	Cette session est dans la corbeille
+1649	Réseau
+1650	Ce fichier ne peut pas être exporté
+1651	Cette page a tenté d'accéder à Internet ({hosts}) et a été bloquée. Touchez « Réseau » ci-dessus si nécessaire.
+1652	CLAUDE.md est trop volumineux (plus de 4 Mo)
+1653	Une ligne du fichier dépasse {n} Mo et ne peut pas être traitée
+1654	Une entrée de cette archive serait écrite en dehors ({p}) ; par sécurité, elle n'a pas été extraite
+1655	Le CLAUDE.md de ce projet n'est pas un fichier ordinaire (peut-être un lien symbolique) ; il n'est ni lu ni écrit ici
+1656	Ce message est trop long (plus de 2 000 000 caractères). Envoyez-le plutôt en fichier.
+1657	Trop de fichiers portant le même nom dans le dossier d'export
+1658	Désinstallation…
+1659	Désinstallation en cours. Cette étape ne peut pas être annulée ; veuillez attendre qu'elle se termine.
+1660	Material
+1661	Material · Selon le système
+1662	Material · Clair
+1663	Material · Sombre
+1664	Selon le fond d'écran
+1665	Titre automatique
+1666	Même modèle que la conversation
+1667	Désactivé
+1668	Afficher dans le sélecteur de modèle
+1669	Le fournisseur utilisé est toujours affiché
+1670	Ce fournisseur n'est pas encore prêt (non connecté ou non configuré) — configurez-le d'abord dans Réglages
+1671	La fenêtre de contexte doit être un entier entre 1024 et 16777216, ou 256k / 1m
+1672	saisi dans les réglages
+1673	Liste des modèles
+1674	Contexte {used} · capacité inconnue
+1675	Afficher {n} lignes de plus ({total} au total)
+1676	Déroulé trop long : seule la partie la plus récente est affichée
+1677	{n} autre(s) conversation(s) ont été interrompue(s) en même temps ; elles sont marquées « Interrompu » dans la liste des conversations.
+1678	{name} est corrompu dans l'archive ; il n'a pas été importé
+1679	git a dépassé le délai ({s} s) ; git et les hooks lancés ont été arrêtés
+1680	Ce fournisseur est en cours d'utilisation. Modifiez son adresse ou sa clé une fois ce tour terminé.
+1681	Cette réponse ne correspond pas à l'historique. Rouvrez la conversation puis réessayez.
+1682	La question de cette réponse a été supprimée : la réponse ne peut plus être supprimée seule. Annulez cette suppression, ou supprimez d'abord la réponse puis la question.
+1683	{n} fichier(s) joint(s) au brouillon de la conversation précédente
+1684	Pas en UTF-8
+1685	Ce fichier est encodé en {enc}. L'enregistrer corromprait l'original : lecture seule.
+1686	Format de nom invalide
+1687	Paramètres de requête invalides
+1688	Approuver, garder le mode actuel ({m})
+1689	Les fichiers à valider ne sont pas dans ce dépôt
+1690	Les fichiers joints à la session n'ont pas pu être déplacés ; la session reste à sa place : {err}
+1691	Aucun fichier sélectionné pour le commit
+1692	Impossible de lire la liste des modifications du dépôt ; rien n’a été commité
+1693	Impossible de lire la liste des modifications du dépôt ; rien n’a été annulé
+1694	Vous ne pouvez annuler qu’un fichier à la fois
+1695	Un fichier existe déjà à {f} ; déplacez-le avant d’annuler
+1696	Impossible de savoir si le Wi-Fi est connecté
+1697	Repliez puis rouvrez pour réessayer
+1698	{n} arrêté(s)
+1699	En file d'attente : une tâche d'arrière-plan tourne encore et ce tour n'accepte plus de messages. Touchez « Envoyer maintenant » pour arrêter la tâche et envoyer
+1700	{n} en attente · Une tâche d'arrière-plan tourne encore ; ce tour n'accepte plus de messages avant qu'elle se termine · « Envoyer maintenant » l'arrête et envoie
+1701	Envoyer maintenant arrêtera d'abord {n} tâche(s) d'arrière-plan en cours. Continuer ?
+1702	Ce tour n'accepte plus de commandes : les {n} tâches d'arrière-plan seront arrêtées ensemble. Continuer ?
+1703	{n} non arrêté(s) : {list}
+1704	Confirmez dans la fenêtre qui s'affiche…
+1705	Désactivation…
+1706	Activé : les commandes privilégiées ne sont plus confirmées une à une
+1707	✓ Désactivé ; chaque commande est de nouveau confirmée
+1708	C'est un fichier binaire ; l'ouvrir comme texte bloquerait l'application.
+1709	Ces commandes viennent des fichiers de configuration du dépôt. S'il a été téléchargé ou fourni par quelqu'un d'autre, inspectez-le d'abord dans le terminal. Continuer ?
+1710	Le répertoire du zip est trop volumineux
+1711	L'adresse doit commencer par http:// ou https://
+1712	La configuration propre à ce dépôt exécutera des commandes à cette étape. Ne continuez que si vous lui faites confiance.
+1713	Ce dossier se trouve dans le stockage privé de l'app et ne peut pas être un projet
+1714	Trop de tâches planifiées (limite 500). Supprimez-en d'abord
+1715	Le dossier d'export est un lien symbolique ; écriture refusée
+1716	Le paquet contient trop de sessions. Importez-les en plusieurs fois
+1717	Ce projet contient des réglages qui s'exécutent automatiquement à l'ouverture (hooks, serveurs MCP, etc.)
+1718	Autoriser et mémoriser
+1719	Ne pas charger ▾
+1720	Teinte du papier
+1721	Fond du thème Construct clair : à gauche plus blanc, à droite plus jaune
+1722	Blanc
+1723	Jaune
+1724	Les statistiques d'utilisation ont été effacées pendant le recalcul ; ses résultats ont été ignorés.
+1725	Des fichiers de l'app avaient été modifiés ; ils ont été restaurés depuis le paquet de l'app : 
+1726	Pseudo
+1727	La configuration de ce dépôt est illisible (retours à la ligne, guillemets, etc. dans le nom), donc elle n'a pas été exécutée par sécurité.
+1728	Les réglages n'ont pas pu être écrits sur le disque ; ils peuvent encore s'appliquer pour cette exécution, mais reviendront aux anciennes valeurs après un redémarrage (voir les journaux de la passerelle).
+1729	{n} élément(s) n'ont pas pu être restaurés (aucune copie gardée lors de la confirmation, ou la copie a aussi été modifiée) ; ce tour n'a pas été exécuté : {list}
+1730	Un hook ({e}) a ajouté {n} caractères au contexte de ce tour
+1731	Ajouté
+1732	modifié pendant l'exécution d'un tour
+1733	remodifié après annulation (fois {n})
+1734	Programmes laissés par des conversations précédentes, toujours en arrière-plan :
+1735	origine inconnue
+1736	Une conversation précédente a laissé des programmes en arrière-plan
+1737	C'est moi, conserver
+1738	Annuler ▾
+1739	Annuler et arrêter
+1740	✓ Conservé
+1741	↩ Annulé et arrêté
+1742	↩ Annulé
+1743	Annuler les modifications
+1744	La configuration utilisateur a de nouveau changé après votre confirmation, ce tour n'a donc pas démarré : {list}. Envoyez un autre message et confirmez dans la carte qui s'affiche.
+1745	Modifié puis rétabli
+1746	Activé — se désactive automatiquement à {t}
+1747	Nom de dépôt distant invalide
+1748	L'application a été fermée par le système pendant le choix de l'emplacement : le fichier à enregistrer est perdu. Enregistrez-le à nouveau.
+1749	Le fichier précédent attend encore un emplacement d'enregistrement
+1750	Le fichier d’origine n’existe plus (renommé, déplacé ou supprimé).\nOK : enregistrer une copie sous le nom d’origine\nAnnuler : ne pas enregistrer pour l’instant, les modifications restent dans l’éditeur
+1751	Un dossier de ce nom existe déjà mais ne contient pas de SKILL.md (sans doute le reste d'une importation précédente qui a échoué). Supprimez ~/.claude/skills/{d} dans Fichiers, puis réimportez
+1752	Impossible de lire {path} sur cet appareil : il se trouve peut-être sur une machine distante, ou a été supprimé
+1753	Pour « Toutes les quelques heures », l’heure de début doit précéder l’heure de fin. Pour passer minuit, scindez-la en deux tâches
+1754	Claude n'a pas reçu ce message. Touchez « Renvoyer » pour le remettre dans la zone de saisie.
+1755	{n} autres messages non enregistrés se sont aussi arrêtés ; le suivant s'affiche une fois celui-ci traité.
+1756	Non défini : par défaut {line} · {pct} % de la fenêtre
+1757	Ligne {n} des autres modèles illisible : écrivez « modèle » ou « modèle fenêtre », fenêtre comme 256k ou 1m
+1758	Autres modèles : 64 au maximum
+1759	Le nom du modèle ne peut pas contenir d'espaces, de virgules ni de caractères de contrôle, et doit faire 128 caractères au plus : {id}
+1760	{n} supprimées, {m} n'existent plus (supprimées ailleurs ou déjà dans la corbeille)
+1761	{n} supprimées, {m} encore en génération et non supprimées, {k} n'existent plus
+1762	Remis dans le brouillon de la session d'origine
+1763	Supprimé dans la session d'origine
+1764	Cette conversation n'existe plus (supprimée ou données effacées)
+1765	Cette conversation a été déplacée dans la corbeille
+1766	{n} plus récentes sur {m}
+1767	Affichage des {n} premiers résultats sur {m}. Essayez un mot plus précis.
+1768	{n} conversations plus anciennes ne sont pas listées. Recherchez par titre ou contenu.
+1769	La liste n'a pas été actualisée (affichage de la précédente) : {msg}
+1770	Impossible de charger la liste des conversations : {msg}
+1771	Impossible de charger la corbeille : {msg}
+1772	{p} par rapport à la même période le mois dernier
+1773	(conversation ancienne ou supprimée)
+1774	Projet supprimé · ne s'exécutera pas
+1775	Projet supprimé : les exécutions seront ignorées. Modifiez la tâche et choisissez un autre projet.
+1776	La conversation poursuivie a été supprimée ; la prochaine exécution en démarrera une nouvelle
+1777	Affichage des {n} dernières exécutions sur {m}
+1778	Supprimer la tâche planifiée « {n} » ? Son historique d'exécution ne sera plus visible dans l'app ; les conversations enregistrées ne sont pas concernées.
+1779	Modifications non enregistrées : l'essai utilise la version enregistrée. Appuyez d'abord sur « Enregistrer ».
+1780	Le projet de la tâche a été supprimé : modifiez la tâche et choisissez un projet
+1781	Le projet de « {n} » a été supprimé : modifiez la tâche et choisissez un projet
+1782	La tâche est en cours : attendez la fin ou arrêtez-la dans sa conversation, puis supprimez-la
+1783	Afficher {n} de plus
+1784	Le point de terminaison « {id} » n'existe pas : ce tour n'a pas été envoyé.
+1785	Le point de terminaison de cette conversation (« {id} ») a été supprimé : ce tour n'a pas été envoyé. Choisissez-en un autre dans le panneau des modèles, puis renvoyez.
+1786	Le point de terminaison par défaut du projet (« {id} ») a été supprimé : ce tour n'a pas été envoyé. Choisissez-en un dans les réglages du projet.
+1787	Le point de terminaison de la tâche a été supprimé : modifiez la tâche et choisissez-en un autre
+1788	Le point de terminaison de « {n} » a été supprimé : modifiez la tâche et choisissez-en un autre
+1789	Réponse terminée
+1790	Erreur lors de la réponse
+1791	{n} déplacés dans la corbeille, {m} échecs : {msg}
+1792	{n} joints, {m} échecs : {msg}
+1793	Échec de la recherche : {msg}
+1794	Impossible de lire la liste des fichiers : {msg}
+1795	Fichier trop volumineux ; le serveur ne l'a pas accepté
+1796	Le serveur n'a pas reconnu le fichier envoyé
+1797	Le serveur a renvoyé {status}
+1798	Chargement de la conversation…
+1799	Suppression impossible : {msg}
+1800	{n} fichier(s) en cours d'envoi ; envoyez une fois terminé.
+1801	Impossible d'obtenir l'état de mise à jour : {msg}
+1802	Seuls les 1000 premiers éléments sont affichés
+1803	La fusion n'est pas encore validée : validez toutes les modifications ensemble, ou annulez d'abord celles que vous ne voulez pas valider.
+1804	Échec de la copie ; appuyez longuement pour sélectionner le texte et le copier
+1805	Projet supprimé ({id})
+1806	Les 3000 dernières lignes ont été copiées
+1807	Défini à {line} (fenêtre du modèle inconnue ; votre valeur est utilisée)
+1808	Nom de fichier trop long (255 octets max ; un caractère chinois compte pour 3)
+1809	Échec de la recherche de mises à jour
+1810	Pas d'autorisation d'accès à cet emplacement (le stockage partagé nécessite « Accès à tous les fichiers » dans les réglages système)
+1811	Pas d'autorisation d'accès à ce dossier (le stockage partagé nécessite « Accès à tous les fichiers » dans les réglages système)
+1812	Pas d'autorisation de lecture à cet emplacement (le stockage partagé nécessite « Accès à tous les fichiers » dans les réglages système)
+1813	Le processus du terminal est terminé ; la saisie n'a pas été envoyée
+1814	Impossible de lire l'historique des commits
+1815	Impossible de lire l'état de ce fichier
+1816	Impossible de lire la liste des fichiers de ce commit
+1817	Il reste des conflits non résolus ; terminez-les avant de valider.
+1818	Cette page n'a pas pu être rendue
+1819	Ce dossier n'est plus un dépôt git
+1820	Ce dossier n'a pas de SKILL.md (peut-être un reste d'importation interrompue) ; vous pouvez le supprimer.
+1821	Ce tableur se décompresse trop pour être ouvert en toute sécurité.
+1822	Les informations de plage de cette feuille sont corrompues et illisibles
+1823	Les pseudo-fichiers système comme celui-ci ne peuvent pas être lus ainsi
+1824	Les instructions du projet ne sont pas enregistrées ; revenir en arrière perdra ces modifications. Revenir quand même ?
+1825	Le service d'aperçu n'a pas renvoyé d'adresse
+1826	Impossible de charger l'aide : {msg}
+1827	Impossible de charger le journal des modifications : {msg}
+1828	Le paquet de compétences dépasse 64 Mo ; décompressez-le et importez les compétences une par une
+1829	Valeur de champ cron invalide : {f}
+1830	La valeur du champ cron est hors plage : {f}
+1831	Pas de cron invalide : {f}
+1832	L'expression cron doit comporter cinq champs : minute heure jour mois jour de la semaine
+1833	« {n} » : le dossier du projet de la tâche n'existe plus. Modifiez la tâche et choisissez un autre projet ou dossier
+1834	Les signets n'ont pas été enregistrés : stockage plein ou permission refusée
+1835	Le dossier du projet de la tâche n'existe plus. Modifiez la tâche et choisissez un autre projet ou dossier
+1836	Une tâche ponctuelle nécessite une date
+1837	L'heure de début doit être comprise entre 0 et 23 h, 0 et 59 min
+1838	La date doit être au format AAAA-MM-JJ
+1839	L'heure doit être comprise entre 0 et 23 h, 0 et 59 min
+1840	Choisissez au moins un jour de la semaine (entiers 1–7)
+1841	Le jour du mois doit être 1–31 ou « dernier jour »
+1842	L'intervalle doit être un entier de 1 à 24 heures
+1843	Enregistrement impossible : stockage plein ou permission refusée
+1844	L'heure de fin doit être comprise entre 0 et 23 h, 0 et 59 min
+1845	(Texte trop long ; seuls les {n} premiers caractères sont affichés)
+1846	En mode sécurisé, les modes qui ne posent pas de question ne s'appliquent pas ; c'est maintenant « Demander à chaque fois »
+1847	Les paramètres n'ont pas été enregistrés ; l'ancien mode d'autorisation reviendra après redémarrage
+1848	Le message d'origine était trop long ; seuls les 65 000 premiers caractères ont été restaurés
+1849	Impossible de récupérer les avis de sécurité pour le moment
+1850	Récupération des avis de sécurité…
+1851	L'hôte a changé, l'ancienne clé a été effacée ; saisissez-la à nouveau
+1852	L'heure de réinitialisation est passée ; actualisation après le prochain message
+1853	Projet créé ; le dossier contenait déjà un CLAUDE.md, vos instructions n'ont pas été écrites
+1854	connexion officielle · connecté
+1855	connexion officielle · non connecté
+1856	connexion officielle · état de connexion indéterminable
+1857	connexion officielle · connecté lors de la dernière vérification
+1858	connexion officielle · non connecté lors de la dernière vérification
+1859	Connectez-vous à votre compte
+1860	La connexion est toujours en cours ; le lien d'autorisation s'ouvrira dès qu'il arrivera.
+1861	{n} importé(s) ; échec ensuite : {msg}
+1862	La boîte à outils a été mise à jour ; aucune version compatible pour l'instant
+1863	La boîte à outils a été mise à jour et l'index des composants n'a pas encore de version adaptée. Mettez d'abord à jour la boîte à outils, ou appuyez sur « Rechercher des mises à jour » pour recharger l'index.
+1864	La ligne de compactage est au minimum de 100k ; enregistrée à 100k
+1865	Impossible d'écrire l'enregistrement d'installation (stockage plein ou permission refusée) ; cette installation ne s'est pas poursuivie
+1866	Les fichiers sont en place, mais l'enregistrement d'installation n'a pas pu être écrit (stockage plein ou permission refusée). Réinstallez ou désinstallez
+1867	Le point d'accès a renvoyé {s}, mais pas au format attendu : impossible de confirmer la clé : {what}
+1868	(vide)
+1869	Cette adresse utilise http non chiffré : votre clé et la conversation sont envoyées à l'autre machine sans chiffrement. Passez en https si possible.
+1870	Les tâches planifiées s’exécutent dans leur propre tour : elle passe en tête et démarre dès la fin du tour en cours
+1871	S’arrête en cas de dépassement et compte comme un échec ; ne s’applique qu’à l’API officielle
+1872	Impossible de charger l’historique : {msg} 
+1873	Pendant l’installation, une désinstallation a supprimé {n} fichiers partagés ; réinstallez
+1874	Délai de connexion dépassé (15 minutes)
+1875	La connexion est toujours en cours ; la page d’autorisation s’ouvrira dès que son adresse arrivera
+1876	Les informations de téléchargement de ce module sont incomplètes ; mettez d’abord à jour le kit de dév.
+1877	Le paquet du module n’a pas de liste de fichiers (MANIFEST) ; par sécurité, il n’est pas installé
+1878	La liste de fichiers du paquet du module contient un chemin non valide : {file}
+1879	Le module « {name} » n’a pas terminé sa configuration initiale ({err}) ; une nouvelle installation la relancera
+1880	La liste des projets n’a pas pu être enregistrée (stockage plein ou non inscriptible) ; cette modification sera perdue au redémarrage
+1881	{n} discussions n’ont pas pu être déplacées dans la corbeille ; le dossier n’a donc pas été supprimé : {why}
+1882	{n} fichiers partagés dont dépend le composant « {id} » ont été supprimés
+1883	La passerelle a été arrêtée par le système avant la fin de cette exécution
+1884	délai dépassé
+1885	aucune sortie
+1886	Autotest en cours… (une ou deux minutes)
+1887	Dernière exécution {time} : {pass} réussis, {fail} échoués
+1888	mesuré avant la mise à jour du kit de dév. ou de l’app
+1889	Pas encore de résultats d’autotest
+1890	La dernière exécution n’a donné aucun résultat : {why}
+1891	Vérifications échouées
+1892	Autotest de l’appareil
+1893	Relancer l’autotest
+1894	Hebdomadaire · {model}
+1895	Durée
+1896	1 heure
+1897	4 heures
+1898	1 jour
+1899	3 jours
+1900	7 jours
+1901	Impossible de supprimer l’enregistrement d’origine de la session ; elle reste à sa place : {err}
+1902	Ce tour n’a pas abouti : la passerelle a redémarré pendant la mise à jour de l’app (commencé {when}).
+1903	Ce tour n’a pas abouti : la passerelle a été arrêtée ou redémarrée (commencé {when}).
+1904	Le dossier de travail {dir} a disparu (supprimé, renommé ou carte de stockage retirée) : ce tour n’a pas été exécuté. Remettez le dossier ou changez le chemin dans les réglages du projet, puis renvoyez.
+1905	Ce tour a été interrompu avant de commencer (envoyé {when}).
+1906	L'archive contient trop de fichiers ({n}, {max} au maximum) ; rien n'a été importé
+1907	Extraire la sélection ({n})
+1908	Compresser ({n})
+1909	Archive : touchez « Ouvrir l’archive » pour parcourir son contenu, ou extrayez-la directement
+1910	Ouvrir l’archive
+1911	Extraire…
+1912	Une fois désactivé, Claude ne le voit plus. Les fichiers de commandes restent ; vous pouvez le réactiver à tout moment.
+1913	Nom seulement
+1914	Seulement quand vous l'invoquez
+1915	Mode de la compétence
+1916	Pris en compte au prochain tour
+1917	Désactiver le serveur MCP {name} ? Ses réglages sont d'abord enregistrés, vous pourrez le réactiver à tout moment.
+1918	Activer le serveur MCP {name} ? Ceci sera rajouté : {target}
+1919	Supprimer le serveur MCP désactivé {name} ? Vous ne pourrez plus le réactiver d'un geste.
+1920	~/.claude/settings.json n'est pas un JSON valide. Corrigez-le d'abord
+1921	Seuls les serveurs MCP que vous avez ajoutés (portée utilisateur) peuvent être désactivés
+1922	Impossible d'écrire la liste des désactivés
+1923	Absent de la liste des désactivés
+1924	Ce composant n'est pas installé
+1925	Ce module ne peut pas être désactivé
+1926	Compresser…
+1927	Encodage des noms
+1928	Si les noms sont illisibles, essayez un autre encodage
+1929	{n} éléments
+1930	Chiffré
+1931	Tout extraire…
+1932	Fermer l’archive
+1933	Revenir à l’archive
+1934	Cette version n’inclut pas 7-Zip et ne peut pas ouvrir ce type d’archive
+1935	Impossible d’ouvrir l’archive : {msg}
+1936	{size} compressé
+1937	Lien symbolique (non extrait)
+1938	Extraction…
+1939	Mot de passe incorrect
+1940	Trop volumineux pour l’aperçu ; extrayez-le d’abord
+1941	Espace de stockage insuffisant
+1942	Échec de l’extraction : {msg}
+1943	Saisir le mot de passe
+1944	Mot de passe incorrect, réessayez
+1945	OK
+1946	{n} éléments sélectionnés
+1947	Extraire {what}
+1948	Extraire vers
+1949	Dossier actuel
+1950	Mot de passe (vide si non chiffré)
+1951	Les fichiers existants du même nom ne sont jamais écrasés ; les nouveaux sont renommés « nom (2) ». Les liens symboliques ne sont pas extraits.
+1952	Extraire
+1953	Saisissez un chemin complet (commençant par /)
+1954	Compresser « {name} »
+1955	Compresser {n} éléments
+1956	Nom de l’archive
+1957	Format
+1958	Niveau de compression
+1959	Stockage seul
+1960	Le plus rapide
+1961	Normal
+1962	Taille minimale (lent)
+1963	Mot de passe (facultatif, zip / 7z)
+1964	Chiffrer aussi les noms (7z)
+1965	Le zip chiffré utilise AES-256, que certains anciens outils ne savent pas ouvrir ; sans mot de passe pour une compatibilité maximale. Les dossiers d’identifiants comme .ssh sont exclus.
+1966	Compresser
+1967	Impossible d’extraire ou de compresser à cet emplacement
+1968	Cette version n’inclut pas 7-Zip
+1969	L’archive ne peut pas être enregistrée dans un dossier en cours de compression
+1970	Extraction
+1971	Compression
+1972	Extrait vers {path}
+1973	Compressé dans {path}
+1974	Sélection
+1975	Réinitialiser les réglages
+1976	La boîte de confirmation ne s'est pas affichée
+1977	Réinstaller ce composant (nouveau téléchargement)
+1978	Réinstaller ce module de la boîte à outils (nouveau téléchargement)
+1979	Réparer la boîte à outils : retélécharger cette version et la réinstaller ; le service est suspendu 1 à 2 minutes pendant l'installation
+1980	Tout réparer
+1981	Réparer
+1982	En attente
+1983	En cours…
+1984	Confié à l'application
+1985	Réparation en cours. Fermer cette page ne l'arrête pas ; une nouvelle vérification se fait automatiquement à la fin :
+1986	Réparation terminée :
+1987	Suivez les étapes confiées à l'application dans Paramètres → Mettre à jour, puis touchez « Vérifier les enregistrements » une fois terminées.
+1988	Réparation terminée, {n} étape(s) en échec
+1989	Réparation terminée
+1990	Réparation dans cet ordre, puis nouvelle vérification automatique :
+1991	Réparer cet élément :
+1992	La réinstallation télécharge depuis Internet ; vos fichiers, conversations et réglages ne sont pas touchés. Continuer ?
+1993	L'index n'a pas passé la vérification de signature ; impossible d'installer des composants
+1994	La version de l'index ({v}) est plus ancienne que celle installée ({now}) ; rétrogradation refusée
+1995	Une réparation ou une vérification est déjà en cours ; réessayez quand elle sera terminée
+1996	Aucun problème réparable automatiquement
+1997	Des étapes sont encore en cours dans l'application :
+1998	Les étapes confiées à l'application sont encore en cours ; touchez « Vérifier les enregistrements » une fois terminées
+1999	Navigateur intégré
+2000	Paquets téléchargés par pkg
+2001	Analyse…
+2002	Cette application occupe {app} ; {free} libres sur l'appareil
+2003	Dernière analyse : {when}
+2004	Pas encore analysé
+2005	Conservées indéfiniment
+2006	Dernier nettoyage auto : {when}, {size} libérés
+2007	Aucun nettoyage auto pour l'instant
+2008	Caches
+2009	{size} au total ; retéléchargés ou reconstruits automatiquement si besoin
+2010	En cours d'utilisation
+2011	Session en cours
+2012	Inchangé depuis 7 jours
+2013	Dernière modification : {when}
+2014	Supprimer la sélection
+2015	Fichiers temporaires
+2016	{size} au total, dont {old} inchangés depuis 7 jours. Inclut la sortie des commandes en arrière-plan et les dossiers temporaires laissés par les tests et compilations
+2017	Les {n} plus gros
+2018	Nettoyer ceux de plus de 7 jours
+2019	Journaux de débogage, instantanés shell, journaux MCP et sauvegardes de .claude.json : {size} au total ; {n} éléments ({auto}) peuvent être nettoyés (plus de 30 jours ; les 5 sauvegardes les plus récentes sont conservées)
+2020	{n} sessions, {size} au total. Les sessions ne sont jamais supprimées automatiquement ; supprimez-les depuis la liste des sessions, elles passent d'abord par la corbeille
+2021	Données d'exécution des composants (~/.cccodroid)
+2022	{name} (installé avec pkg)
+2023	Dossier partagé /sdcard/cccodroid
+2024	Programmes et vos fichiers
+2025	Tailles uniquement ; rien n'est supprimé ici
+2026	Corbeille des sessions
+2027	{n} éléments, {size} ; vidés automatiquement au bout de 30 jours
+2028	Données d'exécution laissées par le composant supprimé {id}
+2029	Statistiques d'utilisation
+2030	Autres emplacements de nettoyage
+2031	✓ {n} éléments supprimés, {size} libérés
+2032	{n} éléments non supprimés (en cours d'utilisation ou hors des dossiers autorisés)
+2033	Rien de sélectionné
+2034	Supprimer les {n} éléments temporaires sélectionnés ? Action irréversible.
+2035	Supprimer les données d'exécution laissées par {id} ? Une réinstallation les retéléchargera.
+2036	✓ Supprimé
+2037	Stockage
+2038	Espace utilisé
+2039	Analyser
+2040	Conservation des sessions
+2041	Nettoyage automatique
+2042	Supprimer ({n})
+2043	Supprimer définitivement {what} ? Cette action est irréversible.
+2044	Les dossiers seront supprimés avec tout leur contenu.
+2045	{n} élément(s) supprimé(s)
+2046	(Le tour précédent ne s'est pas terminé normalement ; la réponse ci-dessus peut être incomplète.)
+2047	Les sessions ont été importées, mais les titres personnalisés n'ont pas pu être enregistrés (stockage plein ou permission refusée). Les titres d'origine réapparaîtront après un redémarrage
+2048	La liste des sessions n'a pas pu être lue ({msg}) ; cela ne signifie pas qu'il n'y a pas de sessions. Vérifiez les permissions de stockage puis actualisez.
+2049	Délai dépassé : la passerelle n'a pas répondu ({n} s)
+2050	Passerelle hors ligne : {msg} · Touchez pour réessayer
+2051	Le tour précédent a échoué en arrière-plan : {msg}
+2052	L'adresse a renvoyé {s}, mais la réponse est trop volumineuse (plus de 8 Mo) pour confirmer que la clé est valide
+2053	Dossier introuvable : {dir} ; {cwd} est utilisé à la place
+2054	L'API a renvoyé une erreur, pas une réponse normale :
+2055	La limite de compactage est de 1 M maximum ; enregistrée à 1 M
+2056	HONOR / Huawei et systèmes similaires gèlent Shizuku en arrière-plan et ralentissent l'activation : dans Gestion des applications → Shizuku, activez « Ignorer l'optimisation de la batterie ».
+2057	Premier enregistrement : {time}
+2058	Heure inconnue
+2059	Variables d’env., facultatif, séparées par des virgules (CLÉ=valeur)
+2060	En-têtes, facultatif, séparés par des virgules (Header: valeur), ex. Authorization: Bearer votre-jeton
+2061	En-têtes
+2062	Le MCP distant prend des en-têtes : écrivez {bad} avec deux-points, ex. Authorization: Bearer votre-jeton
+2063	Le MCP distant ne prend pas de variables d’env. : écrivez les en-têtes sous la forme Header: valeur, ex. Authorization: Bearer votre-jeton
+2064	Retirer de la configuration
+2065	En-têtes actuels
+2066	Variables d’env. actuelles
+2067	Modifications enregistrées pour {name}
+2068	Échec de la modification : {msg}
+2069	Échec de l’enregistrement : {msg} ; l’ancienne configuration a été restaurée telle quelle
+2070	Échec de l’enregistrement : {msg}, et l’ancienne configuration n’a pas pu être restaurée — vérifiez manuellement
+2071	Impossible d’ouvrir l’éditeur : {msg}
+2072	Modification de {name} : laisser vide = conserver la valeur, × pour supprimer, écrire pour remplacer
+2073	Ce serveur MCP est introuvable (les connecteurs de compte ne peuvent pas être modifiés)
+2074	Un serveur MCP porte déjà ce nom
+2075	stdio ne conserve pas les en-têtes : {names} seront supprimés. Continuer ?
+2076	Si le serveur tourne sur cet appareil, mettez http://127.0.0.1:port ; l'IP locale change avec le réseau et coupe la connexion
+2077	Cela ressemble à une adresse locale : si le serveur tourne sur cet appareil, remplacez-la par http://127.0.0.1:port ; l'IP locale change et la connexion tombe
+2078	Fusionner des PDF
+2079	Extraire des pages
+2080	Séparer les pages
+2081	Pivoter les pages
+2082	Compresser un PDF
+2083	PDF en images
+2084	Pages incorrectes. Utilisez le format 1-3,5 et vérifiez le nombre de pages.
+2085	Échec du traitement PDF : {code}
+2086	Le fichier sélectionné n'est pas un PDF
+2087	Monter
+2088	Descendre
+2089	Sélectionnez des PDF dans les fichiers ou cliquez sur « Choisir des PDF… ».
+2090	Outils PDF manquants : {tools}. Installez « Boîte à outils PDF » dans Extensions → Composants optionnels.
+2091	Importation des PDF…
+2092	Traitement du PDF…
+2093	Traitement terminé
+2094	La compression n'a pas réduit la taille. L'original est conservé.
+2095	Ouvrir le dossier de sortie
+2096	Connexion interrompue. Nouvelle tentative…
+2097	Boîte à outils PDF
+2098	Les fichiers sont traités sur cet appareil. Les originaux ne sont pas écrasés.
+2099	Opération
+2100	Ouvrir les composants optionnels
+2101	Ajouter depuis les fichiers
+2102	Choisir des PDF…
+2103	Fusionnez jusqu'à 20 PDF. Sélectionnez un PDF pour les autres opérations.
+2104	Pages
+2105	Format : 1-3,5. Laissez vide pour toutes les pages.
+2106	Angle de rotation
+2107	Qualité de compression
+2108	Livre numérique (ebook)
+2109	Petit fichier (screen)
+2110	Impression (printer)
+2111	Format d'image
+2112	Résolution
+2113	Basse (72 DPI)
+2114	Haute (150 DPI)
+2115	Jusqu'à 100 pages à la fois. Le grand côté des images est limité à 2048 pixels.
+2116	Dossier de sortie (nouveau)
+2117	Lancer le traitement
+2118	Choisissez jusqu'à 20 PDF, 256 Mo au total.
+2119	Le nombre total de pages PDF ne peut pas dépasser 1000.
+2120	Traitement impossible. Vérifiez que le PDF est intact et sans mot de passe.
+2121	Délai dépassé. Réduisez le nombre de pages et réessayez.
+2122	Une tâche PDF est déjà en cours. Réessayez plus tard.
+2123	Installez le composant PDF, puis rouvrez la boîte à outils.
+2124	Indiquez un nouveau dossier de sortie dans un emplacement accessible en écriture.
+2125	La sortie dépasse 512 Mo. Réduisez les pages ou la résolution.
+2126	fichier(s)
+2127	La sauvegarde de la dernière installation n"a pas encore été restaurée. Réessayez, sinon désinstallez puis réinstallez.
+2128	[cc] Erreur dans un script injecté par le conteneur (détails masqués par WebView)
+2129	\\[Attachment: (\\/[^\\n]+?) · [^\\n·,\\]]+, file is large and was not read directly, read by path when needed\\]
+2130	Antigravity demande l'autorisation d'utiliser un outil : {w}
+2131	Antigravity a une question pour vous
+2132	Indiquez ce qu'il faut modifier (envoyé à Antigravity)
+2133	Facultatif : expliquez à Antigravity pourquoi / comment faire
+2134	Planifié
+2135	Antigravity attend votre confirmation
+2136	Laisser Antigravity décider quelles actions nécessitent une confirmation
+2137	Ne rien demander. Antigravity peut supprimer des fichiers et exécuter n'importe quelle commande sans votre accord
+2138	Passer en mode « Tout autoriser » ?\n\nAntigravity ne vous demandera plus confirmation et pourra modifier ou supprimer des fichiers, exécuter n'importe quelle commande et accéder au réseau. Ne l'utilisez que si vous faites confiance à la tâche et pouvez en assumer les conséquences.
+2139	Se connecter avec un compte Google Antigravity
+2140	Utilisez un compte Google personnel (Free / Pro / Ultra) ou un compte d'entreprise : autorisez une fois dans le navigateur, aucune clé requise.
+2141	Saisir une clé API Gemini
+2142	Utilisez une clé API Gemini de Google AI Studio ou un point d'accès compatible personnalisé, facturé à l'usage.
+2143	Le contexte a atteint le seuil de compression automatique ; compression de l'historique en cours…
+2144	Tâche en arrière-plan terminée, rapportée automatiquement :
+2145	[Pièce jointe : 
+2146	, fichier volumineux non lu directement, à lire via son chemin si besoin]
+2147	Démarrage de la connexion Google Antigravity…
+2148	Compte Google connecté
+2149	Ouvrez l'adresse ci-dessous dans votre navigateur pour terminer l'autorisation Google, puis collez et envoyez le code dans Réglages → Point d'accès :
+2150	Vous pouvez aussi exécuter {cmd} dans le terminal intégré pour vous connecter.
+2151	Intervention envoyée — elle sera prise en compte dès la fin de l'étape en cours
+2152	Antigravity CLI (agy) lui-même
+2153	Réinstaller Antigravity CLI (agy)
+2154	Connexion au compte Google Antigravity
+2155	Google Cloud / compte d'entreprise
+2156	Facturé selon votre formule d'abonnement Google Antigravity ; les statistiques locales de jetons figurent dans « Utilisation »
+2157	Se déconnecter du compte Google Antigravity sur cet appareil ?
+2158	La clé est stockée uniquement dans le répertoire privé de l'application sur cet appareil et n'est transmise à Antigravity CLI qu'au besoin pour joindre le point d'accès correspondant.
+2159	Bleu AGY
+2160	Réponses d'Antigravity
+2161	Shizuku est en cours d'exécution mais n'est pas encore autorisé pour HachiNeo
+2162	vivo / iQOO : Paramètres → Batterie → Gestion de la consommation en arrière-plan → autoriser <b>consommation élevée en arrière-plan</b> pour HachiNeo ; dans iManager, autoriser le <b>démarrage automatique</b> (chemin courant)
+2163	Huawei / Honor : Paramètres → Lancement d'applications → désactivez « Gérer automatiquement » pour HachiNeo, puis autorisez manuellement le <b>lancement automatique</b> et l'<b>exécution en arrière-plan</b> (chemin courant)
+2164	HachiNeo a été figé en arrière-plan par le système {n} fois (la plus récente : environ {sec} s, {at}).
+2165	Dans les paramètres système, autorisez HachiNeo à fonctionner en arrière-plan, désactivez l'optimisation de la batterie et autorisez le démarrage automatique (les intitulés varient selon le fabricant).
+2166	Autoriser HachiNeo
+2167	L'appairage de HachiNeo dans le débogage sans fil a été supprimé : il fonctionne encore maintenant, mais ne pourra plus s'activer automatiquement après redémarrage.
+2168	Shizuku n'a pas été activé par HachiNeo : HachiNeo ne pourra pas le réactiver automatiquement après redémarrage. Un seul appairage suffit.
+2169	Le système n'a pas notifié HachiNeo à ce démarrage (bloqué par la gestion du « démarrage automatique »), l'activation automatique n'a donc pas eu lieu ; l'ouverture de HachiNeo la rattrapera.
+2170	Pour activer dès le démarrage : autorisez le démarrage automatique / en arrière-plan pour HachiNeo dans les détails de l'application ; effet au prochain redémarrage.
+2171	Version d'Antigravity CLI (agy)
+2172	Désinstaller Antigravity CLI (agy) ?\n\nCela supprime le programme agy téléchargé ; il ne sera pas réinstallé automatiquement. Touchez « Installer » ici pour le télécharger à nouveau au besoin.\n\nLa connexion, les sessions et les réglages sont conservés ; envoyer un message sans qu'il soit installé vous invitera d'abord à l'installer.
+2173	Installer le kit de développement depuis un fichier local ?\n\nChoisissez un fichier devkit-ha.chi.neo.tar.gz (ou .tar), téléchargeable depuis la page GitHub Releases ou hachineo.net. Son authenticité est vérifiée avant l'installation ; le service s'interrompt 1 à 2 minutes pendant l'opération.\nCe que vous avez installé dans le kit via pip / npm -g est conservé.
+2174	Shizuku n'est pas encore activé, l'application ne peut donc pas activer l'accessibilité elle-même : activez HachiNeo manuellement dans les paramètres d'accessibilité du système. À partir d'Android 13, les apps installées hors store doivent d'abord autoriser les paramètres restreints via Infos sur l'appli → menu en haut à droite.
+2175	Cette version ne comporte pas de couche native et n'enregistre que le temps CPU (la batterie, l'écran allumé et le temps au premier plan nécessitent HachiNeo).
+2176	Nom du modèle par défaut (requis, ex. gemini-3.8-flash)
+2177	URL de la liste des modèles (facultatif ; les points d'accès Gemini détectent automatiquement /v1beta/models)
+2178	Autres modèles (facultatif, un par ligne ; vous pouvez indiquer la fenêtre après le nom, séparée par un espace, ex. gemini-4-neon 1m)
+2179	Envoyer les images avec le message (compat.) : cochez cette option si le modèle ne lit pas les images jointes ; elles seront envoyées directement comme blocs multimodaux.
+2180	Exécution du diagnostic Antigravity…
+2181	Capacités actuellement disponibles
+2182	Corrigé
+2183	Contournement
+2184	(Décidé par Antigravity)
+2185	Échec d'Antigravity CLI : {msg}
+2186	La configuration utilisateur d'Antigravity CLI comporte des modifications non confirmées. Envoyez d'abord un message, confirmez dans la carte qui apparaît, puis réessayez.
+2187	Impossible de récupérer la liste des versions d'Antigravity CLI
+2188	Script d'installation d'agy introuvable ({p})
+2189	Le mode développement ne gère qu'Antigravity CLI (agy) (vous compilez et installez l'application vous-même sur cet appareil)
+2190	Mise à jour d'Antigravity CLI (agy)…
+2191	Impossible de récupérer la liste des versions d'Antigravity CLI : {err}
+2192	Le moteur d'exécution de la passerelle a été modifié ; Antigravity CLI n'a pas été lancé pour ce tour. La passerelle redémarrera à l'inactivité pour se restaurer depuis le paquet d'installation ; réessayez sous peu.
+2193	Antigravity CLI (agy) n'est pas installé. Installez-le d'abord dans Réglages → Mettre à jour.
+2194	Programme Antigravity CLI (agy) introuvable
+2195	Réglages → Mettre à jour : réinstaller Antigravity CLI (agy)
+2196	Antigravity CLI (agy) n'est pas installé. Touchez « Installer » dans Réglages → Mettre à jour.
+2197	La configuration utilisateur d'Antigravity CLI présente des modifications non confirmées, ou une session précédente a laissé des processus en arrière-plan ; cette exécution n'a pas démarré. Ouvrez HachiNeo, envoyez un message, confirmez dans la carte qui s'affiche, puis réessayez.
+2198	Antigravity CLI (agy) n'est pas installé. Installez-le d'abord dans Réglages → Mettre à jour, puis revenez vous connecter.
+2199	Connexion entreprise : sur l'écran de connexion d'agy, choisissez « Use a Google Cloud project » → « Continue with Google Cloud » et autorisez avec votre compte d'entreprise.
+2200	Connexion personnelle : sur l'écran de connexion d'agy, choisissez « Google OAuth » et autorisez avec votre compte Google personnel.
+2201	Commandes slash, outils, compétences et extensions actuellement disponibles pour Antigravity. Touchez une commande slash pour l'insérer dans le champ de saisie ; « Autoriser / Demander / Refuser » suit le mode de permission et les règles.
+2202	Enregistrez une longue invite fréquente en tant que commande et sélectionnez-la avec / dans le champ de saisie. Le texte après /commande remplit $ARGUMENTS dans le corps, développé automatiquement par la passerelle lors de l'envoi à Antigravity.
+2203	Comportement d'Antigravity
+2204	Material par défaut (palette Monet AGY) ; commutable vers Natif, Qiusuo, Zhuyue ou Construct
+2205	Police du texte des réponses d'Antigravity
+2206	Niveau de réflexion (thought_level)
+2207	Les niveaux varient selon le modèle (low / medium / high / xhigh). Vous pouvez aussi saisir <code>/effort &lt;level&gt;</code> dans le champ de saisie.
+2208	Laisser Antigravity décider
+2209	Vide = laisser Antigravity décider selon la fenêtre
+2210	Confirmation au cas par cas par défaut, comme agy officiel : il demande dans la conversation avant de modifier des fichiers ou d'exécuter des commandes. « Tout autoriser » permet à Antigravity de supprimer des fichiers et d'exécuter n'importe quelle commande sans demander. Vous pouvez aussi changer à tout moment via l'étiquette de permission sous la zone de saisie.
+2211	Ne nettoie que les caches, les fichiers temporaires intacts depuis 7 jours et les journaux expirés ; les sessions, vos fichiers et les programmes ne sont jamais supprimés automatiquement
+2212	Une fois activé, exécutez <code>priv 'commande'</code> dans le terminal en tant que shell (pm / am / settings / dumpsys / logcat / screencap…) ; Antigravity l'utilise aussi. Sans Shizuku, les fonctions de développement de base fonctionnent normalement — seules ces fonctions de débogage sont indisponibles.
+2213	Réactiver automatiquement après redémarrage (nécessite le Wi‑Fi ; démarre le service d'arrière-plan HachiNeo au démarrage)
+2214	Autoriser Antigravity à utiliser les outils de l'appareil (notifications, presse-papiers, ouverture de liens / calendrier / alarmes, partage de fichiers…)
+2215	Désactivé par défaut. Activez-le lorsque vous voulez qu'Antigravity teste une application que vous avez créée ou envoie les fichiers générés vers d'autres apps ; activé, chaque tour inclut environ mille à deux mille jetons supplémentaires de descriptions d'outils.
+2216	Canal Antigravity CLI
+2217	Planifier d'abord
+2218	Entretien pour aligner le plan
+2219	Collaboration multi-agents
+2220	Orchestration approfondie
+2221	Capacités et outils
+2222	Échec du changement de mode de permission (l'agent a refusé {mode}) : {msg}
+2223	Impossible de restaurer la session précédente (l'agent ne prend pas en charge la reprise ou celle-ci a échoué) ; une nouvelle session a été démarrée. Ce tour a été enregistré dans la nouvelle session et l'historique de l'ancienne reste conservé localement.
+2224	Compression non confirmée : le contexte n'a pas diminué (avant {pre}, après {post}). Réessayez /compact ou démarrez une nouvelle session.
+2225	Connexion entreprise : veuillez vous connecter dans le navigateur avec votre compte Google professionnel
+2226	Impossible de transmettre le code d'autorisation à agy (stdin est fermé). Veuillez relancer la connexion.
+2227	Impossible de transmettre le code d'autorisation à agy (le stdin du processus de connexion est fermé). Veuillez relancer la connexion.
+2228	Les fournisseurs par connexion ne nécessitent pas de clé API ; connectez-vous via la procédure officielle. La clé saisie n'a pas été enregistrée.
+2229	Déjà en file d'attente ; exécution en double ignorée
+2230	Ouvrez ceci dans l'application
+2231	Cette version ne comporte pas de couche native, seul le temps CPU est enregistré (batterie et écran allumé nécessitent HachiNeo).
+2232	Le programme Antigravity CLI a été modifié et son démarrage a été refusé ; 
+2233	Fichiers de maintenance Antigravity CLI
+2234	Ces fichiers de configuration Claude Code contiennent des instructions de contournement (demander au modèle d'ignorer ses règles, se faire passer pour un message système, etc.). HachiNeo ne les charge pas et ce tour n'a pas été exécuté. Modifiez ou supprimez les éléments suivants avant de renvoyer :\n{list}
+2235	Ce n'est pas une archive de session HachiNeo
+2236	{p} : {n}
+2237	« {n} » {w}
+2238	Google Antigravity / Gemini
+2239	Voir ou changer de modèle
+2240	Contexte
+2241	Compresser l'historique pour libérer du contexte
+2242	Ce qui s’est passé
+2243	Ce que vous avez fait, ce que vous attendiez, ce qui s’est réellement passé. Vous pouvez glisser des captures ici.
+2244	Étapes pour reproduire
+2245	L’état d’exécution n’a pas pu être enregistré (stockage plein ou permission refusée). Si le système ferme l’application, ce tour risque de ne pas être récupérable.
+2246	L’état d’exécution précédent n’a pas pu être récupéré (registre illisible ou mal formé) ; les tours interrompus et les messages en file n’apparaîtront pas. Le fichier d’origine a été conservé.
+2247	Le nom ne peut contenir que des lettres, chiffres, - et _, 40 caractères max
+2248	Ce nom est celui d'une commande intégrée. Choisissez-en un autre
+2249	L'invite ne peut pas être vide
+2250	L'invite est trop longue (64 Ko max)
+2251	Une invite porte déjà ce nom
+2252	10 polices au maximum. Supprimez-en une d'abord
+2253	C'est une collection de polices (.ttc), inutilisable dans la vue web. Utilisez un seul ttf / otf
+2254	Ce n'est pas un fichier de police utilisable. Seuls ttf, otf, woff et woff2 sont pris en charge
+2255	Ce modèle ne prend pas en charge le niveau de réflexion « {effort} » ; exécution avec la valeur par défaut.
+2256	Le niveau de réflexion « {effort} » a été refusé par l'agent ({msg}) ; exécution avec la valeur par défaut.
+2257	Non défini (pas de seuil de compression par défaut sous ACP)
+2258	Échec de la création de la session : l'agent n'a renvoyé aucun identifiant de session. Veuillez réessayer.
+2259	Sortie (en cours)
+2260	Crédits IA restants : {n}
+2261	Synchronisation du quota Google Antigravity en cours ; affichage de l’utilisation locale des jetons pour l’instant (appuyez sur Actualiser ci-dessus pour interroger immédiatement).
+2262	Impossible de restaurer la session précédente ({why}). La session actuelle a été conservée sans en créer une nouvelle ; veuillez réessayer ou démarrer une nouvelle discussion manuellement.
+2263	Impossible de savoir si l’appareil est en charge
+2264	Impossible de lire le niveau de batterie actuel
+2265	Index
+2266	Nom de fichier mémoire invalide
+2267	Mémoire introuvable
+2268	Seuls les fichiers mémoire ordinaires peuvent être consultés
+2269	Le fichier mémoire est trop volumineux (plus de 1 Mo)
+2270	Les mémoires sont en lecture seule ici
+2271	En attente des tâches en arrière-plan
+2272	inactif {d}
+2273	{d} restant
+2274	Annonces de maintenance
+2275	Relais proxy tiers GitHub en secours (gh-proxy.com)
+2276	Première vérification : ces réglages globaux s'appliquent à chaque tour. Confirmez qu'ils viennent de vous (annuler les sauvegarde dans ~/.ccapp-userconf/quarantine).
+2277	Choisissez Annuler si ces modifications ne viennent pas de vous (restaure la configuration, arrête les processus restants et isole les nouveaux fichiers), ou Conserver sinon.
+2278	Erreur du contrôle de sécurité. Refusez en cas de doute.
+2279	La configuration du projet exécute directement des programmes locaux. Choisissez Ne pas charger si la source est inconnue (le chat reste fonctionnel) ; une fois autorisée, confirmation uniquement en cas de modification.
+2280	Si vous ne l'avez pas demandé, il peut s'agir d'une injection depuis une page ou un fichier : refusez. Autoriser désactive l'alerte pour ce tour.
+2281	Modifications non confirmées de la configuration utilisateur
+2282	Erreur du contrôle de sécurité — confirmez manuellement
+2283	Modification d'un fichier d'instructions ou de règles de sécurité : {w}
+2284	Accès aux clés ou identifiants : {w}
+2285	Déconnecté, reconnexion… (la génération continue)
+2286	Inactif depuis près d'1 h ; compaction auto du contexte pour réduire la consommation suivante (désactivable dans Réglages).
+2287	En attente (historique)
+2288	Nouveau changement
+2289	Configuration modifiée en externe ; restaurée aux réglages actuels : 
+2290	Fichiers d'exécution modifiés en externe ; protection activée : 
+2291	Nouvelle discussion en attente · voir « Discussions non enregistrées » dans le panneau
+2292	Prêt · {n} tâches en arrière-plan
+2293	Prêt · finalisation des tâches en arrière-plan
+2294	État inconnu pour {n} opérations lors de l'interruption ({list}). Vérifiez le résultat avant de continuer.
+2295	Confirmation expirée ({n} min sans réponse), tour non démarré ({when}).
+2296	La progression effectuée est conservée. Touchez Continuer pour reprendre.
+2297	Message reçu — inutile de renvoyer
+2298	Envoi non confirmé : {msg}
+2299	Espace insuffisant, brouillon non enregistré. Copiez ou envoyez le texte.
+2300	Désinstaller le composant {name} ? (Vos propres fichiers ne sont pas affectés.)
+2301	Supprimer aussi {size} de cache d'exécution laissé par {name} ({path}) ?
+2302	Exporter et partager le pack de diagnostic ?\n\nInclut : versions et appareil, état du kit et d'autotest, journaux récents anonymisés, registre de réparation, connectivité.\nExclut : clés, identifiants, e-mails, messages et historique.
+2303	(état en cache ; échec de l'actualisation : {msg})
+2304	Terminez l'autorisation dans le navigateur, puis collez le code ci-dessous.
+2305	Vous pouvez aussi vous connecter depuis le terminal intégré :
+2306	Définissez un plafond chez le fournisseur et remplacez immédiatement la clé en cas de fuite suspectée.
+2307	Aperçu du mois
+2308	Modèle d'exemple (remplacez par l'adresse réelle)
+2309	Les appels tiers sont configurés par vos soins ; le service voit votre clé, votre code et vos échanges. N'utilisez que des services fiables.
+2310	Discussions non enregistrées
+2311	Exécuter maintenant
+2312	S'exécute automatiquement à l'heure prévue dans le dossier choisi et enregistre le résultat en session. Les confirmations sont refusées d'office ; les exécutions manquées suivent la règle de chaque tâche.
+2313	Au-delà du plafond, les tâches restantes du jour sont ignorées (seuls les appels API officiels sont comptés, hors appels tiers).
+2314	Les tâches planifiées sont désactivées par défaut avec un abonnement personnel. Vérifiez les conditions du fournisseur avant d'activer (API Key sans restriction).
+2315	Ignoré pour cette fois
+2316	Appel tiers actif : hors plafond de dépenses, seul le délai maximal par exécution s'applique.
+2317	Connecté via abonnement personnel : des exécutions fréquentes peuvent déclencher des restrictions en amont. Clé API recommandée.
+2318	Rejoignez le groupe pour discuter ; pour les bugs, passez par Réglages → Retour sur GitHub (modèle et autotest préremplis).
+2319	Traduction, tests, documentation ou code : toute contribution est bienvenue (voir le guide du dépôt).
+2320	Le navigateur externe n'est pas isolé : les scripts peuvent lire les fichiers voisins et joindre les services locaux. Continuez uniquement pour une page fiable.
+2321	Fichier binaire — ouverture en texte non prise en charge.
+2322	Autoriser l'accès réseau pour cette page ?\n\nUne fois connectée, ses scripts peuvent envoyer des fichiers jusqu'à 3 dossiers parents. N'activez que pour une page fiable.
+2323	Fichier trop volumineux ({size}). Passez en « Mise en page d'origine » (PDF) ou ouvrez-le dans une autre application.
+2324	Installation de LibreOffice en arrière-plan…
+2325	[Processus terminé]
+2326	[Échec d'envoi, reconnexion de la passerelle]
+2327	Un message identique plus bas n'est pas encore enregistré ; attendez la fin du tour avant d'ajouter un signet
+2328	Aucun signet. Touchez l'icône sous un message pour en ajouter un.
+2329	Rechargement de l'interface…
+2330	Cette version ne prend pas en charge la récupération auto ; mettez à jour l'app ou redémarrez la passerelle
+2331	Défilement bloqué ? Appuyez ~0,6 s sur le titre en haut pour rétablir
+2332	La commande en arrière-plan est terminée mais le moteur ne répond plus depuis {d} ; touchez Arrêter ou envoyez un message.
+2333	Conflit d'identifiant d'envoi — veuillez renvoyer.
+2334	Interface non prise en charge sous Antigravity : définissez protocol:"gemini" (endpoint Gemini) ou utilisez la connexion Google.
+2335	Intervenir (ajouter au tour en cours)
+2336	↩ Restaurer le brouillon effacé
+2337	Les modifications s'appliquent dès le prochain message.
+2338	Couleur d'accent des boutons, liens et sélections (contraste adapté au thème clair/sombre)
+2339	Épingler, ranger dans « ⋯ » ou masquer ; glissez la poignée gauche pour réordonner
+2340	Formats ttf / otf / woff / woff2 (≤ 40 Mo, max. 10) ; activez via « Personnalisée… » ci-dessus après import
+2341	Masque ce fournisseur du sélecteur de modèles tout en conservant sa configuration et sa clé
+2342	Génère un titre après la première réponse (quelques tokens ; modèle léger sélectionnable)
+2343	Demande toujours confirmation avant lecture de secrets (.env / SSH / clés API), contrôle d'écran, presse-papiers ou partage externe (même en mode Tout autoriser) contre l'injection.
+2344	Compacte automatiquement les sessions >200k tokens après ~54 min d'inactivité pour réduire la latence et les tokens.
+2345	Autorise la lecture/écriture hors de l'espace de travail via additionalDirectories et ajoute des raccourcis à l'explorateur.
+2346	Exécute plusieurs sessions en parallèle (~quelques centaines de Mo chacune ; 1 = séquentiel).
+2347	Choix auto selon le paquet : exécution directe sur targetSdk 28, via le chargeur système sur targetSdk 36 (redémarrage requis).
+2348	Autoriser l'arrêt des apps en arrière-plan hors liste blanche (Shizuku requis)
+2349	Arrête les apps d'arrière-plan avant les commandes lourdes (<code>cc-mem run -- cmd</code>) ; garde premier plan, écran partagé, notifications permanentes (proxy/musique), lanceur, clavier, accessibilité, VPN, Shizuku et liste blanche.
+2350	Conserve indéfiniment les sessions locales sauf suppression manuelle.
+2351	Ne plus confirmer chaque commande privilégiée (à vos risques) : exécute les commandes Shizuku sans invite jusqu'à expiration ; celles visant cette app ou Shizuku restent filtrées au mieux, sans pouvoir bloquer tous les contournements. Pour une seule session, cochez dans la boîte
+2352	targetSdk 28 offre la meilleure compatibilité ; bascule automatiquement vers targetSdk 36 si refusé sur un appareil récent, sans perte de données.
+2353	Met à jour Antigravity CLI en silence ; invite à installer les mises à jour de l'app (ou auto via Shizuku au repos) ; pré-télécharge le kit en Wi‑Fi pour le prochain démarrage.
+2354	Récupère les avis signés toutes les 3 h (requête statique sans donnée locale) ; aucune requête une fois désactivé.
+2355	Désactivé par défaut : passe par un proxy tiers uniquement si la source officielle et le miroir échouent (IP visible par le proxy ; hachage et signature toujours vérifiés).
+2356	Exporte les journaux anonymisés et l'état système (sans clés, e-mails ni messages) pour le dépannage ou un Issue.
+2357	Exporter le diagnostic
+2358	Ouvre une page Nouvel Issue préremplie avec modèle, version Android et autotest (sans journaux ni messages).
+2359	Réinitialise configs utilisateur, réglages de l'app et fichiers shell (sauvegardés dans ~/.ccapp-reset) ; conserve sessions, espace de travail, kit et clés par défaut.
+2360	Vérifie compilateurs, Python, Node, git, etc. et transmet l'état à Antigravity (relancé après mise à jour).
+2361	Échec du chargement — touchez pour réessayer
+2362	Antigravity CLI n’a pas passé la vérification d’intégrité, il n’a donc pas été lancé : {why}
+2363	Le moteur actuel (Antigravity CLI) ne prend pas encore en charge la gestion des places de marché de greffons
+2364	Le moteur actuel (Antigravity CLI) ne prend pas encore en charge cette sous-commande MCP
+2365	La configuration MCP n’est pas un JSON valide
+2366	Dossier partagé /sdcard/hachineo
+2367	Le modèle « {model} » a été refusé par l’agent ({msg}) ; poursuite avec le modèle par défaut.
+2368	Les modèles locaux sur l'appareil ont été retirés ; retour automatique à {name}.
+2369	agy plugin list n'a renvoyé aucune sortie
+2370	Cette version d'Antigravity CLI n'a pas encore de manifeste signé officiel ; ce tour n'a pas démarré. Revérification en ligne — réessayez dans une ou deux minutes, ou réinstallez dans Réglages → Mises à jour.
+2371	Le binaire Antigravity CLI ne correspond pas au manifeste officiel signé et a peut-être été modifié ; ce tour n'a pas démarré. Réinstallez-le dans Réglages → Mises à jour puis réessayez.
+2372	Ce projet contient une configuration d'exécution automatique non encore approuvée ; ce tour n'a pas démarré.
+2373	Aucun plugin installé pour l’instant.
+2374	Ce fournisseur n’est pas encore pris en charge dans Antigravity : Antigravity CLI ne dispose pas de canal générique pour les clés API tierces. Déclarez protocol:"gemini" (pour un point de terminaison compatible Gemini) ou passez à Gemini / un compte connecté.
+2375	Ce fournisseur n’est pas disponible en mode Antigravity pur ; veuillez en choisir un autre.
+2376	Contexte {used} / seuil {line} · fin de tour
+2377	Contexte {used} / seuil {line} · compactage…
+2378	L'ancienne interface ({from}) a été retirée ; retour automatique à {name}.
+2379	Pilote le CLI officiel <code>agy</code> via <code>GOOGLE_GEMINI_BASE_URL</code> + <code>GEMINI_API_KEY</code>.
+2380	Ce composant a été retiré
+2381	Seules les interfaces Google / Gemini intégrées sont prises en charge
+2382	L'ancienne interface ({id}) a été retirée en mode Antigravity seul ; choisissez la connexion Google ou une interface Gemini.
+2383	Fenêtre de contexte (optionnel, en tokens, ex. 1m ; laisser vide si inconnue)
+2384	Clé valide (liste des modèles, {n} modèles)
+2385	Clé valide (liste des modèles)
+2386	Clé valide (message test)
+2387	Clé invalide ou inadaptée à cette voie : {msg}
+2388	Accès refusé par le serveur (403) — restriction régionale, réseau ou pare-feu probable plutôt qu'un problème de clé : {msg}
+2389	Fichier(s) mémoire trop volumineux pour être analysés, renommés en .ccapp-skip (retirez le suffixe pour restaurer) : {list}
+2390	Compactage…
+2391	Fin de tour
+2392	Seuls les {n} premiers éléments sont affichés ; extrayez l'archive pour voir le reste
+2393	Désactivé : Antigravity ne s'y connectera pas. Ses réglages sont conservés ; touchez Activer pour le rajouter.
+2394	Invite (envoyée à Antigravity ; $ARGUMENTS est remplacé par ce qui suit /nom)
+2395	Trop de fichiers modifiés ; seuls les {n} premiers sont affichés
+2396	Laisser Antigravity écrire le message et valider
+2397	Le diff est trop long ; seul le début est affiché
+2398	Le fichier a changé depuis son ouverture (sans doute par Antigravity).\nOK : écraser avec votre version\nAnnuler : abandonner vos modifications et recharger
+2399	Certains dossiers de session sont temporairement illisibles ; les signets associés ont été conservés.
+2400	Le manifeste du paquet de composant est vide
+2401	Entrée non valide dans le manifeste du paquet de composant : {file}
+2402	Type de fichier inattendu dans le paquet de composant : {file}
+2403	Échec de l'écriture dans ~/.claude/settings.json
+2404	Impossible d'enregistrer l'état de la compétence
+2405	Ce dossier est protégé (racine système/stockage partagé ou répertoire privé de l'application) et ne peut pas être supprimé
+2406	Réinstallez le composant « {id} » depuis la page Extensions
+2407	Échec de la vérification de la configuration utilisateur ; ce tour n'a pas démarré : {msg}
+2408	Ramène temporairement les permissions à la confirmation par défaut et désactive les outils intégrés de l'appareil ainsi que l'expansion des commandes personnalisées sans modifier les fichiers locaux ; désactivez pour rétablir.
+2409	Exécuter
+2410	Rechercher
+2411	Lister
+2412	Recherche web
+2413	Lire la page
+2414	Déléguer
+2415	Message
+2416	Mettre à jour les étapes
+2417	Mettre à jour les tâches
+2418	Gérer la tâche
+2419	@(v) => `${v.n} fichier${v.n == 1 ? "" : "s"} lu${v.n == 1 ? "" : "s"}`
+2420	@(v) => `${v.n} fichier${v.n == 1 ? "" : "s"} modifié${v.n == 1 ? "" : "s"}`
+2421	@(v) => `${v.n} commande${v.n == 1 ? "" : "s"}`
+2422	@(v) => `${v.n} recherche${v.n == 1 ? "" : "s"}`
+2423	@(v) => `${v.n} autre${v.n == 1 ? "" : "s"} étape${v.n == 1 ? "" : "s"}`
+2424	@(v) => `${v.n} commande${v.n == 1 ? "" : "s"}`
+2425	@(v) => `${v.n} requête${v.n == 1 ? "" : "s"}`
+2426	@(v) => `${v.n} image${v.n == 1 ? "" : "s"}`
+2427	@(v) => `${v.n} fichier${v.n == 1 ? "" : "s"}`
+2428	{s}, etc.
+2429	code de sortie {n}
+2430	arrêté par {s}
+2431	En attente de réponse
+2432	Étapes
+2433	Fichiers modifiés : {n}
+2434	Voir les modifications
+2435	Modifications de la session
+2436	Aucune modification non validée dans l'espace de travail
+2437	Ouvrir le fichier
+2438	Afficher la barre des modifications au-dessus de la saisie
+2439	Résume dans une barre les fichiers modifiés pendant cette session ; touchez-la pour voir les modifications ligne par ligne de chaque fichier. Désactivée, rien n'est affiché ni enregistré
+2440	Lignes : {n}
+2441	Afficher lignes, durée et numéros de ligne dans les étapes
+2442	Les étapes repliées indiquent le nombre de lignes lues ou modifiées (+/−) et la durée d'une commande ; une lecture de fichier dépliée affiche les numéros de ligne. Le plan établi par agy avec update_steps apparaît aussi dans la liste au-dessus de la saisie
+2443	Lignes d'étapes unifiées (essai)
+2444	Les étapes, groupes d'étapes, réflexions et sous-agents partagent la disposition « icône · contenu · état et flèche », flèche à l'extrémité, avec un séparateur entre le processus et la réponse. Seule la disposition change ; thème et couleurs restent identiques
+2445	Commandes
+2446	Ce document est trop volumineux une fois décompressé. Passez en « Mise en page d'origine » pour le prévisualiser en PDF, ou ouvrez-le dans une application externe.
+2447	Aller au plus récent
+2448	Affichage de la conversation anormal
+2449	Rétablir
+2450	Atteindre l'objectif
+2451	Rappel planifié
+2452	Enregistrer en règle/skill
+2453	Exécuter en autonomie jusqu'à ce que l'objectif soit entièrement atteint
+2454	{n} % utilisé
+2455	Échec de la synchronisation du quota d'abonnement ; affichage du cache (peut être restreint selon la région ou l'éligibilité)
+2456	5 h utilisé
+2457	Hebdo utilisé
+2458	Utilisé cette semaine · {group}
+2459	Utilisé cette semaine · compte officiel
+2460	Utilisé cette semaine {p} %
+2461	Actualisation…
+2462	Interface mise à jour ; elle se rechargera automatiquement après l'enregistrement ou la fermeture des instructions du projet
+2463	Le message précédent n'a pas été confirmé ; celui-ci n'a pas été envoyé, veuillez réessayer
+2464	Utilisé (5 h) · {group}
+2465	Utilisé (5 h) · Compte officiel
+2466	Utilisé (5 h) {p}%
+2467	URL de l’endpoint compatible OpenAI, par ex. https://api.openai.com/v1, ou un relais local comme http://127.0.0.1:8787/v1
+2468	Nom du modèle (obligatoire, par ex. gpt-4o ; indiquez le modèle amont configuré dans votre relais)
+2469	Connecte un endpoint compatible OpenAI Chat Completions via l’adaptateur Gemini→OpenAI intégré à la passerelle. agy ne reçoit qu’une clé locale à usage unique ; la clé amont ne quitte jamais la passerelle.
+2470	L’endpoint compatible OpenAI n’est pas prêt : {msg}
+2471	URL d’endpoint incorrecte : {msg}
+2472	Saisissez d’abord l’URL de l’endpoint compatible OpenAI, par ex. https://api.openai.com/v1
+2473	Saisissez d’abord un nom de modèle, par ex. gpt-4o
+2474	Aucune URL d’endpoint saisie
+2475	Aucun nom de modèle saisi
+2476	L’endpoint a répondu {s} : {msg}
+2477	L’endpoint a répondu {s}, mais impossible de vérifier la clé : {msg}
+2478	L’URL du point de terminaison doit commencer par http:// ou https://
+2479	L’URL du point de terminaison ne doit pas contenir d’identifiant ni de mot de passe
+2480	Aucune clé API n’est renseignée pour le point de terminaison compatible OpenAI
+2481	Aucun nom de modèle valide n’est renseigné pour le point de terminaison compatible OpenAI
+2482	L’endpoint compatible OpenAI n’est pas encore configuré : renseignez l’URL de l’endpoint, le nom du modèle et la clé API dans la fiche de configuration ci-dessous.
+2483	Le canal d’autorisation ACP actuel ne prend pas en charge le renvoi des réponses ; veuillez seulement confirmer si l’appel est autorisé, ou répondre directement dans la conversation.
+2484	La limite de concurrence doit être un entier entre {min} et {max}
+2485	Mode actuel : {mode} (hors Google OAuth) ; basculement automatique en mode équipe compatible contrôlé (orchestration de rôles feuilles sur 2 niveaux : hachineo-team-*).
+2486	Mode actuel : {mode} (hors Google OAuth) ; activation automatique de /boost compatible (recherche approfondie par hachineo-team-researcher → revue critique indépendante par hachineo-team-reviewer → synthèse finale).
+2487	Une vérification de sécurité supplémentaire du compte Google est requise (Verification Required). Impossible d'appeler les modèles tant qu'elle n'est pas terminée.
+2488	Effectuer la vérification dans le navigateur
+2489	Revérifier l'état de connexion
+2490	Veuillez terminer la vérification supplémentaire du compte Google avant d'appeler les modèles
+2491	Connexion officielle · vérification de sécurité requise
+2492	Vérification du compte Google requise
+2493	L’Îlot d’activité intégré n’est pris en charge que dans l’application Android
+2494	Opération arrêtée ; aucune modification.
+2495	Modification non appliquée : impossible d’écrire la configuration sur le disque (le stockage est peut-être plein ou les permissions sont insuffisantes).
+2496	Modification non appliquée : pendant la récupération de la liste des modèles, l’API, le modèle ou l’effort de cette session ont été modifiés ailleurs. Relancez la commande avec la configuration actuelle.
+2497	(uniquement pour cette session)
+2498	(modifie la valeur par défaut globale)
+2499	,
+2500	Par défaut {n} tokens (80 % de la fenêtre de contexte)
+2501	Par défaut : {n} tokens (80 % de la fenêtre pour les modèles tiers)
+2502	Par défaut (Antigravity décide selon la fenêtre du modèle)
+2503	　(fenêtre du modèle actuel : {n})
+2504	Seuil de compaction automatique : **{line}**{window}\n\nUtilisation : `/autocompact 400k`, `/autocompact 1m` ; rétablir la valeur par défaut : `/autocompact off`. Le paramètre « Compaction automatique » de la page des réglages correspond à la même valeur.
+2505	Impossible d’interpréter `{arg}`. Utilisez `400k`, `1m` ou un nombre seul ; utilisez `off` pour rétablir la valeur par défaut.
+2506	{n} est trop petit : le seuil de compaction doit être d’au moins 10k.
+2507	Seuil de compression automatique défini sur **{n} tokens**. `/compact` s'exécute automatiquement lorsque le contexte atteint cette limite (ou immédiatement s'il la dépasse déjà).
+2508	Seuil de compression automatique rétabli par défaut (Antigravity décide selon la fenêtre du modèle).
+2509	\n\n> **Remarque** : {raw} est en dehors de la plage autorisée (100k–1M) ; valeur appliquée : {n}.
+2510	\n\n> **Remarque** : il dépasse la fenêtre du modèle actuel ({n}) ; en pratique, la limite de la fenêtre sera atteinte en premier.
+2511	\n\n> **Remarque** : impossible d’écrire la configuration sur le disque ; elle ne s’appliquera que pendant cette exécution et la valeur précédente sera restaurée au redémarrage.
+2512	Fournisseur actuel : **{provider}** (natif)\n\n> Antigravity choisit lui-même le modèle pour ce fournisseur ; aucune liste de modèles n'est disponible, `/model` ne s'applique donc pas ici.\n> Pour en indiquer un, définissez `defaultModel` directement dans `ccapp-providers.json`.
+2513	 · images prises en charge
+2514	Inconnu
+2515	{on}`{id}` — {name}\n    Contexte {ctx}{img} · effort {eff}
+2516	> Antigravity résout directement les noms de modèles et signale une erreur si le nom est invalide.
+2517	> Les fournisseurs tiers peuvent **revenir silencieusement à un autre modèle** lorsqu’ils ne reconnaissent pas le nom ; le changement est donc bloqué ici pour éviter de croire qu’il a réussi.
+2518	Fournisseur actuel : **{provider}**\nModèle actuel : **{model}**　(effort **{effort}**)\n\nModèles disponibles :\n\n{lines}\n\nUtilisation : `/model <id>`　Modifier l’effort : `/effort`\n\n{note}
+2519	\n\n({n} autres correspondances non affichées)
+2520	- `{id}`{name}  Contexte {ctx}
+2521	Plusieurs modèles correspondent à `{arg}`. Veuillez indiquer l'identifiant complet :\n\n{lines}{more}
+2522	Le fournisseur actuel (**{provider}**) ne fournit pas de liste de modèles ; `/model` ne s'applique pas.\n> Antigravity choisit les modèles des fournisseurs natifs ; pour en fixer un, modifiez `defaultModel` dans `ccapp-providers.json`.
+2523	Modèle `{arg}` introuvable.\n\nDisponibles : {models}\n\n({provider} peut revenir silencieusement à un autre modèle s’il reçoit un nom inconnu ; le changement est donc bloqué ici pour éviter de croire qu’il a réussi)
+2524	- **Remarque** : ce modèle ne prend pas en charge l’effort précédent ; il a été réglé sur `{eff}`\n
+2525	- **Remarque** : ce modèle ne prend pas en charge le niveau d'effort précédent ; réinitialisé par défaut (non défini)\n
+2526	Basculé sur **{model}**{name}\n\n- Fenêtre de contexte : {ctx}\n- Modalités d'entrée : {modalities}\n- Niveaux d'effort : {levels}\n{effortChange}\nPrend effet au prochain message{scope}.
+2527	　(valeur par défaut du modèle)
+2528	Effort du modèle actuel **{model}** : **{effort}**\n\n{lines}\n\nUtilisation : `/effort <level>`\n\n> Plus le niveau est élevé, plus le raisonnement est long et la qualité généralement meilleure. Latence mesurée avant le premier token : `low` ≈ 0.9s, `max` ≈ 2.3s.
+2529	(non défini)
+2530	Effort défini sur **{effort}** (modèle {model}).\n\nLe changement prendra effet au prochain message{scope}.
+2531	`{arg}` n’est pas un niveau de {model} ; le niveau le plus proche a été choisi : **{alias}**.\n\nCe modèle prend en charge : {levels}
+2532	`{arg}` n’est pas un niveau valide. **{model}** prend en charge : {levels}
+2533	Commande inconnue : /{name}
+2534	pkg : le kit d’outils n’est pas encore installé ($PREFIX/.devkit-ok est introuvable)
+2535	pkg : le nom du package de cette application doit comporter exactement 10 caractères pour permettre une réécriture à longueur égale (actuellement : {target})
+2536	Utilisation : pkg <commande> [arguments]\n  install <paquet…>        Installe les paquets et leurs dépendances. Ajoutez --unverified pour les paquets absents de la liste blanche\n  uninstall <paquet…>      Désinstalle les paquets installés avec pkg (remove est un synonyme) ; supprime aussi les dépendances devenues inutiles\n  list                 Liste les paquets installés avec pkg\n  search <mot-clé>      Recherche dans les dépôts (nom et description)\n  show <paquet>            Informations sur le paquet : version, taille, dépendances, état d’installation et origine de l’installation\n  files <paquet>           Liste les fichiers installés par un paquet de pkg\n  update               Retélécharge les indices des dépôts (ils sont normalement actualisés automatiquement une fois par jour)\n  upgrade [paquet…]        Met à jour les paquets installés avec pkg vers les nouvelles versions des dépôts\n  restore              Après une mise à jour du kit d’outils, réinstalle les paquets précédemment installés avec pkg\n  verified             Liste les paquets testés sur cet appareil (liste blanche)\nRemarque : les paquets proviennent des dépôts officiels de Termux et sont installés après réécriture de leurs chemins pour cette application. Les paquets fournis avec le kit d’outils (clang, python, node…)\nne sont pas mis à jour avec pkg ; ils sont renouvelés en même temps que le kit d’outils.
+2537	pkg :
+2538	{url} : {error}
+2539	Un autre pkg (pid {pid}) est en cours d’exécution ; attendez sa fin puis réessayez
+2540	\npkg : interrompu (relancez la même commande pour reprendre)
+2541	{packages} se trouve dans le module « {module} » du kit d’outils
+2542	 etc.
+2543	\nInstallez-le d’abord dans Extensions → Modules du kit d’outils, puis exécutez pkg install (n’installez pas une autre copie afin d’éviter un conflit avec le module)
+2544	Impossible d’obtenir la signature de Release
+2545	Release ne contient pas {path}
+2546	Le hachage de Packages.gz ne correspond pas à celui indiqué dans Release
+2547	pkg : échec de l’actualisation du dépôt {repo} ({error}) ; l’ancien indice sera utilisé
+2548	pkg : impossible d’obtenir l’indice du dépôt {repo} ({error}) ; il sera ignoré cette fois
+2549	{name} requiert {op} {version}, mais le kit d’outils contient {have} (attendez une mise à jour du kit d’outils)
+2550	{name} est absent du dépôt{from}
+2551	(requis par {from})
+2552	{dependency} (requis par {name}) est absent du dépôt
+2553	{name} requiert {dependency} {op} {version}, mais le dépôt propose {have}
+2554	  Le téléchargement depuis {host} se passe mal ; essai d’un autre miroir…
+2555	{name} {version} : ce fichier n’est plus dans le dépôt (indice obsolète)
+2556	{name} : échec du téléchargement ou fichier non conforme à la somme de contrôle
+2557	Ce n’est pas un deb (archive ar)
+2558	deb tronqué
+2559	{name} : le deb ne contient pas data.tar
+2560	{name} : échec de l’extraction : {error}
+2561	{path} pointe via un lien en dehors du préfixe ({real}) ; aucun fichier n’y sera placé
+2562	  ({kind} de {name} s’est terminé avec le code {code} ; poursuite)
+2563	{name} est absent du dépôt{near}
+2564	. Résultats proches : {near}
+2565	{name} est destiné à l'application Termux elle-même et n'a aucune utilité dans HachiNeo
+2566	{name} est déjà dans le kit d’outils ({version}) ; inutile de l’installer
+2567	Version inconnue
+2568	L’enregistrement de {name} indique qu’il est installé, mais des fichiers manquent ; il sera réinstallé
+2569	La précédente installation de {name} était incomplète ; reprise de l’installation
+2570	{name} {version} est déjà installé (auparavant comme dépendance ; désormais marqué comme installation manuelle)
+2571	{name} {version} est déjà installé
+2572	{name} n'a pas encore été vérifié sur HachiNeo. Pour l'essayer malgré tout, ajoutez --unverified : pkg install --unverified {name}\nPaquets vérifiés sur cet appareil : {verified}
+2573	Problèmes de dépendances :
+2574	Non installé (ajoutez --unverified pour forcer l’installation, à vos risques et périls)
+2575	Rien à installer
+2576	Installation de {count} paquets : {packages}
+2577	Téléchargement : environ {download} ; espace occupé après installation : environ {installed}
+2578	Espace de stockage insuffisant : environ {need} nécessaires, {free} disponibles
+2579	Téléchargement [{current}/{total}] {name} {version} ({size})
+2580	{error}, actualisation des indices des dépôts puis nouvelle tentative…
+2581	Installation de {name} …
+2582	{files} fichiers{patched}{shared}
+2583	, {n} réécrits
+2584	, {n} existaient déjà et sont conservés tels quels
+2585	Configuration de {name}
+2586	⚠ {name} est installé, mais « {command} » a échoué : {error}
+2587	{name} est fourni avec le kit d’outils (ou un composant d’extension) et ne peut pas être désinstallé avec pkg
+2588	{name} n’a pas été installé avec pkg
+2589	{name} nécessite {dependencies} ; désinstallez d’abord {name} (ou ajoutez --force)
+2590	Rien à désinstaller
+2591	Désinstallation : {packages}
+2592	Rien à réinstaller
+2593	À réinstaller après la mise à jour du kit d’outils : {packages}
+2594	Avis : le kit d’outils a changé de version et {packages}, précédemment installés avec pkg, ont disparu ; exécutez pkg restore pour les réinstaller
+2595	Avis : le dernier pkg restore ne s’est pas terminé ({packages}) ; relancez pkg restore pour reprendre l’installation
+2596	Que voulez-vous installer ? pkg install <paquet>
+2597	Que voulez-vous désinstaller ? pkg uninstall <paquet>
+2598	Aucun paquet n’a encore été installé avec pkg (sans compter ceux fournis avec le kit d’outils)
+2599	(dépendance)
+2600	 ⚠ Installation incomplète ; réinstallez-le ou désinstallez-le
+2601	Que voulez-vous rechercher ? pkg search <mot-clé>
+2602	[installé]
+2603	[kit d’outils]
+2604	[testé]
+2605	…{total} au total ; seuls les 60 premiers sont affichés
+2606	Aucun résultat
+2607	{name} est absent du dépôt
+2608	Paquet : {name}
+2609	Version du dépôt : {version} ({repo})\nTéléchargement : {download}  Taille installée : {installed}\nDescription : {description}\nPage d’accueil : {homepage}\nDépendances : {dependencies}
+2610	Aucune
+2611	État : {state}
+2612	Installé avec pkg : {version}{dependency}
+2613	(comme dépendance)
+2614	Fourni avec le kit d’outils : {version}
+2615	Non installé
+2616	Testé sur cet appareil : {verified}\n
+2617	Non (ajoutez --unverified pour l’installer)
+2618	Indices des dépôts partiellement mis à jour{failed}{stale}
+2619	, indisponibles : {repos}
+2620	, anciens indices utilisés pour le moment : {repos}
+2621	Indices des dépôts mis à jour
+2622	Tous les paquets installés avec pkg sont à jour (ceux fournis avec le kit d’outils sont mis à jour avec lui)
+2623	Nouvelles versions disponibles : {packages}
+2624	Commande inconnue : {command}
+2625	aucune sortie (code de sortie {n})
+2626	Impossible de lire : {msg}
+2627	 ({name})
+2628	Fil de discussion
+2629	Tour
+2630	Effort de raisonnement
+2631	Minimal
+2632	Très élevé
+2633	Verbosité
+2634	Politique d'approbation
+2635	Sur demande
+2636	Granulaire
+2637	Ne jamais demander
+2638	Confirmation humaine obligatoire
+2639	Autoriser pour cette session
+2640	Le diff complet est indisponible avant approbation. Autoriser accorde l'accès en écriture à :
+2641	Le moteur a redémarré. Cette demande d'approbation a expiré et aucune modification n'a été appliquée.
+2642	Code d'appareil
+2643	Code de vérification
+2644	API Responses
+2645	Proxy de compatibilité local
+2646	Le modèle actuel ne prend pas en charge l'effort « {preferred} » ; basculé sur « {effective} ».
+2647	Utilisation du contexte
+2648	Annuler ce tour
+2649	Dupliquer le fil
+2650	Archiver
+2651	Mode planification
+2652	Sous-agent
+2653	Terminal en arrière-plan
+2654	Fenêtre de quota
+2655	Réinitialisation dans {time}
+2656	{pct}% restants
+2657	Solde de crédits
+2658	Mode bac à sable
+2659	Demande d'autorisations
+2660	Ancien (lecture seule)
+2661	Cette session héritée est en lecture seule. Générez un résumé pour poursuivre dans un nouveau fil Codex.
+2662	Continuer avec un résumé
+2663	Codex CLI n’est pas installé. Redémarrez l’application ou téléchargez Codex CLI dans les paramètres.
+2664	Le processus autonome de titrage automatique n'est pas activé pour ce moteur
+2665	Impossible de récupérer la liste des versions de Codex CLI : {err}
+2666	Le moteur actif (Codex) n'utilise pas le système de plugins Antigravity ; utilisez .agents/skills ou MCP
+2667	Cette sous-commande d'extension CLI n'est pas prise en charge par le moteur actif (Codex)
+2668	Par défaut (déterminé par Codex selon la fenêtre du modèle)
+2669	Seuil de compaction automatique rétabli par défaut (déterminé par Codex selon la fenêtre du modèle).
+2670	Fournisseur actuel : **{provider}** (natif)\n\n> Codex choisit lui-même le modèle pour ce fournisseur et n'expose aucune liste sélectionnable — `/model` ne s'applique pas ici.\n> Pour le fixer, définissez `defaultModel` dans `ccapp-providers.json`.
+2671	> Les noms de modèles sont résolus directement par Codex ; toute faute provoquera une erreur.
+2672	(Déterminé par Codex)
+2673	Le fournisseur actuel (**{provider}**) ne fournit pas de liste de modèles ; `/model` ne s'applique pas.\n> Codex choisit le modèle automatiquement pour les fournisseurs natifs ; modifiez `defaultModel` dans `ccapp-providers.json` pour le fixer.
+2674	Ce fournisseur n'est pas disponible dans le mode actuel ; veuillez en choisir un autre
+2675	Le fichier AGENTS.md de ce projet n'est pas un fichier ordinaire (peut-être un lien symbolique) et ne sera ni lu ni modifié ici
+2676	AGENTS.md est trop volumineux (dépasse 4 Mo)
+2677	Préréglage de fournisseur non pris en charge
+2678	Binaire Codex CLI introuvable
+2679	Paramètres → Mises à jour : Réinstaller Codex CLI
+2680	Des modifications non confirmées de la configuration utilisateur Codex ou des processus en arrière-plan ont empêché cette exécution. Ouvrez Codnexture, envoyez un message, confirmez dans la carte, puis réessayez.
+2681	« {n} » utilise un compte d'abonnement : activez « Compte d'abonnement » en bas de la page Tâches planifiées (utilisation sans surveillance soumise aux conditions OpenAI / ChatGPT), ou passez la tâche sur un fournisseur à clé API
+2682	Ce n'est pas une archive de sessions Codnexture
+2683	L'ancien fournisseur ({id}) n'est pas pris en charge dans ce mode. Utilisez la connexion ChatGPT ou un fournisseur OpenAI / point de terminaison API personnalisé.
+2684	Un dossier du même nom existe sans SKILL.md (probablement issu d'une importation interrompue). Supprimez ~/.codex/skills/{d} dans Fichiers puis réimportez
+2685	Codex CLI n'est pas installé. Installez-le d'abord dans Paramètres → Mises à jour, puis revenez vous connecter.
+2686	Exécutez codex login dans le terminal pour autoriser votre compte ChatGPT / OpenAI.
+2687	Configuration MCP introuvable
+2688	Les fournisseurs par connexion n'ont pas de configuration de clé à supprimer
+2689	Cette conversation est encore en cours de génération. Attendez la fin avant de dupliquer.
+2690	Échec de la bifurcation : {msg}
+2691	Cette conversation est encore en cours de génération. Attendez la fin avant de revenir en arrière.
+2692	Rien à annuler pour ce tour dans l'historique de la conversation.
+2693	Codex CLI ne correspond pas au sceau d'intégrité local et a peut-être été modifié ; ce tour n'a pas démarré. Réinstallez-le dans Paramètres → Mises à jour puis réessayez.
+2694	Enregistrez d'abord cette adresse de bouclage locale avant de tester la connexion ou de récupérer les modèles
+2695	L'URL du point de terminaison ne peut pas contenir d'espaces ni de caractères de contrôle
+2696	Format d'URL du point de terminaison invalide
+2697	L'URL du point de terminaison ne peut pas contenir de paramètres de requête ni de fragments
+2698	Les adresses autres que le bouclage local doivent utiliser https://
+2699	Impossible d'utiliser le port local de la passerelle elle-même
+2700	L'adresse IP privée ou réservée a été bloquée par sécurité
+2701	Mise à jour de Codex CLI
+2702	La clé API ne peut pas contenir d'espaces ni de caractères de contrôle
+2703	Veuillez ressaisir la clé API lors du changement d'hôte du point de terminaison
+2704	Veuillez compléter votre réponse
+2705	Veuillez d'abord remplir les champs obligatoires : {fields}
+2706	ID de session invalide.
+2707	Chemin d'Antigravity CLI indisponible
+2708	Le point de terminaison compatible OpenAI n'est pas encore prêt
+2709	L'agent n'a pas renvoyé de nouvel ID de session
+2710	Une branche locale nommée {b} existe déjà et ne suit pas {r}. Basculez directement vers la branche locale {b}, ou supprimez-la/renommez-la avant d'extraire la branche distante.
+2711	Échec de la bifurcation : le moteur actuel ne prend pas en charge la bifurcation de session.
+2712	Échec de la bifurcation : le moteur a renvoyé un ID de session invalide.
+2713	La session d'origine a changé pendant la bifurcation, veuillez réessayer.
+2714	Échec de la bifurcation : l'ID de session cible existe déjà.
+2715	Branche · 
+2716	Synchronisation de l'état de retour en arrière, veuillez patienter une seconde avant d'annuler.
+2717	Pour éviter tout décalage entre l'historique local et le moteur, /undo est désactivé ; appuyez longuement sur une bulle et utilisez « Annuler ce tour » (annule uniquement la conversation sans modifier les fichiers de l'espace de travail).
+2718	Échec du retour en arrière : le moteur n'a pas pu revenir sur l'historique, l'enregistrement local reste inchangé.
+2719	Pour éviter tout décalage entre l’historique local et le moteur, l’annulation d’historique Codex (/undo) est temporairement désactivée dans cette version en attendant les transactions de tour exactes.
+2720	Cette conversation a un retour en arrière non confirmé en cours de rapprochement. Veuillez d'abord le rapprocher.
+2721	Cette conversation a un retour en arrière non confirmé en cours de rapprochement. Rapprochez-la avant d'envoyer.
+2722	Échec du fork : un message ajouté en cours de tour ne peut pas servir de point de fork.
+2723	Échec du fork : identifiant de tour moteur manquant, impossible de tronquer l'historique en toute sécurité.
+2724	Échec du retour en arrière : ce message ajouté en cours de tour fait partie du tour actuel ; revenez sur tout le tour.
+2725	Échec du retour en arrière : ce tour ne possède pas d'identifiant moteur et ne peut pas être annulé en toute sécurité.
+2726	Échec du retour en arrière : une transaction d'historique est déjà en cours pour cette conversation.
+2727	Résultat du retour incertain : conversation verrouillée en attente de rapprochement, historique local inchangé.
+2728	L'historique local a changé pendant le retour en arrière ; la conversation est verrouillée pour rapprochement.
+2729	La conversation a changé pendant le retour en arrière. Veuillez réessayer.
+2730	Le nombre de tours à annuler doit être un entier positif.
+2731	Il n'y a pas assez de tours annulables dans cette conversation.
+2732	Le fichier GEMINI.md de ce projet n'est pas un fichier ordinaire (peut-être un lien symbolique) et ne sera ni lu ni modifié ici
+2733	GEMINI.md est trop volumineux (plus de 4 Mo)
+2734	Cible d'instructions non prise en charge
+2735	Ce fichier d'instructions est en lecture seule et ne peut pas être remplacé directement
+2736	Les instructions du projet ont été modifiées à l'extérieur. Actualisez avant d'enregistrer.
+2737	Un dossier du même nom existe déjà sans SKILL.md (probablement issu d'une importation interrompue). Supprimez ~/.gemini/config/skills/{d} dans Fichiers puis réimportez
+2738	La configuration a été modifiée ailleurs. Actualisez puis réessayez.
+2739	Le fichier de configuration a été modifié par une autre opération. Actualisez puis réessayez.
+2740	Contenu d'instruction manquant ; passez explicitement delete: true pour supprimer.
+2741	Vider les instructions supprime le fichier ; passez explicitement delete: true pour confirmer.
+2742	L'enregistrement ou la suppression des instructions du projet nécessite la révision actuelle. Actualisez puis réessayez.
+2743	Échec du fork : l'identifiant de fil du moteur enregistré ne correspond pas à cette conversation.
+2744	Échec du retour en arrière : l'identifiant de fil du moteur enregistré ne correspond pas à cette conversation.
+2745	Échec de l'archivage du fil Codex ; l'élément de la corbeille a été conservé pour réessayer : {msg}
+2746	Vous pouvez ajouter jusqu'à {n} points de terminaison compatibles personnalisés
+2747	Échec de l'enregistrement des identifiants du point de terminaison ; configuration annulée.
+2748	Échec du nettoyage des identifiants du point de terminaison ; suppression incomplète.
+2749	Le retour en arrière local a été écrit, mais le nettoyage du journal de transaction a échoué ; la session est verrouillée en attente de rapprochement.
+2750	Correctif de recompilation disponible pour cette version
+2751	Échec de la vérification de Codex CLI ({r})
+2752	Ancienne version de Codex CLI sans générations détectée ; réinstallez-la pour l'inclure dans la vérification
+2753	Des réglages de niveau supérieur dans ~/.codex/config.toml ne prennent pas effet dans les fragments ({keys}). Veuillez les ajuster dans l'application sous « Réglages → Fournisseur et modèle / Seuil de compaction ».
+2754	Désinstallation incomplète (échec de suppression de fichiers ou de mise à jour de propriété partagée). Veuillez réessayer.
+2755	Le fichier d'état des statistiques d'utilisation a atteint la limite de protection de capacité : le suivi incrémental et le rattrapage sont suspendus pour éviter un double comptage. Effacez les statistiques d'utilisation pour reprendre automatiquement.

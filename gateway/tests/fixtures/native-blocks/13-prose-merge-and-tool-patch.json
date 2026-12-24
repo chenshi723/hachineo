@@ -1,0 +1,598 @@
+{
+  "name": "13-prose-merge-and-tool-patch",
+  "kind": "stream_equivalence",
+  "options": {
+    "mergeProse": true,
+    "compactToolPatches": true
+  },
+  "runId": "r13",
+  "sessionId": "s13",
+  "events": [
+    {
+      "type": "run_start",
+      "runId": "r13",
+      "sessionId": "s13",
+      "text": "第一问\n\n第二问"
+    },
+    {
+      "type": "thinking_delta",
+      "runId": "r13",
+      "sessionId": "s13",
+      "text": "分析"
+    },
+    {
+      "type": "thinking_delta",
+      "runId": "r13",
+      "sessionId": "s13",
+      "text": "中"
+    },
+    {
+      "type": "tool_use",
+      "runId": "r13",
+      "sessionId": "s13",
+      "id": "tu_13",
+      "name": "read_file",
+      "input": {
+        "Path": "/tmp/a.txt"
+      }
+    },
+    {
+      "type": "tool_result",
+      "runId": "r13",
+      "sessionId": "s13",
+      "id": "tu_13",
+      "ok": true,
+      "text": "OK"
+    },
+    {
+      "type": "delta",
+      "runId": "r13",
+      "sessionId": "s13",
+      "text": "第一段包含 **加粗**。\n\n"
+    },
+    {
+      "type": "delta",
+      "runId": "r13",
+      "sessionId": "s13",
+      "text": "第二段包含 `code`。\n\n"
+    },
+    {
+      "type": "delta",
+      "runId": "r13",
+      "sessionId": "s13",
+      "text": "第三段续写。\n\n## 小结\n\n尾段单独保留。"
+    },
+    {
+      "type": "run_end",
+      "runId": "r13",
+      "sessionId": "s13",
+      "aborted": false
+    }
+  ],
+  "expectedPatches": [
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:u0",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r13:u0:head",
+          "msgId": "live:r13:u0",
+          "role": "user",
+          "type": "msg_header",
+          "label": "你",
+          "badge": "",
+          "streaming": false
+        },
+        {
+          "blockId": "live:r13:u0:b0",
+          "msgId": "live:r13:u0",
+          "role": "user",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第一问",
+          "spans": []
+        },
+        {
+          "blockId": "live:r13:u0:b1",
+          "msgId": "live:r13:u0",
+          "role": "user",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第二问",
+          "spans": []
+        },
+        {
+          "blockId": "live:r13:u0:foot",
+          "msgId": "live:r13:u0",
+          "role": "user",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "第一问\n\n第二问",
+          "streaming": false
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:head",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "msg_header",
+          "label": "Antigravity",
+          "badge": "",
+          "streaming": true
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:tg:think_1",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "tool_group",
+          "title": "思考",
+          "summary": "2 字",
+          "status": "running",
+          "expanded": false,
+          "items": [
+            {
+              "id": "think_1",
+              "kind": "thinking",
+              "name": "思考过程",
+              "summary": "2 字",
+              "inputPreview": "",
+              "outputPreview": "分析",
+              "status": "running"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r13:a1:tg:think_1",
+      "patch": {
+        "title": "思考",
+        "summary": "3 字",
+        "status": "running",
+        "entryPatches": [
+          {
+            "id": "think_1",
+            "summary": "3 字",
+            "outputPreview": "分析中"
+          }
+        ]
+      }
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r13:a1:tg:think_1",
+      "patch": {
+        "title": "思考 · 1 个步骤",
+        "summary": "/tmp/a.txt",
+        "status": "running",
+        "entryPatches": [
+          {
+            "id": "think_1",
+            "status": "done"
+          },
+          {
+            "id": "tu_13",
+            "kind": "tool",
+            "name": "read_file",
+            "summary": "/tmp/a.txt",
+            "inputPreview": "{\n  \"Path\": \"/tmp/a.txt\"\n}",
+            "outputPreview": "",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r13:a1:tg:think_1",
+      "patch": {
+        "title": "思考 · 1 个步骤",
+        "summary": "/tmp/a.txt",
+        "status": "done",
+        "entryPatches": [
+          {
+            "id": "tu_13",
+            "status": "done",
+            "outputPreview": "OK"
+          }
+        ]
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 2,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:s0b0",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第一段包含 加粗。",
+          "spans": [
+            {
+              "s": 6,
+              "e": 8,
+              "k": "bold",
+              "a": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 2,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:s0b0",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第一段包含 加粗。",
+          "spans": [
+            {
+              "s": 6,
+              "e": 8,
+              "k": "bold",
+              "a": ""
+            }
+          ]
+        },
+        {
+          "blockId": "live:r13:a1:s0b1",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第二段包含 code。",
+          "spans": [
+            {
+              "s": 6,
+              "e": 10,
+              "k": "code",
+              "a": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 2,
+      "deleteCount": 2,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:s0b0:prose",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "msg_prose",
+          "text": "第一段包含 加粗。\n\n第二段包含 code。\n\n第三段续写。",
+          "spans": [
+            {
+              "s": 6,
+              "e": 8,
+              "k": "bold",
+              "a": ""
+            },
+            {
+              "s": 17,
+              "e": 21,
+              "k": "code",
+              "a": ""
+            }
+          ]
+        },
+        {
+          "blockId": "live:r13:a1:s0b3",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "小结",
+          "spans": []
+        },
+        {
+          "blockId": "live:r13:a1:s0b4",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "尾段单独保留。",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 3,
+      "deleteCount": 2,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:s0b3",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "小结",
+          "spans": []
+        },
+        {
+          "blockId": "live:r13:a1:s0b4",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "尾段单独保留。",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r13:a1:head",
+      "patch": {
+        "streaming": false
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s13",
+      "runId": "r13",
+      "msgId": "live:r13:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 5,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r13:a1:foot",
+          "msgId": "live:r13:a1",
+          "role": "assistant",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "第一段包含 **加粗**。\n\n第二段包含 `code`。\n\n第三段续写。\n\n## 小结\n\n尾段单独保留。",
+          "streaming": false
+        }
+      ]
+    }
+  ],
+  "expectedBlocks": [
+    {
+      "blockId": "live:r13:u0:head",
+      "msgId": "live:r13:u0",
+      "role": "user",
+      "type": "msg_header",
+      "label": "你",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r13:u0:b0",
+      "msgId": "live:r13:u0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "第一问",
+      "spans": []
+    },
+    {
+      "blockId": "live:r13:u0:b1",
+      "msgId": "live:r13:u0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "第二问",
+      "spans": []
+    },
+    {
+      "blockId": "live:r13:u0:foot",
+      "msgId": "live:r13:u0",
+      "role": "user",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "第一问\n\n第二问",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r13:a1:head",
+      "msgId": "live:r13:a1",
+      "role": "assistant",
+      "type": "msg_header",
+      "label": "Antigravity",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r13:a1:tg:think_1",
+      "msgId": "live:r13:a1",
+      "role": "assistant",
+      "type": "tool_group",
+      "title": "思考 · 1 个步骤",
+      "summary": "/tmp/a.txt",
+      "status": "done",
+      "expanded": false,
+      "items": [
+        {
+          "id": "think_1",
+          "kind": "thinking",
+          "name": "思考过程",
+          "summary": "3 字",
+          "inputPreview": "",
+          "outputPreview": "分析中",
+          "status": "done"
+        },
+        {
+          "id": "tu_13",
+          "kind": "tool",
+          "name": "read_file",
+          "summary": "/tmp/a.txt",
+          "inputPreview": "{\n  \"Path\": \"/tmp/a.txt\"\n}",
+          "outputPreview": "OK",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "blockId": "live:r13:a1:s0b0:prose",
+      "msgId": "live:r13:a1",
+      "role": "assistant",
+      "type": "msg_prose",
+      "text": "第一段包含 加粗。\n\n第二段包含 code。\n\n第三段续写。",
+      "spans": [
+        {
+          "s": 6,
+          "e": 8,
+          "k": "bold",
+          "a": ""
+        },
+        {
+          "s": 17,
+          "e": 21,
+          "k": "code",
+          "a": ""
+        }
+      ]
+    },
+    {
+      "blockId": "live:r13:a1:s0b3",
+      "msgId": "live:r13:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "heading",
+      "level": 2,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "小结",
+      "spans": []
+    },
+    {
+      "blockId": "live:r13:a1:s0b4",
+      "msgId": "live:r13:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "尾段单独保留。",
+      "spans": []
+    },
+    {
+      "blockId": "live:r13:a1:foot",
+      "msgId": "live:r13:a1",
+      "role": "assistant",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "第一段包含 **加粗**。\n\n第二段包含 `code`。\n\n第三段续写。\n\n## 小结\n\n尾段单独保留。",
+      "streaming": false
+    }
+  ]
+}

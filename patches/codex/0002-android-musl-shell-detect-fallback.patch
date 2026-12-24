@@ -1,0 +1,49 @@
+diff --git a/codex-rs/shell-command/src/shell_detect.rs b/codex-rs/shell-command/src/shell_detect.rs
+index 08df3ef..a7ccadf 100644
+--- a/codex-rs/shell-command/src/shell_detect.rs
++++ b/codex-rs/shell-command/src/shell_detect.rs
+@@ -1,3 +1,4 @@
++// Modified by Codnexture (2026-12-16): Android musl runtime shell detection fallback chain (Apache-2.0 Section 4(b)).
+ use std::path::PathBuf;
+ 
+ use serde::Deserialize;
+@@ -71,8 +72,37 @@ pub fn detect_shell_type(shell_path: impl AsRef<std::path::Path>) -> Option<Shel
+ 
+ #[cfg(unix)]
+ fn get_user_shell_path() -> Option<PathBuf> {
+-    get_user_path(|passwd| passwd.pw_shell)
+-        .map(|path| PathBuf::from(path.to_string_lossy().into_owned()))
++    if let Some(env_shell) = std::env::var_os("SHELL")
++        && !env_shell.is_empty()
++    {
++        let path = PathBuf::from(env_shell);
++        if file_exists(&path).is_some() {
++            return Some(path);
++        }
++    }
++    let passwd_shell = get_user_path(|passwd| passwd.pw_shell)
++        .map(|path| PathBuf::from(path.to_string_lossy().into_owned()));
++    if let Some(ref path) = passwd_shell
++        && file_exists(path).is_some()
++    {
++        return Some(path.clone());
++    }
++    if let Some(path_var) = std::env::var_os("PATH") {
++        for name in ["bash", "sh"] {
++            for dir in std::env::split_paths(&path_var) {
++                let candidate = dir.join(name);
++                if file_exists(&candidate).is_some() {
++                    return Some(candidate);
++                }
++            }
++        }
++    }
++    for fallback in ["/bin/sh", "/system/bin/sh"] {
++        if let Some(path) = file_exists(std::path::Path::new(fallback)) {
++            return Some(path);
++        }
++    }
++    passwd_shell
+ }
+ 
+ /// Read the current account's home directory without consulting the environment.

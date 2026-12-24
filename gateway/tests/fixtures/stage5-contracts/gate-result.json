@@ -1,0 +1,240 @@
+{
+  "contractId": "gate-result",
+  "schemaVersion": 1,
+  "description": "Stage 5 S0/S6 cross-end contract vectors aligned with scripts/stage5-gate.mjs report and dual verdicts.",
+  "vectors": [
+    {
+      "id": "gr-01-success-offline-pass",
+      "kind": "success",
+      "description": "Offline profile passes all required checks; codeVerdict=PASS while releaseVerdict stays BLOCKED.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "profile": "offline",
+        "sourceSha": "2a0ea0953235bcc62a29d87d200c2f7036ff1750",
+        "treeSha": "8f34a27cdb918312f6c83a8c007ccdc5b1752de5",
+        "generatedAt": "2026-12-20T05:00:00Z",
+        "codeVerdict": "PASS",
+        "releaseVerdict": "BLOCKED",
+        "exitCode": 0,
+        "counts": {
+          "pass": 2,
+          "fail": 0,
+          "blocked": 0,
+          "notRun": 0,
+          "na": 1
+        },
+        "checks": [
+          {
+            "caseId": "gw-lint",
+            "required": true,
+            "status": "PASS",
+            "exitCode": 0,
+            "logRelPath": "logs/gw-lint.log",
+            "reason": ""
+          },
+          {
+            "caseId": "native-lint",
+            "required": true,
+            "status": "PASS",
+            "exitCode": 0,
+            "logRelPath": "logs/native-lint.log",
+            "reason": ""
+          },
+          {
+            "caseId": "release-staging-readback",
+            "required": false,
+            "status": "N_A",
+            "exitCode": -1,
+            "logRelPath": "logs/release-staging-readback.log",
+            "reason": "Not applicable in offline profile"
+          }
+        ]
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "gr-02-success-candidate-blocked",
+      "kind": "success",
+      "description": "Candidate profile with a required BLOCKED check properly returns non-zero exitCode, codeVerdict=PENDING, and releaseVerdict=BLOCKED.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "profile": "candidate",
+        "sourceSha": "2a0ea0953235bcc62a29d87d200c2f7036ff1750",
+        "treeSha": "8f34a27cdb918312f6c83a8c007ccdc5b1752de5",
+        "generatedAt": "2026-12-20T05:10:00Z",
+        "codeVerdict": "PENDING",
+        "releaseVerdict": "BLOCKED",
+        "exitCode": 1,
+        "counts": {
+          "pass": 1,
+          "fail": 0,
+          "blocked": 1,
+          "notRun": 0,
+          "na": 0
+        },
+        "checks": [
+          {
+            "caseId": "gw-lint",
+            "required": true,
+            "status": "PASS",
+            "exitCode": 0,
+            "logRelPath": "logs/gw-lint.log",
+            "reason": ""
+          },
+          {
+            "caseId": "candidate-apks-no-devbridge",
+            "required": true,
+            "status": "BLOCKED",
+            "exitCode": -1,
+            "logRelPath": "logs/candidate-apks-no-devbridge.log",
+            "reason": "No candidate APKs declared under inputs.artifacts.apks"
+          }
+        ]
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "gr-03-missing-source-sha",
+      "kind": "missing_field",
+      "description": "Missing sourceSha breaks commit traceability and must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "profile": "offline",
+        "treeSha": "8f34a27cdb918312f6c83a8c007ccdc5b1752de5",
+        "generatedAt": "2026-12-20T05:00:00Z",
+        "codeVerdict": "PASS",
+        "releaseVerdict": "BLOCKED",
+        "exitCode": 0,
+        "counts": {
+          "pass": 1,
+          "fail": 0,
+          "blocked": 0,
+          "notRun": 0,
+          "na": 0
+        },
+        "checks": [
+          {
+            "caseId": "gw-lint",
+            "required": true,
+            "status": "PASS",
+            "exitCode": 0,
+            "logRelPath": "logs/gw-lint.log",
+            "reason": ""
+          }
+        ]
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_MISSING_FIELD"
+    },
+    {
+      "id": "gr-04-unknown-version",
+      "kind": "unknown_version",
+      "description": "Unsupported schemaVersion=5 must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 5,
+        "profile": "offline",
+        "sourceSha": "2a0ea0953235bcc62a29d87d200c2f7036ff1750",
+        "treeSha": "8f34a27cdb918312f6c83a8c007ccdc5b1752de5",
+        "generatedAt": "2026-12-20T05:00:00Z",
+        "codeVerdict": "PASS",
+        "releaseVerdict": "BLOCKED",
+        "exitCode": 0,
+        "counts": {
+          "pass": 1,
+          "fail": 0,
+          "blocked": 0,
+          "notRun": 0,
+          "na": 0
+        },
+        "checks": [
+          {
+            "caseId": "gw-lint",
+            "required": true,
+            "status": "PASS",
+            "exitCode": 0,
+            "logRelPath": "logs/gw-lint.log",
+            "reason": ""
+          }
+        ]
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_UNKNOWN_VERSION"
+    },
+    {
+      "id": "gr-05-corrupted-blocked-marked-pass",
+      "kind": "corrupted_input",
+      "description": "Required check marked BLOCKED while claiming codeVerdict=PASS and exitCode=0 violates fail-closed rule.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "profile": "candidate",
+        "sourceSha": "2a0ea0953235bcc62a29d87d200c2f7036ff1750",
+        "treeSha": "8f34a27cdb918312f6c83a8c007ccdc5b1752de5",
+        "generatedAt": "2026-12-20T05:10:00Z",
+        "codeVerdict": "PASS",
+        "releaseVerdict": "BLOCKED",
+        "exitCode": 0,
+        "counts": {
+          "pass": 0,
+          "fail": 0,
+          "blocked": 1,
+          "notRun": 0,
+          "na": 0
+        },
+        "checks": [
+          {
+            "caseId": "candidate-apks-no-devbridge",
+            "required": true,
+            "status": "BLOCKED",
+            "exitCode": -1,
+            "logRelPath": "logs/candidate-apks-no-devbridge.log",
+            "reason": "Missing candidate APKs"
+          }
+        ]
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    },
+    {
+      "id": "gr-06-corrupted-offline-claims-admitted",
+      "kind": "corrupted_input",
+      "description": "Offline profile claiming releaseVerdict=ADMITTED violates dual-verdict separation.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "profile": "offline",
+        "sourceSha": "2a0ea0953235bcc62a29d87d200c2f7036ff1750",
+        "treeSha": "8f34a27cdb918312f6c83a8c007ccdc5b1752de5",
+        "generatedAt": "2026-12-20T05:00:00Z",
+        "codeVerdict": "PASS",
+        "releaseVerdict": "ADMITTED",
+        "exitCode": 0,
+        "counts": {
+          "pass": 1,
+          "fail": 0,
+          "blocked": 0,
+          "notRun": 0,
+          "na": 0
+        },
+        "checks": [
+          {
+            "caseId": "gw-lint",
+            "required": true,
+            "status": "PASS",
+            "exitCode": 0,
+            "logRelPath": "logs/gw-lint.log",
+            "reason": ""
+          }
+        ]
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    }
+  ]
+}

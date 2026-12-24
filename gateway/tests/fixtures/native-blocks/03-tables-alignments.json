@@ -1,0 +1,39 @@
+{
+  "name": "03-tables-alignments",
+  "kind": "markdown",
+  "input": {
+    "msgId": "m3",
+    "role": "assistant",
+    "text": "| 模块 | 帧预算 | 状态 |\n|:---|:---:|---:|\n| `ParagraphTextView` | 6.94ms | **144Hz** |\n| TableBlockView | Canvas | 0 GC |"
+  },
+  "expectedBlocks": [
+    {
+      "blockId": "m3:b0",
+      "msgId": "m3",
+      "role": "assistant",
+      "type": "table",
+      "headers": [
+        "模块",
+        "帧预算",
+        "状态"
+      ],
+      "rows": [
+        [
+          "ParagraphTextView",
+          "6.94ms",
+          "144Hz"
+        ],
+        [
+          "TableBlockView",
+          "Canvas",
+          "0 GC"
+        ]
+      ],
+      "alignments": [
+        "left",
+        "center",
+        "right"
+      ]
+    }
+  ]
+}

@@ -8,11 +8,11 @@ This page documents real platform boundaries, OEM quirks, and issues whose root 
 
 ## Resolved by the pure-native main UI (historical WebView issues)
 
-Earlier WebView-based builds suffered from several Chromium/WebView-specific bugs on the main chat screen. Since HachiNeo's P4 pure-native workspace moved the session drawer, chat timeline, composer, file tree, 9 center management pages (`ui/pages/`), and 9-category Settings (`ui/settings/`) onto 100% pure-Java native Android Views, those issues no longer affect the workspace:
+Earlier WebView-based builds suffered from several Chromium/WebView-specific bugs on the main chat screen. Since HachiNeo's P4 pure-native workspace moved the session drawer, chat timeline, composer, and file tree onto native Android Views, those issues no longer affect the primary workspace:
 
 - **Keyboard stops typing into the message box (empty WebView input connection)**: resolved — the composer is now a native Android `EditText` (`ComposerView`) with direct IME input connections.
-- **Touch scrolling freezes everywhere / blank chat area after cold start**: resolved across the workspace — the timeline runs on native `RecyclerView` + custom `View` blocks, and center pages/Settings are 100% pure Java with zero persistent WebViews. System WebView is only created on demand for isolated D-class tools (`ToolWebPane`: terminal, document viewers, HTML preview, math preview); closing and reopening that tool panel resets its container cleanly without interrupting active chats.
-- **Top-bar `"UI script error: Script error."` on shell callbacks**: eliminated from the native workspace shell; on-demand isolated D-class tool containers (`ToolWebPane`) communicate over bounded `WebMessagePort` channels with explicit error boundaries.
+- **Touch scrolling freezes everywhere / blank chat area after cold start**: resolved on the main chat screen — the timeline now runs on native `RecyclerView` + custom `View` blocks rather than a system WebView scroller. System WebView is only created on demand for docked center pages, settings, or document viewers; closing and reopening a surface (or letting its 3-minute standby timer evict it) resets it cleanly without interrupting active chats.
+- **Top-bar `"UI script error: Script error."` on shell callbacks**: eliminated from the native workspace shell; isolated docked Web Surfaces communicate over typed `WebMessagePort` channels with explicit error boundaries.
 
 ---
 
@@ -22,7 +22,7 @@ Earlier WebView-based builds suffered from several Chromium/WebView-specific bug
 
 - **Symptom**: On the very first scroll through a rich conversation immediately after a cold process start, you may notice a brief warm-up stutter and a one-time jump in Graphics memory (`PSS`) before frame pacing settles into steady 120/144 Hz.
 - **Why**: Android's HWUI/Skia renderer builds glyph atlases, text layout caches, and GPU surface buffers lazily on first draw. Over 95% of that initial PSS jump belongs to HWUI/Skia Graphics buffers rather than leaked Java or Native heap.
-- **Details**: See [memory-management.md](memory-management.md) and `engineering/performance-engineering.md`.
+- **Details**: See [memory-management.md](memory-management.md) and [engineering/performance-engineering.md](engineering/performance-engineering.md).
 
 ### 2. Extremely large single tool-call groups (internal pagination in progress)
 
@@ -110,7 +110,7 @@ One community report on a Samsung tablet (One UI, Android 16) observed the launc
 
 On certain Android 13–16 vendor ROMs, `getPackageArchiveInfo` called with only `GET_SIGNING_CERTIFICATES` on an uninstalled v1+v2 APK returns an empty `signingInfo` or `getSigningCertificateHistory()`, causing the self-updater to report *"Couldn't read the signature"* on a valid APK.
 
-- **Fix (`Apk.java`)**: Signature lookup now requests `GET_SIGNING_CERTIFICATES | GET_SIGNATURES` and falls back through `getSigningCertificateHistory()` tail → `getApkContentsSigners()[0]` → legacy `signatures[0]`.
+- **Fix ([`Apk.java`](../android/java/ha/chi/neo/Apk.java))**: Signature lookup now requests `GET_SIGNING_CERTIFICATES | GET_SIGNATURES` and falls back through `getSigningCertificateHistory()` tail → `getApkContentsSigners()[0]` → legacy `signatures[0]`.
 - **If you still hit it**: Report your device and Android version via [GitHub Issues](https://github.com/chenshi723/hachineo/issues) and install the matching APK directly over your existing installation from [GitHub Releases](https://github.com/chenshi723/hachineo/releases) (your data is preserved).
 
 ---

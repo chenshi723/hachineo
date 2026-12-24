@@ -1,0 +1,121 @@
+{
+  "name": "10-schema-epoch-and-reset",
+  "kind": "reducer_patches",
+  "initialEpoch": 2,
+  "initialBlocks": [
+    {
+      "blockId": "h:m0:b0",
+      "msgId": "h:m0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "历史消息保留",
+      "spans": []
+    },
+    {
+      "blockId": "live:r10:a1:b0",
+      "msgId": "live:r10:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "旧版本活块",
+      "spans": []
+    }
+  ],
+  "patches": [
+    {
+      "type": "patch_blocks",
+      "msgId": "live:r10:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r10:a1:stale",
+          "msgId": "live:r10:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "乱序旧epoch必须丢弃",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "msgId": "live:r10:a1",
+      "schemaEpoch": 2,
+      "blockId": "live:r10:a1:b0",
+      "patch": {
+        "text": "同epoch更新生效"
+      }
+    },
+    {
+      "type": "reset_live",
+      "schemaEpoch": 3
+    },
+    {
+      "type": "patch_blocks",
+      "msgId": "live:r10:a1",
+      "schemaEpoch": 3,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r10:a1:b0",
+          "msgId": "live:r10:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "新epoch热重载后正文",
+          "spans": []
+        }
+      ]
+    }
+  ],
+  "expectedEpoch": 3,
+  "expectedBlocks": [
+    {
+      "blockId": "h:m0:b0",
+      "msgId": "h:m0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "历史消息保留",
+      "spans": []
+    },
+    {
+      "blockId": "live:r10:a1:b0",
+      "msgId": "live:r10:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "新epoch热重载后正文",
+      "spans": []
+    }
+  ]
+}

@@ -1,0 +1,749 @@
+{
+  "schemaVersion": 1,
+  "passthroughCount": 28,
+  "events": [
+    {
+      "id": "pt-01-state",
+      "type": "state",
+      "disposition": "direct",
+      "javaEventClass": "StateSnapshot",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "state",
+        "maxParallel": 3,
+        "provider": "claude",
+        "model": "claude-sonnet-4-6",
+        "permMode": "default",
+        "runs": [],
+        "queue": [],
+        "interrupted": []
+      },
+      "reason": "Global live runs/queue/interrupted/permMode snapshot decoded directly to StateSnapshot."
+    },
+    {
+      "id": "pt-02-session_created",
+      "type": "session_created",
+      "disposition": "direct",
+      "javaEventClass": "SessionCreated",
+      "gatedLive": true,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "session_created",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "cwd": "/workspace"
+      },
+      "reason": "Announces newly created session id for drawer refresh and blank-chat adoption; gated on liveRuns so stray events do not allocate translator state."
+    },
+    {
+      "id": "pt-03-session_gone",
+      "type": "session_gone",
+      "disposition": "direct",
+      "javaEventClass": "SessionGone",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "session_gone",
+        "id": "sess-1"
+      },
+      "reason": "Notifies native client to evict cached pages, clear scoped permMode, and refresh drawer."
+    },
+    {
+      "id": "pt-04-session_meta",
+      "type": "session_meta",
+      "disposition": "direct",
+      "javaEventClass": "SessionMeta",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "session_meta",
+        "sessionId": "sess-1",
+        "op": "rename",
+        "title": "重构原生契约",
+        "pinned": 0,
+        "misc": false
+      },
+      "reason": "Propagates rename/pin/misc metadata changes directly to active title and drawer tracker."
+    },
+    {
+      "id": "pt-05-sessions_changed",
+      "type": "sessions_changed",
+      "disposition": "direct",
+      "javaEventClass": "SessionsChanged",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "sessions_changed",
+        "op": "move",
+        "ids": ["sess-1"],
+        "cwd": "/workspace/proj"
+      },
+      "reason": "Broadcasts bulk session list mutations (trash/restore/purge/move) with optional target cwd."
+    },
+    {
+      "id": "pt-06-session_msg_deleted",
+      "type": "session_msg_deleted",
+      "disposition": "ignored",
+      "javaEventClass": "Heartbeat",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "localSync": "NativeWorkspaceSessionOps.reloadCurrent",
+      "externalSync": "reconnect_full_sync_only",
+      "sample": {
+        "type": "session_msg_deleted",
+        "sessionId": "sess-1",
+        "which": "bot",
+        "removed": 1,
+        "size": 2048
+      },
+      "reason": "Intentionally ignored as Heartbeat on Android; local deletions trigger NativeWorkspaceSessionOps.reloadCurrent and external mutations converge on reconnect full sync."
+    },
+    {
+      "id": "pt-07-session_msg_restored",
+      "type": "session_msg_restored",
+      "disposition": "ignored",
+      "javaEventClass": "Heartbeat",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "localSync": "NativeWorkspaceSessionOps.reloadCurrent",
+      "externalSync": "reconnect_full_sync_only",
+      "sample": {
+        "type": "session_msg_restored",
+        "sessionId": "sess-1"
+      },
+      "reason": "Intentionally ignored as Heartbeat on Android; local undo triggers NativeWorkspaceSessionOps.reloadCurrent and external restores converge on reconnect full sync."
+    },
+    {
+      "id": "pt-08-bookmarks_changed",
+      "type": "bookmarks_changed",
+      "disposition": "direct",
+      "javaEventClass": "BookmarksChanged",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "bookmarks_changed",
+        "sessionId": "sess-1",
+        "op": "add"
+      },
+      "reason": "Triggers session bookmark list refresh in NativeChatStreamHelper."
+    },
+    {
+      "id": "pt-09-session_model",
+      "type": "session_model",
+      "disposition": "direct",
+      "javaEventClass": "SessionModelChanged",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "session_model",
+        "sessionId": "sess-1",
+        "provider": "claude",
+        "model": "claude-opus-4-6",
+        "effort": "high"
+      },
+      "reason": "Updates composer model/provider/effort selector for the target session."
+    },
+    {
+      "id": "pt-10-perm_mode",
+      "type": "perm_mode",
+      "disposition": "direct",
+      "javaEventClass": "PermModeChanged",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "perm_mode",
+        "mode": "plan",
+        "sessionId": "sess-1",
+        "runId": "r-1"
+      },
+      "reason": "Decoded to PermModeChanged and routed through PermModeScopeTracker to preserve per-session/per-run isolation."
+    },
+    {
+      "id": "pt-11-tasks",
+      "type": "tasks",
+      "disposition": "direct",
+      "javaEventClass": "TasksUpdate",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "tasks",
+        "sessionId": "sess-1",
+        "tasks": [
+          {
+            "id": "t-1",
+            "subject": "运行回归测试",
+            "status": "in_progress",
+            "activeForm": "正在运行回归测试"
+          }
+        ]
+      },
+      "reason": "Updates the session task progress bar directly from decoded TaskItem list."
+    },
+    {
+      "id": "pt-12-run_start",
+      "type": "run_start",
+      "disposition": "direct",
+      "javaEventClass": "RunLifecycle",
+      "gatedLive": false,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "run_start",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "text": "检查原生事件契约"
+      },
+      "reason": "Emits initial live user/header patch_blocks via ui-blocks.js and also passes through for liveness and drawer refresh tracking."
+    },
+    {
+      "id": "pt-13-run_end",
+      "type": "run_end",
+      "disposition": "direct",
+      "javaEventClass": "RunLifecycle",
+      "gatedLive": false,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "run_end",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "aborted": false,
+        "durationMs": 1280,
+        "outputTokens": 340
+      },
+      "reason": "Finalizes live blocks via ui-blocks.js, evicts run translator state, and passes through turn duration/token stats and drawer refresh signal."
+    },
+    {
+      "id": "pt-14-usage",
+      "type": "usage",
+      "disposition": "direct",
+      "javaEventClass": "Usage",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "usage",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "contextTokens": 18432,
+        "contextWindow": 200000
+      },
+      "reason": "Updates ContextUsageState token meter directly without mutating chat blocks."
+    },
+    {
+      "id": "pt-15-compacted",
+      "type": "compacted",
+      "disposition": "direct",
+      "javaEventClass": "Compacted",
+      "gatedLive": false,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "compacted",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "pre": 148000,
+        "post": 4200
+      },
+      "reason": "Emits compact NoteBlock patch via ui-blocks.js and passes through postTokens to reset ContextUsageState."
+    },
+    {
+      "id": "pt-16-compacting",
+      "type": "compacting",
+      "disposition": "direct",
+      "javaEventClass": "Compacting",
+      "gatedLive": false,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "compacting",
+        "sessionId": "sess-1",
+        "runId": "r-1"
+      },
+      "reason": "Emits compacting NoteBlock patch via ui-blocks.js and passes through compacting indicator for ContextUsageState."
+    },
+    {
+      "id": "pt-17-ag",
+      "type": "ag",
+      "disposition": "direct",
+      "javaEventClass": "AgEvent",
+      "gatedLive": true,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "ag",
+        "k": "done",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "id": "ag-1",
+        "toolId": "toolu_sub_1",
+        "name": "researcher",
+        "by": "main",
+        "status": "done",
+        "why": "completed",
+        "at": 1700000000000
+      },
+      "reason": "Gated on liveRuns during active runs to emit update_block/ag_mark, and always passes through so post-run_end ag:done still settles ToolGroupBlock and emits AgMarkBlock."
+    },
+    {
+      "id": "pt-18-sub_done",
+      "type": "sub_done",
+      "disposition": "direct",
+      "javaEventClass": "SubDoneEvent",
+      "gatedLive": true,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "sub_done",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "id": "ag-1",
+        "toolId": "toolu_sub_1",
+        "status": "completed",
+        "ok": true,
+        "summary": "子代理分析完成"
+      },
+      "reason": "Gated on liveRuns during active runs to emit update_block, and passes through as SubDoneEvent for idempotent post-run_end background tool settlement."
+    },
+    {
+      "id": "pt-19-sub_progress",
+      "type": "sub_progress",
+      "disposition": "patched",
+      "javaEventClass": "Heartbeat",
+      "gatedLive": true,
+      "emitsUiPatch": true,
+      "patchType": "update_block",
+      "sample": {
+        "type": "sub_progress",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "id": "ag-1",
+        "toolId": "toolu_sub_1",
+        "summary": "正在检索代码"
+      },
+      "reason": "Translated by gateway ui-blocks.js into update_block(entryPatches.summary) while run is live; raw passthrough event decodes to Heartbeat on Android so summary is applied once."
+    },
+    {
+      "id": "pt-20-sub_text",
+      "type": "sub_text",
+      "disposition": "patched",
+      "javaEventClass": "Heartbeat",
+      "gatedLive": true,
+      "emitsUiPatch": true,
+      "patchType": "update_block",
+      "sample": {
+        "type": "sub_text",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "id": "ag-1",
+        "toolId": "toolu_sub_1",
+        "delta": "发现 2 处匹配\n"
+      },
+      "reason": "Translated by gateway ui-blocks.js into update_block(entryPatches.outputPreview) while run is live; raw passthrough event decodes to Heartbeat on Android to prevent double concatenation."
+    },
+    {
+      "id": "pt-21-sub_resume",
+      "type": "sub_resume",
+      "disposition": "patched",
+      "javaEventClass": "Heartbeat",
+      "gatedLive": true,
+      "emitsUiPatch": true,
+      "patchType": "update_block",
+      "sample": {
+        "type": "sub_resume",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "id": "ag-1",
+        "toolId": "toolu_sub_1"
+      },
+      "reason": "Translated by gateway ui-blocks.js into update_block(entryPatches.status=background) while run is live; raw passthrough event decodes to Heartbeat on Android."
+    },
+    {
+      "id": "pt-22-bg_done",
+      "type": "bg_done",
+      "disposition": "direct",
+      "javaEventClass": "SubDoneEvent",
+      "gatedLive": true,
+      "emitsUiPatch": true,
+      "sample": {
+        "type": "bg_done",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "id": "bg-1",
+        "toolId": "toolu_bg_1",
+        "status": "done",
+        "ok": true,
+        "summary": "后台构建完成"
+      },
+      "reason": "Gated on liveRuns during active runs to emit update_block, and passes through as SubDoneEvent so post-run_end background shell completion settles ToolGroupBlock."
+    },
+    {
+      "id": "pt-23-quota",
+      "type": "quota",
+      "disposition": "direct",
+      "javaEventClass": "QuotaSignal",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "quota"
+      },
+      "reason": "Signals Android quota popover/chip to refresh login utilization."
+    },
+    {
+      "id": "pt-24-billing",
+      "type": "billing",
+      "disposition": "direct",
+      "javaEventClass": "BillingSignal",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "billing"
+      },
+      "reason": "Signals Android quota popover/chip to refresh API billing balance."
+    },
+    {
+      "id": "pt-25-run_tokens",
+      "type": "run_tokens",
+      "disposition": "direct",
+      "javaEventClass": "RunTokens",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "run_tokens",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "out": 512
+      },
+      "reason": "Streams live output token count for the active turn without touching chat blocks."
+    },
+    {
+      "id": "pt-26-sched",
+      "type": "sched",
+      "disposition": "direct",
+      "javaEventClass": "SchedSignal",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "sched",
+        "op": "run",
+        "taskId": "sched-1"
+      },
+      "reason": "Notifies native schedule page/center of scheduled task state transitions."
+    },
+    {
+      "id": "pt-27-sched_note",
+      "type": "sched_note",
+      "disposition": "direct",
+      "javaEventClass": "SchedSignal",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "sched_note",
+        "taskId": "sched-1",
+        "title": "定时巡检",
+        "text": "全部检查通过",
+        "sessionId": "sess-1",
+        "ok": true
+      },
+      "reason": "Delivers scheduled run completion notification directly as SchedSignal."
+    },
+    {
+      "id": "pt-28-caps_updated",
+      "type": "caps_updated",
+      "disposition": "direct",
+      "javaEventClass": "CapsUpdated",
+      "gatedLive": false,
+      "emitsUiPatch": false,
+      "sample": {
+        "type": "caps_updated",
+        "version": "1.0.0",
+        "tier": "pro",
+        "slashCommands": []
+      },
+      "reason": "Signals native composer to refresh slash commands and provider capabilities."
+    }
+  ],
+  "controlEvents": [
+    {
+      "id": "ctrl-01-hello",
+      "type": "hello",
+      "javaEventClass": "Hello",
+      "sample": {
+        "type": "hello",
+        "boot": "boot1",
+        "bootId": "boot1",
+        "engineEpoch": 2,
+        "cid": "boot1-n-1",
+        "busSeq": 42,
+        "schemaEpoch": 1,
+        "resume": true,
+        "permMode": "default",
+        "runs": [],
+        "queue": [],
+        "interrupted": []
+      }
+    },
+    {
+      "id": "ctrl-02-sync",
+      "type": "sync",
+      "javaEventClass": "Sync",
+      "sample": {
+        "type": "sync",
+        "schemaEpoch": 1
+      }
+    },
+    {
+      "id": "ctrl-03-patch_blocks",
+      "type": "patch_blocks",
+      "javaEventClass": "PatchBlocks",
+      "sample": {
+        "type": "patch_blocks",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "msgId": "live:r-1:a1",
+        "schemaEpoch": 1,
+        "fromIndex": 0,
+        "deleteCount": 0,
+        "blocks": [
+          {
+            "blockId": "live:r-1:a1:b0",
+            "msgId": "live:r-1:a1",
+            "role": "assistant",
+            "type": "paragraph",
+            "variant": "body",
+            "text": "你好",
+            "spans": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "ctrl-04-update_block",
+      "type": "update_block",
+      "javaEventClass": "UpdateBlock",
+      "sample": {
+        "type": "update_block",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "msgId": "live:r-1:a1",
+        "schemaEpoch": 1,
+        "blockId": "live:r-1:a1:tg0",
+        "patch": {
+          "status": "done",
+          "entryPatches": [
+            {
+              "id": "toolu_sub_1",
+              "status": "done"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ctrl-05-reset_msg",
+      "type": "reset_msg",
+      "javaEventClass": "ResetMsg",
+      "sample": {
+        "type": "reset_msg",
+        "sessionId": "sess-1",
+        "runId": "r-1",
+        "msgId": "live:r-1:a1",
+        "schemaEpoch": 1,
+        "blocks": [
+          {
+            "blockId": "live:r-1:a1:b0",
+            "msgId": "live:r-1:a1",
+            "role": "assistant",
+            "type": "paragraph",
+            "variant": "body",
+            "text": "重置后正文",
+            "spans": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "ctrl-06-reset_live",
+      "type": "reset_live",
+      "javaEventClass": "ResetLive",
+      "sample": {
+        "type": "reset_live",
+        "schemaEpoch": 2
+      }
+    },
+    {
+      "id": "ctrl-07-session_switched",
+      "type": "session_switched",
+      "javaEventClass": "SessionSwitched",
+      "sample": {
+        "type": "session_switched",
+        "runId": "r-1",
+        "fromSessionId": "sess-old",
+        "sessionId": "sess-new"
+      }
+    },
+    {
+      "id": "ctrl-08-hb",
+      "type": "hb",
+      "javaEventClass": "Heartbeat",
+      "sample": {
+        "type": "hb"
+      }
+    }
+  ],
+  "codexEvents": [
+    {
+      "id": "cdx-ev-01-plan_delta",
+      "type": "plan_delta",
+      "disposition": "projected",
+      "inBlockBaseline": true,
+      "emitsUiPatch": true,
+      "patchType": "patch_blocks",
+      "projectedEventType": null,
+      "javaEventClass": "PatchBlocks",
+      "expectedBlockType": "paragraph",
+      "sample": {
+        "type": "plan_delta",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "itemId": "plan-1",
+        "text": "1. Inspect contract manifest\n2. Verify Codex codecs"
+      },
+      "reason": "Codex item/plan/delta streams incremental plan Markdown via ui-blocks.js into structured Markdown patch_blocks frames (heading/paragraph/table/code/list)."
+    },
+    {
+      "id": "cdx-ev-02-plan_steps",
+      "type": "plan_steps",
+      "disposition": "projected",
+      "inBlockBaseline": true,
+      "emitsUiPatch": true,
+      "patchType": "patch_blocks",
+      "projectedEventType": "tasks",
+      "javaEventClass": "TasksUpdate",
+      "expectedBlockType": "note",
+      "expectedNoteKind": "plan",
+      "sample": {
+        "type": "plan_steps",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "threadId": "thr-cdx-1",
+        "turnId": "turn-1",
+        "explanation": "Execution plan",
+        "plan": [
+          {
+            "step": "Inspect contracts",
+            "status": "completed"
+          },
+          {
+            "step": "Run verification",
+            "status": "inProgress"
+          }
+        ]
+      },
+      "projectedSample": {
+        "type": "tasks",
+        "sessionId": "sess-cdx-1",
+        "tasks": [
+          {
+            "id": "1",
+            "subject": "Inspect contracts",
+            "status": "completed"
+          },
+          {
+            "id": "2",
+            "subject": "Run verification",
+            "status": "in_progress"
+          }
+        ]
+      },
+      "reason": "Codex turn/plan/updated emits both a plan_steps NoteBlock patch and a projected tasks SSE frame decoded as TasksUpdate."
+    },
+    {
+      "id": "cdx-ev-03-codex_diff",
+      "type": "codex_diff",
+      "disposition": "projected",
+      "inBlockBaseline": true,
+      "emitsUiPatch": true,
+      "patchType": "patch_blocks",
+      "projectedEventType": null,
+      "javaEventClass": "PatchBlocks",
+      "expectedBlockType": "code",
+      "expectedNoteKind": "diff",
+      "sample": {
+        "type": "codex_diff",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "turnId": "turn-1",
+        "files": [
+          {
+            "path": "src/app.js",
+            "added": 1,
+            "removed": 1
+          }
+        ],
+        "diff": "--- a/src/app.js\n+++ b/src/app.js\n@@ -1 +1 @@\n-old\n+new\n",
+        "tier": 0
+      },
+      "reason": "Codex diff frame renders a summary NoteBlock (kind=diff) plus a diff-language CodeBlock via patch_blocks."
+    },
+    {
+      "id": "cdx-ev-04-command_delta",
+      "type": "command_delta",
+      "disposition": "projected",
+      "inBlockBaseline": true,
+      "emitsUiPatch": true,
+      "patchType": "update_block",
+      "projectedEventType": null,
+      "javaEventClass": "UpdateBlock",
+      "expectedBlockType": "tool_group",
+      "sample": {
+        "type": "command_delta",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "id": "toolu_cmd_1",
+        "delta": "PASS 42/42\n"
+      },
+      "reason": "Codex incremental command output appends into the active ToolGroupBlock via update_block entryPatches."
+    },
+    {
+      "id": "cdx-ev-05-context_compacted",
+      "type": "context_compacted",
+      "disposition": "projected",
+      "inBlockBaseline": true,
+      "emitsUiPatch": true,
+      "patchType": "patch_blocks",
+      "projectedEventType": "compacted",
+      "javaEventClass": "Compacted",
+      "expectedBlockType": "note",
+      "expectedNoteKind": "compact",
+      "sample": {
+        "type": "context_compacted",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "pre": 180000,
+        "post": 18432
+      },
+      "projectedSample": {
+        "type": "compacted",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "post": 18432
+      },
+      "reason": "Codex context_compacted emits a compact NoteBlock patch and projects a compacted SSE event carrying post token count."
+    },
+    {
+      "id": "cdx-ev-06-compact_recommended",
+      "type": "compact_recommended",
+      "disposition": "ignored",
+      "inBlockBaseline": false,
+      "emitsUiPatch": false,
+      "patchType": null,
+      "projectedEventType": null,
+      "javaEventClass": "Heartbeat",
+      "sample": {
+        "type": "compact_recommended",
+        "sessionId": "sess-cdx-1",
+        "runId": "r-cdx-1",
+        "contextUsed": 170000,
+        "contextWindow": 200000,
+        "ratio": 0.85,
+        "threshold": 0.8
+      },
+      "reason": "Advisories emitted by run-settle.mjs are not in PASSTHROUGH_TYPES and safely degrade to Heartbeat if forwarded to StreamEventCodec."
+    }
+  ]
+}

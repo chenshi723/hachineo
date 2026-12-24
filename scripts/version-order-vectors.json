@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared version ordering contract vectors verified by both scripts/version-order.mjs (JS) and android/java/ha/chi/neo/Updater.java#cmpVer (Java). Do NOT merge with WhatsNew release-note picker.",
+  "pairs": [
+    { "id": "stable-equal", "a": "0.1.17", "b": "0.1.17", "expected": 0, "group": "stable" },
+    { "id": "stable-patch-multi-digit", "a": "1.2.9", "b": "1.2.10", "expected": -1, "group": "stable" },
+    { "id": "stable-minor-multi-digit", "a": "0.1.9", "b": "0.1.10", "expected": -1, "group": "stable" },
+    { "id": "stable-major-boundary", "a": "1.99.99", "b": "2.0.0", "expected": -1, "group": "stable" },
+    { "id": "stable-missing-trailing-zero", "a": "1.2", "b": "1.2.0", "expected": 0, "group": "stable" },
+    { "id": "stable-four-segments-vs-three", "a": "1.0.0", "b": "1.0.0.1", "expected": -1, "group": "stable" },
+    { "id": "stable-leading-zeros", "a": "01.02.03", "b": "1.2.3", "expected": 0, "group": "stable" },
+    { "id": "stable-large-numeric-no-overflow", "a": "1.2.99999999999999999998", "b": "1.2.99999999999999999999", "expected": -1, "group": "stable" },
+    { "id": "devkit-date-4seg", "a": "2026.10.28", "b": "2026.11.21.1", "expected": -1, "group": "stable" },
+    { "id": "devkit-date-patch", "a": "2026.11.21.1", "b": "2026.11.21.2", "expected": -1, "group": "stable" },
+    { "id": "devkit-date-month-roll", "a": "2026.11.21.2", "b": "2026.12.01", "expected": -1, "group": "stable" },
+
+    { "id": "pre-vs-stable-rc", "a": "0.2.0-rc1", "b": "0.2.0", "expected": -1, "group": "prerelease" },
+    { "id": "pre-vs-stable-beta", "a": "0.1.17-beta1", "b": "0.1.17", "expected": -1, "group": "prerelease" },
+    { "id": "pre-vs-stable-dev-dot", "a": "0.6.12-dev.1", "b": "0.6.12", "expected": -1, "group": "prerelease" },
+    { "id": "pre-rc2-lt-rc10", "a": "0.2.0-rc2", "b": "0.2.0-rc10", "expected": -1, "group": "prerelease" },
+    { "id": "pre-beta2-lt-beta10", "a": "0.1.17-beta2", "b": "0.1.17-beta10", "expected": -1, "group": "prerelease" },
+    { "id": "pre-beta-lt-rc", "a": "0.1.17-beta10", "b": "0.1.17-rc1", "expected": -1, "group": "prerelease" },
+    { "id": "pre-dev-dot-numeric", "a": "0.6.11-dev.2", "b": "0.6.11-dev.10", "expected": -1, "group": "prerelease" },
+    { "id": "pre-dot-length", "a": "1.0.0-alpha", "b": "1.0.0-alpha.1", "expected": -1, "group": "prerelease" },
+    { "id": "pre-num-lt-alpha", "a": "1.0.0-alpha.1", "b": "1.0.0-alpha.beta", "expected": -1, "group": "prerelease" },
+    { "id": "pre-equal-same", "a": "0.1.17-beta2", "b": "0.1.17-beta2", "expected": 0, "group": "prerelease" },
+    { "id": "pre-case-insensitive", "a": "0.2.0-RC1", "b": "0.2.0-rc1", "expected": 0, "group": "prerelease" },
+    { "id": "pre-build-meta-ignored", "a": "1.0.0-rc.1+build.1", "b": "1.0.0-rc.1+build.999", "expected": 0, "group": "prerelease" },
+    { "id": "pre-older-stable-lt-newer-pre", "a": "0.1.16", "b": "0.1.17-beta1", "expected": -1, "group": "prerelease" },
+
+    { "id": "pinned-exact-match", "a": "1.5.13", "b": "1.5.13", "expected": 0, "group": "pinned" },
+    { "id": "pinned-downgrade-detect", "a": "1.5.12", "b": "1.5.13", "expected": -1, "group": "pinned" },
+    { "id": "pinned-upgrade-detect", "a": "2.1.0", "b": "1.5.13", "expected": 1, "group": "pinned" },
+    { "id": "pinned-pre-to-stable", "a": "1.5.13-rc1", "b": "1.5.13", "expected": -1, "group": "pinned" },
+    { "id": "pinned-same-pre", "a": "1.5.13-rc2", "b": "1.5.13-rc2", "expected": 0, "group": "pinned" }
+  ],
+  "orderedChains": [
+    {
+      "id": "semver-full-progression",
+      "versions": [
+        "0.1.9",
+        "0.1.10",
+        "0.1.16",
+        "0.1.17-alpha",
+        "0.1.17-alpha.1",
+        "0.1.17-alpha.beta",
+        "0.1.17-beta1",
+        "0.1.17-beta2",
+        "0.1.17-beta10",
+        "0.1.17-rc1",
+        "0.1.17-rc2",
+        "0.1.17-rc10",
+        "0.1.17",
+        "0.2.0-dev.1",
+        "0.2.0-dev.2",
+        "0.2.0-dev.10",
+        "0.2.0",
+        "1.0.0",
+        "1.0.0.1",
+        "1.2.9",
+        "1.2.10",
+        "2.0.0"
+      ]
+    },
+    {
+      "id": "devkit-date-chain",
+      "versions": [
+        "2026.09.15",
+        "2026.10.28",
+        "2026.11.19",
+        "2026.11.21.1",
+        "2026.11.21.2",
+        "2026.12.01"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "intents": {
+    "web.screenshot": ["chromium-headless", "chromium"],
+    "office.convert": ["office-convert", "soffice"],
+    "video.transcode": ["ffmpeg", "ffprobe"],
+    "image.edit": ["magick"],
+    "typeset.pdf": ["typst", "soffice"],
+    "archive.extract": ["7z", "tar", "unzip", "zstd"],
+    "build.c": ["clang", "clang++", "cmake", "ninja", "make"],
+    "build.java": ["java", "javac", "jar"],
+    "build.android": ["aapt2", "d8", "apksigner"],
+    "debug.sigsys": ["enosys-run", "strace", "gdb"],
+    "runtime.node": ["node", "npm"],
+    "runtime.python": ["python3", "pip"],
+    "runtime.rust": ["rustc", "cargo"],
+    "runtime.go": ["go"],
+    "runtime.erlang": ["erl", "escript"],
+    "memory.budget": ["cc-mem"]
+  },
+  "commands": {
+    "chromium-headless": {
+      "providers": [{ "kind": "component", "id": "chromium", "state": "unknown" }],
+      "installHint": "扩展 → 组件（chromium）"
+    },
+    "chromium": {
+      "providers": [{ "kind": "pkg", "id": "chromium", "state": "unknown" }],
+      "installHint": "pkg install chromium"
+    },
+    "office-convert": {
+      "providers": [{ "kind": "component", "id": "libreoffice", "state": "unknown" }],
+      "installHint": "扩展 → 组件（libreoffice）"
+    },
+    "soffice": {
+      "providers": [
+        { "kind": "component", "id": "libreoffice", "state": "unknown" },
+        { "kind": "pkg", "id": "libreoffice", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 组件（libreoffice）"
+    },
+    "ffmpeg": {
+      "providers": [
+        { "kind": "module", "id": "media", "state": "unknown" },
+        { "kind": "pkg", "id": "ffmpeg", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（media）"
+    },
+    "ffprobe": {
+      "providers": [
+        { "kind": "module", "id": "media", "state": "unknown" },
+        { "kind": "pkg", "id": "ffmpeg", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（media）"
+    },
+    "magick": {
+      "providers": [
+        { "kind": "module", "id": "extra", "state": "unknown" },
+        { "kind": "pkg", "id": "imagemagick", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（extra）"
+    },
+    "typst": {
+      "providers": [
+        { "kind": "module", "id": "extra", "state": "unknown" },
+        { "kind": "pkg", "id": "typst", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（extra）"
+    },
+    "7z": {
+      "providers": [{ "kind": "bundled", "id": "7zip", "state": "unknown" }],
+      "installHint": "应用自带"
+    },
+    "tar": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "unzip": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "zstd": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "clang": {
+      "providers": [
+        { "kind": "module", "id": "lib-clang", "state": "unknown" },
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "pkg", "id": "clang", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build）"
+    },
+    "clang++": {
+      "providers": [
+        { "kind": "module", "id": "lib-clang", "state": "unknown" },
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "pkg", "id": "clang", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build）"
+    },
+    "cmake": {
+      "providers": [
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "pkg", "id": "cmake", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build）"
+    },
+    "ninja": {
+      "providers": [
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "pkg", "id": "ninja", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build）"
+    },
+    "make": {
+      "providers": [
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "module", "id": "autotools", "state": "unknown" },
+        { "kind": "pkg", "id": "make", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build / autotools）"
+    },
+    "java": {
+      "providers": [
+        { "kind": "module", "id": "lib-openjdk-21", "state": "unknown" },
+        { "kind": "module", "id": "android", "state": "unknown" },
+        { "kind": "module", "id": "jvm", "state": "unknown" },
+        { "kind": "pkg", "id": "openjdk-21", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（android / jvm）"
+    },
+    "javac": {
+      "providers": [
+        { "kind": "module", "id": "lib-openjdk-21", "state": "unknown" },
+        { "kind": "module", "id": "android", "state": "unknown" },
+        { "kind": "module", "id": "jvm", "state": "unknown" },
+        { "kind": "pkg", "id": "openjdk-21", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（android / jvm）"
+    },
+    "jar": {
+      "providers": [
+        { "kind": "module", "id": "lib-openjdk-21", "state": "unknown" },
+        { "kind": "module", "id": "android", "state": "unknown" },
+        { "kind": "module", "id": "jvm", "state": "unknown" },
+        { "kind": "pkg", "id": "openjdk-21", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（android / jvm）"
+    },
+    "aapt2": {
+      "providers": [
+        { "kind": "module", "id": "android", "state": "unknown" },
+        { "kind": "pkg", "id": "aapt2", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（android）"
+    },
+    "d8": {
+      "providers": [
+        { "kind": "module", "id": "android", "state": "unknown" },
+        { "kind": "pkg", "id": "d8", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（android）"
+    },
+    "apksigner": {
+      "providers": [
+        { "kind": "module", "id": "android", "state": "unknown" },
+        { "kind": "pkg", "id": "apksigner", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（android）"
+    },
+    "enosys-run": {
+      "providers": [{ "kind": "bundled", "id": "seccomp-enosys-run", "state": "unknown" }],
+      "installHint": "应用自带"
+    },
+    "strace": {
+      "providers": [
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "pkg", "id": "strace", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build）"
+    },
+    "gdb": {
+      "providers": [
+        { "kind": "module", "id": "build", "state": "unknown" },
+        { "kind": "pkg", "id": "gdb", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（build）"
+    },
+    "node": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "npm": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "python3": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "pip": {
+      "providers": [{ "kind": "module", "id": "base", "state": "unknown" }],
+      "installHint": "基础工具包自带"
+    },
+    "rustc": {
+      "providers": [
+        { "kind": "module", "id": "rust", "state": "unknown" },
+        { "kind": "pkg", "id": "rust", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（rust）"
+    },
+    "cargo": {
+      "providers": [
+        { "kind": "module", "id": "rust", "state": "unknown" },
+        { "kind": "pkg", "id": "rust", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（rust）"
+    },
+    "go": {
+      "providers": [
+        { "kind": "module", "id": "go", "state": "unknown" },
+        { "kind": "pkg", "id": "golang", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（go）"
+    },
+    "erl": {
+      "providers": [
+        { "kind": "module", "id": "beam", "state": "unknown" },
+        { "kind": "component", "id": "gleam", "state": "unknown" },
+        { "kind": "pkg", "id": "erlang", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（beam）/ 组件（gleam）"
+    },
+    "escript": {
+      "providers": [
+        { "kind": "module", "id": "beam", "state": "unknown" },
+        { "kind": "component", "id": "gleam", "state": "unknown" },
+        { "kind": "pkg", "id": "erlang", "state": "unknown" }
+      ],
+      "installHint": "扩展 → 工具包模块（beam）/ 组件（gleam）"
+    },
+    "cc-mem": {
+      "providers": [{ "kind": "bundled", "id": "cc-mem", "state": "unknown" }],
+      "installHint": "应用自带"
+    }
+  }
+}

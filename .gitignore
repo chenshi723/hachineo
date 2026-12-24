@@ -1,0 +1,51 @@
+/dist/
+android/build/
+android/assets/app/
+android/assets/native-fonts/
+*.apk
+android/assets/devkit-sources.txt
+devkit/out/
+devkit/cache/
+out/
+cache/
+android/assets/devkit-pin.json
+android/nativelib/
+android/assets/gwpin.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.iml
+
+# Logs / Temp / Backups
+*.log
+*.bak
+*.orig
+*.tmp
+
+# Android release artifacts & secrets
+*.aab
+*.jks
+*.keystore
+.env
+.env.*
+dist/codnexture-beta-release.json
+codnexture-beta-release.json
+
+# Lean 4 build artifacts
+formal/.lake/
+formal/lake-packages/
+*.olean
+
+# Local runtime directories
+/runtime/
+/uploads/
+
+# Python bytecode
+__pycache__/
+*.pyc

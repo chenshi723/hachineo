@@ -1,0 +1,20 @@
+:root { --bg: Canvas; --fg: CanvasText; --line: GrayText; --surface: Canvas; color-scheme: light dark; }
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
+#controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; }
+#controls[hidden] { display: none; }
+#controls select { min-width: 5ch; max-width: 45%; }
+button, input, select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); min-height: 36px; padding: 3px 8px; }
+button:disabled { opacity: .5; }
+main { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 8px; }
+main canvas { display: block; margin: 0 auto; max-width: none; box-shadow: 0 0 0 1px var(--line); }
+main img { max-width: 100%; height: auto; }
+main table { border-collapse: collapse; min-width: 100%; }
+main th, main td { text-align: start; border: 1px solid var(--line); padding: .35em .5em; min-width: 4em; vertical-align: top; overflow-wrap: anywhere; }
+main td { max-width: 28em; }
+main th { background: var(--surface); }
+main.code, .cell-summary { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px ui-monospace, monospace; }
+.cell-summary { margin: 6px 0; }
+.password { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.password input { min-width: 4em; max-width: 65%; }

@@ -1,0 +1,43 @@
+{
+  "name": "02-bidi-inline-code",
+  "kind": "markdown",
+  "input": {
+    "msgId": "m2",
+    "role": "assistant",
+    "text": "مرحبا بالعالم `getSelectionPath(s, e)` 中文混排 `RegionIterator` שלום עולם **bold RTL النص**!"
+  },
+  "expectedBlocks": [
+    {
+      "blockId": "m2:b0",
+      "msgId": "m2",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "مرحبا بالعالم getSelectionPath(s, e) 中文混排 RegionIterator שלום עולם bold RTL النص!",
+      "spans": [
+        {
+          "s": 14,
+          "e": 36,
+          "k": "code",
+          "a": ""
+        },
+        {
+          "s": 42,
+          "e": 56,
+          "k": "code",
+          "a": ""
+        },
+        {
+          "s": 67,
+          "e": 80,
+          "k": "bold",
+          "a": ""
+        }
+      ]
+    }
+  ]
+}

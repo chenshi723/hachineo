@@ -1,0 +1,209 @@
+# 在 GitHub 上构建 APK：每个 PR、每次推到 main 都同时出 HachiNeo 与 Codnexture 双方案包（共 4 个 APK，在这次运行的 Artifacts 里下载）。
+# 推到 main 时用正式钥匙签，能直接覆盖安装正式版。钥匙 HACHINEO_RELEASE_KEY / CODNEXTURE_RELEASE_KEY（钥匙 JSON 的 base64）只放在
+# environment「apk-release」里，那个环境只放行 main 分支：任何 PR（包括本仓库分支开的、改了这份工作流的）都拿不到它，
+# 只能用临时生成的测试钥匙签 —— 能装，但要先卸载正式版（数据会丢），建议装在测试机上。
+name: apk
+
+on:
+  push:
+    branches: [main]
+    # 严禁使用宽泛的 "**.md"：随包运行时技能（android/assets/runtime/**/SKILL.md）、TOOLS.md、更新说明、帮助页与 third_party/**/README.md 均会打入 APK
+    paths-ignore: ["docs/**", "formal/**", "verify/z3/**", "verify/tla/**", "verify/diff/**", "verify/fuzz/**", ".github/workflows/verify.yml", "README.md", "README.*.md", "CONTRIBUTING*.md", "PRIVACY*.md", "SECURITY.md", "RULES*.md", ".github/*.md", "android/java/**/README.md", "i18n/README.md", "verify/README.md", ".github/workflows/devkit.yml", "tools/droidhand/**", "scripts/droidhand-mirror.*", ".github/workflows/droidhand.yml"]
+  pull_request:
+    paths-ignore: ["docs/**", "formal/**", "verify/z3/**", "verify/tla/**", "verify/diff/**", "verify/fuzz/**", ".github/workflows/verify.yml", "README.md", "README.*.md", "CONTRIBUTING*.md", "PRIVACY*.md", "SECURITY.md", "RULES*.md", ".github/*.md", "android/java/**/README.md", "i18n/README.md", "verify/README.md", "tools/droidhand/**", "scripts/droidhand-mirror.*", ".github/workflows/droidhand.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一个分支连着推：只保留最新一次。PR 的旧运行直接取消，别让排队中的运行一直挂着「进行中」；
+# main 不取消（可能正在用正式钥匙出包）。
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # 网关测试（gateway/tests/，node scripts/test.mjs）：scripts/test.mjs 内建分池并行（默认 min(4, 核数)，CCAPP_TEST_POOLS 可覆盖），4 核 runner 上约 4~5 分钟；不过就不打包
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: 缓存 devkit 下载
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+        with:
+          path: devkit/cache
+          key: devkit-cache-${{ hashFiles('devkit-pin.json') }}
+      - name: 多语言与原生静态门禁
+        run: |
+          node scripts/docs-link-check.mjs
+          node --test scripts/docs-link-check.test.mjs scripts/java-tests-registry.test.mjs scripts/native-host-lint.test.mjs scripts/gw-lint-rules.test.mjs
+          node i18n/scan.mjs --all
+          node scripts/native-lint.mjs
+          node --experimental-vm-modules scripts/gw-lint.mjs
+          node scripts/test-native-tools-browser.mjs
+      - name: 网关测试
+        # KEEP_TEST_TMP=1：测试失败时保留池日志（/tmp/hachineo-test-*/pool-*.log），供下面的 artifact 步骤上传；
+        # runner 默认会删掉它们。只影响日志留存，不影响测试执行与判定。
+        env:
+          KEEP_TEST_TMP: "1"
+        run: node scripts/test.mjs
+      # Java 侧的纯逻辑回归（验签向量、特权命令规则…）：不依赖安卓运行时，有 JDK 就能跑
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3   # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Java 纯逻辑与原生契约测试
+        run: sh scripts/java-tests.sh
+      - name: 属性测试（PBT 严格模式，固定种子）
+        env:
+          PBT_SCRATCH_DIR: ${{ runner.temp }}/hachineo-pbt
+        run: sh verify/pbt/run.sh --strict
+      # 失败时把各池日志与 PBT 日志传上来（test.mjs 的结构化汇总已印在日志里，池日志与 PBT 种子/最小反例是逐项复核的原始证据）。
+      # if: failure() 只在前面有步骤失败时跑；不改 job 依赖（build 仍 needs: test）与触发条件，不碰测试门。
+      - name: 上传失败池日志
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: test-pool-logs-${{ github.run_id }}
+          path: |
+            /tmp/hachineo-test-*/pool-*.log
+            ${{ runner.temp }}/hachineo-pbt/pbt-run.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # 只有 main 上的运行进正式钥匙所在的环境；其余（PR、别的分支手动跑）进 apk-ci，拿不到钥匙。
+    # 这里必须落到一个真实存在的环境名：算成空字符串时 GitHub 会让这个被跳过的 job 一直「等环境」，
+    # 测试失败后整个运行要挂几十分钟才收尾（PR #204：20:23 就失败了，21:00 运行才结束）。
+    environment: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && 'apk-release' || 'apk-ci' }}
+    env:
+      BUILD_TOOLS: "35.0.0"
+      PLATFORM: "android-35"
+      NDK: "27.2.12479018"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3   # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: 缓存 devkit 下载
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+        with:
+          path: devkit/cache
+          key: devkit-cache-${{ hashFiles('devkit-pin.json') }}
+
+      - name: Android SDK / NDK
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "build-tools;$BUILD_TOOLS" "platforms;$PLATFORM" "ndk;$NDK" > /dev/null
+
+      - name: 签名钥匙
+        env:
+          RELEASE_KEY: ${{ secrets.HACHINEO_RELEASE_KEY }}
+          CODNEXTURE_RELEASE_KEY: ${{ secrets.CODNEXTURE_RELEASE_KEY }}
+        run: |
+          NEED_TEST_KS=0
+          if [ -n "$RELEASE_KEY" ]; then
+            printf '%s' "$RELEASE_KEY" | base64 -d > "$RUNNER_TEMP/key.json"
+            chmod 600 "$RUNNER_TEMP/key.json"
+            echo "HACHINEO_KEY=$RUNNER_TEMP/key.json" >> "$GITHUB_ENV"
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            NEED_TEST_KS=1
+            echo "SIGNED=test" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$CODNEXTURE_RELEASE_KEY" ]; then
+            printf '%s' "$CODNEXTURE_RELEASE_KEY" | base64 -d > "$RUNNER_TEMP/codnexture-key.json"
+            chmod 600 "$RUNNER_TEMP/codnexture-key.json"
+            echo "CODNEXTURE_KEY=$RUNNER_TEMP/codnexture-key.json" >> "$GITHUB_ENV"
+            echo "CODNEXTURE_SIGNED=release" >> "$GITHUB_ENV"
+          else
+            NEED_TEST_KS=1
+            echo "CODNEXTURE_SIGNED=test" >> "$GITHUB_ENV"
+          fi
+          if [ "$NEED_TEST_KS" = 1 ]; then
+            keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass android -keypass android \
+              -alias test -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=HachiNeo test build" 2> /dev/null
+            echo "TEST_KS=$RUNNER_TEMP/test.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: 构建
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/key.json" "$RUNNER_TEMP/codnexture-key.json" "$RUNNER_TEMP/test.jks"' EXIT
+          BT="$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS"
+          export CC_ANDROID="$ANDROID_SDK_ROOT/ndk/$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export JAVAC=javac D8="$BT/d8" AAPT2="$BT/aapt2" ANDROID_JAR="$ANDROID_SDK_ROOT/platforms/$PLATFORM/android.jar"
+          export SIGN=apksigner APKSIGNER="$BT/apksigner" ZIPALIGN="$BT/zipalign"
+          # 双产品 × 双方案：HachiNeo（targetSdk 36 / 28）+ Codnexture（targetSdk 36 / 28）
+          if [ "$SIGNED" = release ]; then
+            KEY="$HACHINEO_KEY" KS="" TARGET_SDK=36 OUT_APK=dist/hachineo-36.apk sh scripts/build.sh
+            KEY="$HACHINEO_KEY" KS="" OUT_APK=dist/hachineo.apk sh scripts/build.sh
+          else
+            KEY="" KS="$TEST_KS" TARGET_SDK=36 OUT_APK=dist/hachineo-36.apk sh scripts/build.sh
+            KEY="" KS="$TEST_KS" OUT_APK=dist/hachineo.apk sh scripts/build.sh
+          fi
+          if [ "$CODNEXTURE_SIGNED" = release ]; then
+            KEY="$CODNEXTURE_KEY" KS="" ENGINE=codex TARGET_SDK=36 OUT_APK=dist/codnexture-36.apk sh scripts/build.sh
+            KEY="$CODNEXTURE_KEY" KS="" ENGINE=codex OUT_APK=dist/codnexture.apk sh scripts/build.sh
+          else
+            KEY="" KS="$TEST_KS" ENGINE=codex TARGET_SDK=36 OUT_APK=dist/codnexture-36.apk sh scripts/build.sh
+            KEY="" KS="$TEST_KS" ENGINE=codex OUT_APK=dist/codnexture.apk sh scripts/build.sh
+          fi
+          rm -f "$RUNNER_TEMP/key.json" "$RUNNER_TEMP/codnexture-key.json" "$RUNNER_TEMP/test.jks"
+          # 统一验签与发布门禁：显式检查 apksigner 退出码（严禁用管道吞掉），核对完整 64 位证书指纹，
+          # 并调用 release-gate.mjs --verify-apks 完成 16KB 对齐、引擎隔离与网关真启冒烟
+          EXPECT=5417d75989dbd0b0563751ee69a88a3980c0ad531824bddea41bd7cadef40a90
+          CODNEXTURE_EXPECT=851cb71c65975e230b315f64c3f536841009b781fc4556375a3af25f15530fe6
+          HACHINEO_CERT_ARG=""
+          for a in dist/hachineo.apk dist/hachineo-36.apk; do
+            node scripts/verify-apk-no-devbridge.mjs "$a" "$BT/aapt2"
+            sig_out=$("$BT/apksigner" verify --print-certs "$a")
+            got=$(printf '%s\n' "$sig_out" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+            echo "$a  $got"
+            if [ -z "$got" ]; then echo "::error::$a 未能提取签名证书 SHA-256 指纹"; exit 1; fi
+            if [ "$SIGNED" = release ] && [ "$got" != "$EXPECT" ]; then echo "::error::$a 的签名证书不是正式钥匙（$got）"; exit 1; fi
+            HACHINEO_CERT_ARG="--cert-sha256=$got"
+          done
+          APKSIGNER="$BT/apksigner" AAPT2="$BT/aapt2" node scripts/release-gate.mjs \
+            --engine agy --verify-apks "$([ "$SIGNED" = release ] && echo "--cert-sha256=$EXPECT" || echo "$HACHINEO_CERT_ARG")" \
+            --apk36=dist/hachineo-36.apk --apk28=dist/hachineo.apk
+          CODNEXTURE_CERT_ARG=""
+          for a in dist/codnexture.apk dist/codnexture-36.apk; do
+            node scripts/verify-apk-no-devbridge.mjs "$a" "$BT/aapt2"
+            sig_out=$("$BT/apksigner" verify --print-certs "$a")
+            got=$(printf '%s\n' "$sig_out" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+            echo "$a  $got"
+            if [ -z "$got" ]; then echo "::error::$a 未能提取签名证书 SHA-256 指纹"; exit 1; fi
+            if [ "$CODNEXTURE_SIGNED" = release ] && [ "$got" != "$CODNEXTURE_EXPECT" ]; then echo "::error::$a 的签名证书不是 Codnexture 正式钥匙（$got）"; exit 1; fi
+            CODNEXTURE_CERT_ARG="--cert-sha256=$got"
+          done
+          APKSIGNER="$BT/apksigner" AAPT2="$BT/aapt2" node scripts/release-gate.mjs \
+            --engine codex --verify-apks "$([ "$CODNEXTURE_SIGNED" = release ] && echo "--cert-sha256=$CODNEXTURE_EXPECT" || echo "$CODNEXTURE_CERT_ARG")" \
+            --unlocked36=dist/codnexture-36.apk --unlocked28=dist/codnexture.apk
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: hachineo-${{ env.SIGNED }}-${{ env.SHORT_SHA }}
+          path: |
+            dist/hachineo.apk
+            dist/hachineo-36.apk
+            dist/codnexture.apk
+            dist/codnexture-36.apk
+          retention-days: 30

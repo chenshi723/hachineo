@@ -1,0 +1,240 @@
+{
+  "schema": {
+    "requiredKeys": ["id", "phase", "moved", "at", "gw", "boot"],
+    "allowedPhases": ["switch", "backup", "move", "recover"],
+    "rejectedPhases": ["downloading", "verifying", ""],
+    "maxBytes": 4096,
+    "installGraceMs": 120000,
+    "hostBootPlaceholder": "__HOST_BOOT__"
+  },
+  "parseVectors": [
+    {
+      "name": "valid-switch",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"switch\",\"moved\":0,\"at\":999500,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999500,
+      "expectedFresh": true
+    },
+    {
+      "name": "valid-backup",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"backup\",\"moved\":256,\"at\":999600,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999600,
+      "expectedFresh": true
+    },
+    {
+      "name": "valid-move",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":512,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999900,
+      "expectedFresh": true
+    },
+    {
+      "name": "valid-recover",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"recover\",\"moved\":128,\"at\":999800,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999800,
+      "expectedFresh": true
+    },
+    {
+      "name": "valid-exact-now",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":64,\"at\":1000000,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 1000000,
+      "expectedFresh": true
+    },
+    {
+      "name": "valid-fresh-boundary-119999ms",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"at\":880001,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 880001,
+      "expectedFresh": true
+    },
+    {
+      "name": "stale-exact-120000ms",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"at\":880000,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 880000,
+      "expectedFresh": false
+    },
+    {
+      "name": "key-order-at-first-phase-last",
+      "now": 1000000,
+      "json": "{\"at\":999400,\"boot\":\"__HOST_BOOT__\",\"gw\":5678,\"moved\":256,\"id\":\"melt\",\"phase\":\"backup\"}",
+      "expectedAt": 999400,
+      "expectedFresh": true
+    },
+    {
+      "name": "key-order-pretty-whitespace",
+      "now": 1000000,
+      "json": "{\n  \"boot\" : \"__HOST_BOOT__\",\n  \"phase\" : \"recover\",\n  \"moved\" : 7,\n  \"at\" : 999321,\n  \"id\" : \"ffmpeg\",\n  \"gw\" : 99\n}",
+      "expectedAt": 999321,
+      "expectedFresh": true
+    },
+    {
+      "name": "key-order-gw-moved-phase-id-at-boot",
+      "now": 1000000,
+      "json": "{\"gw\":42,\"moved\":1024,\"phase\":\"switch\",\"id\":\"pandoc\",\"at\":999111,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999111,
+      "expectedFresh": true
+    },
+    {
+      "name": "id-named-at",
+      "now": 1000000,
+      "json": "{\"id\":\"at\",\"phase\":\"move\",\"moved\":2,\"at\":999200,\"gw\":42,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999200,
+      "expectedFresh": true
+    },
+    {
+      "name": "id-named-phase",
+      "now": 1000000,
+      "json": "{\"id\":\"phase\",\"phase\":\"backup\",\"moved\":3,\"at\":999201,\"gw\":42,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999201,
+      "expectedFresh": true
+    },
+    {
+      "name": "id-named-boot",
+      "now": 1000000,
+      "json": "{\"id\":\"boot\",\"phase\":\"recover\",\"moved\":4,\"at\":999202,\"gw\":42,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": 999202,
+      "expectedFresh": true
+    },
+    {
+      "name": "wrong-boot",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"at\":999900,\"gw\":1234,\"boot\":\"00000000-0000-0000-0000-wrongboot999\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "future-at-plus-1ms",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"at\":1000001,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "future-at-plus-5000ms",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"recover\",\"moved\":10,\"at\":1005000,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "missing-at",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "missing-phase",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"moved\":10,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "empty-phase",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"\",\"moved\":10,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "phase-prefix-typo-phasex",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phasex\":\"move\",\"moved\":10,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "non-numeric-at",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"at\":\"999900\",\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "zero-at",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"move\",\"moved\":10,\"at\":0,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "rejected-phase-downloading",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"downloading\",\"moved\":10,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "rejected-phase-verifying",
+      "now": 1000000,
+      "json": "{\"id\":\"chromium\",\"phase\":\"verifying\",\"moved\":10,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\"}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "invalid-json-garbage",
+      "now": 1000000,
+      "json": "not-json-{",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "invalid-json-truncated-at",
+      "now": 1000000,
+      "json": "{\"phase\":\"move\",\"at\":}",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "invalid-json-empty",
+      "now": 1000000,
+      "json": "",
+      "expectedAt": null,
+      "expectedFresh": false
+    },
+    {
+      "name": "oversize-4200-bytes",
+      "now": 1000000,
+      "json": "{\"id\":\"big\",\"phase\":\"move\",\"moved\":1,\"at\":999900,\"gw\":1234,\"boot\":\"__HOST_BOOT__\",\"pad\":\"__PAD_4200__\"}",
+      "expectedAt": 999900,
+      "expectedFresh": true,
+      "fileExpectedAt": null
+    }
+  ],
+  "multiFileVectors": [
+    {
+      "name": "out-of-order-picks-max-valid-rejects-poison",
+      "now": 1000000,
+      "expectedAt": 999800,
+      "entries": [
+        { "file": "01-older.installing", "type": "file", "json": "{\"id\":\"a\",\"phase\":\"switch\",\"moved\":0,\"at\":999200,\"gw\":10,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "02-newest-recover.installing", "type": "file", "json": "{\"id\":\"b\",\"phase\":\"recover\",\"moved\":50,\"at\":999800,\"gw\":10,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "03-middle-backup.installing", "type": "file", "json": "{\"id\":\"c\",\"phase\":\"backup\",\"moved\":256,\"at\":999500,\"gw\":10,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "04-future.installing", "type": "file", "json": "{\"id\":\"d\",\"phase\":\"move\",\"moved\":999,\"at\":1005000,\"gw\":10,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "05-downloading.installing", "type": "file", "json": "{\"id\":\"e\",\"phase\":\"downloading\",\"moved\":999,\"at\":999999,\"gw\":10,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "06-wrong-boot.installing", "type": "file", "json": "{\"id\":\"f\",\"phase\":\"move\",\"moved\":999,\"at\":999998,\"gw\":10,\"boot\":\"wrong-boot-xyz\"}" },
+        { "file": "07-oversize.installing", "type": "file", "json": "{\"id\":\"g\",\"phase\":\"move\",\"moved\":999,\"at\":999997,\"gw\":10,\"boot\":\"__HOST_BOOT__\",\"pad\":\"__PAD_4200__\"}" },
+        { "file": "08-dir.installing", "type": "dir" },
+        { "file": "09-ignored.json", "type": "file", "json": "{\"id\":\"h\",\"phase\":\"move\",\"moved\":999,\"at\":999996,\"gw\":10,\"boot\":\"__HOST_BOOT__\"}" }
+      ]
+    },
+    {
+      "name": "all-invalid-returns-null",
+      "now": 1000000,
+      "expectedAt": null,
+      "entries": [
+        { "file": "a.installing", "type": "file", "json": "{\"id\":\"a\",\"phase\":\"downloading\",\"at\":999900,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "b.installing", "type": "file", "json": "{\"id\":\"b\",\"phase\":\"move\",\"at\":1000100,\"boot\":\"__HOST_BOOT__\"}" },
+        { "file": "c.installing", "type": "file", "json": "{\"id\":\"c\",\"phase\":\"move\",\"at\":999900,\"boot\":\"wrong-boot\"}" },
+        { "file": "d.installing", "type": "file", "json": "corrupt-not-json" },
+        { "file": "e.installing", "type": "file", "json": "{\"id\":\"e\",\"phase\":\"move\",\"at\":999900,\"boot\":\"__HOST_BOOT__\",\"pad\":\"__PAD_4200__\"}" },
+        { "file": "f.installing", "type": "dir" }
+      ]
+    }
+  ]
+}

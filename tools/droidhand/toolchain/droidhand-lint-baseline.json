@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "thresholds": {
+    "file_warn_lines": 600,
+    "file_fail_lines": 1000,
+    "method_warn_lines": 150
+  },
+  "files": {
+    "app/src/main/java/com/local/droidhand/VsCore.java": {
+      "max_lines": 1403,
+      "reason": "Legacy virtual display shell entrypoint (slots/frames/input/launch/protocol extracted in R-135..R-137); shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/DroidAccessibilityService.java": {
+      "max_lines": 2891,
+      "reason": "Legacy accessibility service facade (TreeCapture/ObserveFlow in R-139, TextInputFlow in R-140); shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/HttpServer.java": {
+      "max_lines": 696,
+      "reason": "Transport and security guards (WireFormat extracted in R-137); shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/VscreenManager.java": {
+      "max_lines": 1105,
+      "reason": "Legacy virtual display lifecycle and slot manager (windowSummary extracted to VscreenStatus in R-138); shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/BatchExecutor.java": {
+      "max_lines": 1096,
+      "reason": "Legacy batch macro executor; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/TreeWalker.java": {
+      "max_lines": 974,
+      "reason": "Existing >600-line tree walker; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/SnapshotCache.java": {
+      "max_lines": 969,
+      "reason": "Existing >600-line snapshot cache and diff formatter; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/InputController.java": {
+      "max_lines": 965,
+      "reason": "Existing >600-line input controller (pure edit/gesture primitives; setTextInSnapshot decomposed in R-140); shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/IntentLauncher.java": {
+      "max_lines": 861,
+      "reason": "Existing >600-line intent and share launcher; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/WindowCollector.java": {
+      "max_lines": 673,
+      "reason": "Existing >600-line multi-window collector; shrink-only"
+    },
+    "tests/test_wave2_features.py": {
+      "max_lines": 1256,
+      "reason": "Legacy wave-2 regression suite; shrink-only"
+    },
+    "tests/test_live_bugfixes.py": {
+      "max_lines": 674,
+      "reason": "Existing >600-line live bugfix regression suite; shrink-only"
+    },
+    "tests/test_wave1_protocol.py": {
+      "max_lines": 646,
+      "reason": "Legacy wave-1 protocol test suite; shrink-only"
+    },
+    "tests/test_cli.py": {
+      "max_lines": 610,
+      "reason": "Existing >600-line CLI unit test suite; shrink-only"
+    }
+  },
+  "methods": {
+    "tests/test_live_bugfixes.py:LiveBugfixesTests.test_bug2_mcp_vscreen_create_delegation_reuse_kill_switch_and_redaction": {
+      "max_lines": 222,
+      "reason": "Existing end-to-end bug2 regression test; shrink-only"
+    },
+    "tests/test_wave2_features.py:Wave2FeaturesTests.test_mcp_server_stdio_4_tools_single_round_image_and_privacy_isolation": {
+      "max_lines": 202,
+      "reason": "Legacy wave-2 MCP stdio integration test; shrink-only"
+    },
+    "tests/test_wave2_features.py:Wave2FeaturesTests.test_gate2_mcp_memory_record_redaction_observe_packages_block_and_kill_switch_bypass": {
+      "max_lines": 180,
+      "reason": "Legacy wave-2 MCP memory redaction test; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/BatchExecutor.java:BatchExecutor.executeBatch": {
+      "max_lines": 174,
+      "reason": "Legacy batch execution loop; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/BatchExecutor.java:BatchExecutor.executeTapStep": {
+      "max_lines": 159,
+      "reason": "Legacy batch tap step resolver; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/DroidAccessibilityService.java:DroidAccessibilityService.tapByTextInWorker": {
+      "max_lines": 181,
+      "reason": "Legacy text-targeted tap worker; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/IntentLauncher.java:IntentLauncher.startIntent": {
+      "max_lines": 306,
+      "reason": "Validated deeplink/alias/component intent launcher; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/IntentLauncher.java:IntentLauncher.shareFile": {
+      "max_lines": 168,
+      "reason": "Validated file share launcher; shrink-only"
+    },
+    "app/src/main/java/com/local/droidhand/WindowCollector.java:WindowCollector.collectFresh": {
+      "max_lines": 188,
+      "reason": "Multi-window snapshot collector with safety filtering; shrink-only"
+    }
+  },
+  "legacy_numbered_tests": [
+    "tests/test_wave1_protocol.py",
+    "tests/test_wave2_features.py",
+    "tests/test_wave3_services.py"
+  ],
+  "allowed_runtime_paths": {
+    "droidhand-mcp.mjs": {
+      "max_matches": 3,
+      "reason": "Android host app fallback home directories when HOME is unset in spawned MCP stdio environment"
+    }
+  }
+}

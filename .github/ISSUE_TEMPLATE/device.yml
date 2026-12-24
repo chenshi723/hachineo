@@ -1,8 +1,17 @@
 name: 机型报告 / Device report
-description: 告诉我们 HachiNeo 在你的机型上用得怎么样，一切正常也欢迎报。Tell us how HachiNeo runs on your device, even if everything works.
+description: 告诉我们 HachiNeo 在你的机型上用得怎么样（Codnexture 同样适用），一切正常也欢迎报。Tell us how HachiNeo / Codnexture runs on your device, even if everything works.
 labels: [device-report]
 title: "[机型] "
 body:
+  - type: dropdown
+    id: product
+    attributes:
+      label: 产品 / Product
+      options:
+        - HachiNeo (Antigravity / agy)
+        - Codnexture (OpenAI Codex / codex)
+    validations:
+      required: true
   - type: input
     id: device
     attributes:
@@ -20,7 +29,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: HachiNeo 版本 / Version
+      label: HachiNeo 版本 / Version（含 Codnexture）
     validations:
       required: true
   - type: dropdown

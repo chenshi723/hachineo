@@ -1,0 +1,445 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared synthetic contract vectors for settings, providers, projects, and cross-page reconnect invariants (provider: Gateway Node ESM; consumer: Android pure-JVM models). Hand-authored only; never generated into production DTOs.",
+  "settings": [
+    {
+      "id": "set-01-idem-resend-conflict",
+      "version": 1,
+      "category": "chat_idem",
+      "methodOrType": "POST /api/chat",
+      "compatReason": "Client resend with the same idem key must replay the accepted run without enqueuing twice; reusing an idem key with a mutated payload must return HTTP 409 idem_conflict so lost-draft recovery never silently drops a new prompt.",
+      "input": {
+        "idem": "idem-contract-v1-001",
+        "firstRequest": {
+          "message": "/model",
+          "idem": "idem-contract-v1-001"
+        },
+        "conflictRequest": {
+          "message": "/models",
+          "idem": "idem-contract-v1-001"
+        },
+        "conflictResponse": {
+          "status": 409,
+          "body": {
+            "error": "idem_conflict",
+            "message": "发送状态冲突，请重发。"
+          }
+        }
+      },
+      "expected": {
+        "firstStatus": 200,
+        "replayStatus": 200,
+        "replayDuplicate": true,
+        "conflictStatus": 409,
+        "conflictErrorCode": "idem_conflict",
+        "envelopeIsConflict": true,
+        "lostSlotDedupsByIdem": true
+      }
+    },
+    {
+      "id": "set-02-provider-model-effort",
+      "version": 1,
+      "category": "provider_models",
+      "methodOrType": "GET /api/models",
+      "compatReason": "Provider list, selectable filtering (usable && !hidden), default effort levels, and fixed-effort model detection must agree between Gateway models.mjs and Android ProjectModels.parseProviderModels.",
+      "input": {
+        "fixedThinkingModel": {
+          "id": "gemini-3.1-pro-thinking",
+          "name": "Gemini 3.1 Pro (Thinking)"
+        },
+        "fixedMediumModel": {
+          "id": "gpt-oss-120b-medium",
+          "name": "GPT OSS 120B (Medium)"
+        },
+        "standardAgyModel": {
+          "id": "gemini-4-neon",
+          "name": "Gemini 4 Neon"
+        },
+        "providerModelsPayload": {
+          "provider": "antigravity",
+          "listProvider": "antigravity",
+          "globalProvider": "antigravity",
+          "providers": [
+            {
+              "id": "antigravity",
+              "label": "Google Antigravity 订阅登录",
+              "labelEn": "Google Antigravity sign-in",
+              "usable": true,
+              "hidden": false,
+              "defaultModel": ""
+            },
+            {
+              "id": "openai",
+              "label": "OpenAI 兼容接口",
+              "labelEn": "OpenAI-compatible endpoint",
+              "usable": false,
+              "hidden": false,
+              "defaultModel": "gpt-4o"
+            },
+            {
+              "id": "gemini-key",
+              "label": "Gemini API Key",
+              "labelEn": "Gemini API Key",
+              "usable": true,
+              "hidden": true,
+              "defaultModel": "gemini-2.5-pro"
+            }
+          ],
+          "models": [
+            { "id": "gemini-4-neon", "name": "Gemini 4 Neon" },
+            { "id": "gemini-3.1-pro", "name": "Gemini 3.1 Pro" }
+          ],
+          "effortLevels": ["low", "medium", "high", "xhigh"]
+        }
+      },
+      "expected": {
+        "agyDefaultEfforts": ["low", "medium", "high", "xhigh"],
+        "fixedThinkingEfforts": [],
+        "fixedMediumEfforts": ["medium"],
+        "usableVisibleProviderIds": ["antigravity"],
+        "defaultFallbackEfforts": ["low", "medium", "high", "xhigh"]
+      }
+    },
+    {
+      "id": "set-03-unknown-context-window",
+      "version": 1,
+      "category": "auto_compact",
+      "methodOrType": "POST /api/settings",
+      "compatReason": "Unknown context windows (0) must hide the slider while still allowing exact input/clear, and autoCompactWindow clamping [100000, 1000000] plus 0/null clear must match on Gateway and Android.",
+      "input": {
+        "clampCases": [
+          { "raw": 50000, "expected": 100000, "clampedFlag": -1 },
+          { "raw": 400000, "expected": 400000, "clampedFlag": 0 },
+          { "raw": 2500000, "expected": 1000000, "clampedFlag": 1 }
+        ],
+        "clearValues": [0, null],
+        "displayCases": [
+          { "win": 0, "set": 0, "def": 0, "acp": true, "expectedMode": "UNKNOWN_ACP_EMPTY", "showSlider": false, "showClear": false },
+          { "win": 0, "set": 0, "def": 0, "acp": false, "expectedMode": "UNKNOWN_AUTO", "showSlider": false, "showClear": false },
+          { "win": 0, "set": 250000, "def": 0, "acp": true, "expectedMode": "UNKNOWN_SET", "showSlider": false, "showClear": true },
+          { "win": 200000, "set": 0, "def": 160000, "acp": true, "expectedMode": "KNOWN_DEFAULT", "showSlider": true, "showClear": false }
+        ]
+      },
+      "expected": {
+        "minTokens": 100000,
+        "maxTokens": 1000000,
+        "clearedValue": null,
+        "clearedJavaValue": 0
+      }
+    },
+    {
+      "id": "set-04-sched-fx-null",
+      "version": 1,
+      "category": "sched_fx",
+      "methodOrType": "GET /api/sched",
+      "compatReason": "In agy-only mode Gateway returns fx:null without external FX requests; Android SchedModels.parseSchedList must decode fx:null as fxRate=0.0 and format costs cleanly in USD.",
+      "input": {
+        "schedListPayload": {
+          "tasks": [],
+          "missed": [],
+          "sids": [],
+          "budget": {
+            "daily": 0,
+            "today": 0,
+            "month": { "cost": 0, "runs": 0, "ok": 0, "err": 0, "skip": 0 }
+          },
+          "allowLogin": false,
+          "loginTasks": [],
+          "fx": null,
+          "running": []
+        },
+        "sampleUsd": 1.25
+      },
+      "expected": {
+        "fxIsNull": true,
+        "fxRate": 0.0,
+        "formattedZhCost": "$1.25"
+      }
+    },
+    {
+      "id": "set-05-max-concurrency-empty-vs-omitted",
+      "version": 1,
+      "category": "provider_key_form",
+      "methodOrType": "POST /api/providers",
+      "compatReason": "OpenAI custom provider maxConcurrency distinguishes omitted (preserve current), blank/null (explicit clear back to default 6), valid integer 1..16, and invalid rejection; retired allowWorkflow must remain absent.",
+      "input": {
+        "providerId": "openai",
+        "baseProvider": {
+          "id": "openai",
+          "label": "OpenAI 兼容接口",
+          "custom": true,
+          "protocol": "openai",
+          "baseUrl": "https://example.invalid/v1",
+          "defaultModel": "gpt-4o",
+          "hasKey": true,
+          "maxConcurrency": 9
+        },
+        "validValues": [1, 6, 9, 16],
+        "invalidValues": ["0", "-1", "17", "2.5", "abc"],
+        "blankClearValue": "   "
+      },
+      "expected": {
+        "defaultMaxConcurrency": 6,
+        "minMaxConcurrency": 1,
+        "maxMaxConcurrency": 16,
+        "errorCode": "bad_max_concurrency",
+        "omittedPreserves": 9,
+        "blankClearSendsNull": true,
+        "blankClearResetsTo": 6,
+        "allowWorkflowAbsent": true
+      }
+    },
+    {
+      "id": "set-06-settings-409-and-echo",
+      "version": 1,
+      "category": "settings_envelope",
+      "methodOrType": "POST /api/settings",
+      "compatReason": "Provider switch while a run is active must fail atomically with HTTP 409 busy without mutating other fields; 200 save echoes nested settings view and SettingsEnvelope rejects arrays, ok:false, and top-level error.",
+      "input": {
+        "echoResponse": {
+          "ok": true,
+          "provider": "antigravity",
+          "upstream": "https://antigravity.google",
+          "settings": {
+            "model": "gemini-4-neon",
+            "permissionMode": "plan",
+            "effort": "high",
+            "autoCompactWindow": 300000,
+            "maxParallel": 4,
+            "idleCompaction": false,
+            "hiddenProviders": ["openai"]
+          }
+        },
+        "busyConflictResponse": {
+          "status": 409,
+          "body": {
+            "error": "busy",
+            "message": "这一轮还在生成中，等它跑完再切厂商（切换会换掉正在用的密钥与模型）。"
+          }
+        },
+        "malformedArrayBody": "[]",
+        "errorIn200Body": "{\"error\":\"unknown provider\",\"provider\":\"ghost\"}"
+      },
+      "expected": {
+        "echoModel": "gemini-4-neon",
+        "echoPerm": "plan",
+        "echoEffort": "high",
+        "echoCompact": 300000,
+        "echoMaxParallel": 4,
+        "echoIdleCompaction": false,
+        "busyStatus": 409,
+        "busyErrorCode": "busy",
+        "arrayRejected": true,
+        "errorIn200Rejected": true
+      }
+    },
+    {
+      "id": "set-07-exec-mode-target-sdk",
+      "version": 1,
+      "category": "exec_mode",
+      "methodOrType": "POST /api/exec-mode",
+      "compatReason": "Builds with targetSdk>=29 must advertise must:true and reject mode=direct with HTTP 409; Android SettingsDeviceModels.parseExecMode disables direct mode when must is true.",
+      "input": {
+        "targetSdk": 36,
+        "activeExec": "loader",
+        "rejectedMode": "direct",
+        "getPayload": {
+          "pref": "auto",
+          "active": "loader",
+          "must": true,
+          "targetSdk": 36,
+          "ldso": "same",
+          "pid": 12345
+        }
+      },
+      "expected": {
+        "must": true,
+        "directStatus": 409,
+        "directDisabled": true,
+        "allowedModes": ["auto", "loader"]
+      }
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj-01-move-api-and-sse-parity",
+      "version": 1,
+      "category": "project_move_sse",
+      "methodOrType": "POST /api/sessions/:id/move",
+      "compatReason": "Moving a session updates its cwd and emits SSE sessions_changed(op=move, ids=[sid], cwd); Android decodes the exact same SSE event and percent-encoded path while only applying active cwd updates for the foreground session.",
+      "input": {
+        "sid": "sess.alpha_1",
+        "encodedApiPath": "/api/sessions/sess%2Ealpha_1/move?src=drawer",
+        "encodedPlusSpaceApiPath": "/api/sessions/sess+alpha%201/move?src=drawer",
+        "targetCwd": "/workspace/demo-proj",
+        "foregroundSid": "sess.alpha_1",
+        "backgroundSid": "sess-other",
+        "sseEvent": {
+          "type": "sessions_changed",
+          "op": "move",
+          "ids": ["sess.alpha_1"],
+          "cwd": "/workspace/demo-proj"
+        }
+      },
+      "expected": {
+        "decodedSid": "sess.alpha_1",
+        "decodedPlusSpaceSid": "sess+alpha 1",
+        "sseOp": "move",
+        "sseIds": ["sess.alpha_1"],
+        "sseCwd": "/workspace/demo-proj",
+        "appliesToForeground": true,
+        "appliesToBackground": false
+      }
+    },
+    {
+      "id": "proj-02-create-duplicate-and-where",
+      "version": 1,
+      "category": "project_create",
+      "methodOrType": "POST /api/projects",
+      "compatReason": "Creating a project in a directory that already has CLAUDE.md sets instrSkipped:true, duplicate directory returns 409, and /api/projects/where appends -2 on name collision using the same slug rule.",
+      "input": {
+        "rawName": "Demo App!",
+        "expectedSlug": "demo-app",
+        "createPayload": {
+          "ok": true,
+          "instrSkipped": true,
+          "project": {
+            "id": "p_demo_1",
+            "name": "Demo App!",
+            "path": "/workspace/demo-app",
+            "color": "#c96442",
+            "provider": "",
+            "model": "",
+            "effort": "",
+            "perm": "",
+            "created": 1734000000000
+          }
+        },
+        "duplicateConflict": {
+          "status": 409,
+          "body": { "error": "这个目录已经是一个项目了" }
+        }
+      },
+      "expected": {
+        "slug": "demo-app",
+        "collisionSuffix": "-2",
+        "instrSkipped": true,
+        "duplicateStatus": 409,
+        "envelopeIsConflict": true
+      }
+    },
+    {
+      "id": "proj-03-delete-with-dir",
+      "version": 1,
+      "category": "project_delete",
+      "methodOrType": "DELETE /api/projects/:id?withDir=1",
+      "compatReason": "withDir=1 must enforce protected-root refusal (400) on Gateway and exact query-param recognition plus percent-decoded path extraction on Android WorkspaceDirPolicy.",
+      "input": {
+        "withDirApiPath": "/api/projects/p_demo_1?withDir=1&path=%2Fstorage%2Femulated%2F0%2Fdemo%20app",
+        "withoutDirApiPath": "/api/projects/p_demo_1?withDir=0&path=%2Fstorage%2Femulated%2F0%2Fdemo%20app",
+        "sdcardAlias": "/sdcard/demo app/"
+      },
+      "expected": {
+        "withDirRecognized": true,
+        "withoutDirRecognized": false,
+        "decodedDeletedPath": "/storage/emulated/0/demo app",
+        "normalizedAlias": "/storage/emulated/0/demo app",
+        "protectedRootStatus": 400
+      }
+    },
+    {
+      "id": "proj-04-anchored-page-stability",
+      "version": 1,
+      "category": "anchored_page_cwd",
+      "methodOrType": "GET /api/native/session/:id",
+      "compatReason": "When viewing an anchored older page (pages>1), a background tail refresh must not jump/overwrite anchored history, and /api/sessions global workspace detection must not overwrite an active project session cwd.",
+      "input": {
+        "activeSid": "sess-proj-1",
+        "activeProjectCwd": "/workspace/proj-p",
+        "globalWorkspace": "/workspace",
+        "draftProjectPath": "/workspace/draft-p"
+      },
+      "expected": {
+        "activeSessionIgnoresGlobalWorkspace": "",
+        "draftProjectIgnoresGlobalWorkspace": "",
+        "blankNoDraftUsesGlobalWorkspace": "/workspace",
+        "anchoredRefreshPreservesOlderPages": true
+      }
+    }
+  ],
+  "reconnect": [
+    {
+      "id": "reconn-01-compound-cursor-continuity",
+      "version": 1,
+      "category": "cross_page_reconnect",
+      "methodOrType": "GET /api/native/session/:id?after=",
+      "compatReason": "After >32-page bottom trim, forward continuation via compound cursor (byteOffset:blockIndex) must stitch without gaps, clear hasMoreNewer/droppedFromBottom at tail, and attach trailing live blocks.",
+      "input": {
+        "trimNextCursor": "8192:120",
+        "midPageCursor": "8192:0",
+        "midPageNextCursor": "9000:0",
+        "tailPageCursor": "9000:0"
+      },
+      "expected": {
+        "afterMidNextCursor": "9000:0",
+        "afterMidHasMoreNewer": true,
+        "afterTailHasMoreNewer": false,
+        "afterTailDropped": 0
+      }
+    },
+    {
+      "id": "reconn-02-stale-cursor-gap-reject",
+      "version": 1,
+      "category": "cross_page_reconnect",
+      "methodOrType": "GET /api/native/session/:id?after=",
+      "compatReason": "Counterexample guard: when droppedFromBottom>0 and a forward reconnect page skips ahead past expected nextCursor (non-contiguous gap), PageWindowReducer.appendNewerPage must reject the gapped page and keep state unchanged.",
+      "input": {
+        "expectedNextCursor": "8192:120",
+        "gappedActualCursor": "9999:0",
+        "gappedNextCursor": "10500:0"
+      },
+      "expected": {
+        "rejectedUnchanged": true,
+        "preservesDroppedFromBottom": true,
+        "preservesNextCursor": "8192:120"
+      }
+    },
+    {
+      "id": "reconn-03-anchored-tail-refresh-gap",
+      "version": 1,
+      "category": "cross_page_reconnect",
+      "methodOrType": "GET /api/native/session/:id",
+      "compatReason": "On reconnect tail refresh while user is anchored in multi-page history and the new tail page has no overlapping block ID or cursor, PageWindowReducer.refreshTailPage must preserve older pages and mark droppedFromBottom>=1 & hasMoreNewer=true instead of jumping.",
+      "input": {
+        "olderCursor": "1000:0",
+        "prevTailCursor": "2000:0",
+        "disjointNewTailCursor": "5000:0"
+      },
+      "expected": {
+        "preservesBlockCount": 2,
+        "hasMoreNewer": true,
+        "droppedAtLeast": 1,
+        "nextCursor": "2000:0"
+      }
+    },
+    {
+      "id": "reconn-04-reset-live-epoch-isolation",
+      "version": 1,
+      "category": "cross_page_reconnect",
+      "methodOrType": "SSE reset_live",
+      "compatReason": "On reconnect/schema bump, reset_live with higher schemaEpoch clears only live:* blocks while preserving persisted blocks, and subsequent stale-epoch patches must be dropped identically on Gateway and Android.",
+      "input": {
+        "initialEpoch": 3,
+        "resetEpoch": 4,
+        "stalePatchEpoch": 3,
+        "freshPatchEpoch": 4
+      },
+      "expected": {
+        "sameEpochResetIgnored": true,
+        "higherEpochKeepsPersisted": true,
+        "stalePatchDropped": true,
+        "freshPatchAccepted": true
+      }
+    }
+  ]
+}

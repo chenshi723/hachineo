@@ -1,0 +1,33 @@
+# 文档相对链接与活跃脚本 / Lean 模型引用门禁（R-18）：
+# 仅在修改 Markdown、docs/ 或本检查脚本本身时触发，零外部依赖，数秒完成。
+name: docs
+
+on:
+  push:
+    paths: ["**.md", "docs/**", "scripts/docs-link-check*", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["**.md", "docs/**", "scripts/docs-link-check*", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docs-link-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: 文档链接与引用门禁自测
+        run: node --test scripts/docs-link-check.test.mjs
+
+      - name: 扫描仓库文档相对链接与活跃引用
+        run: node scripts/docs-link-check.mjs

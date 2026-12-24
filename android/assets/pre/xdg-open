@@ -1,0 +1,8 @@
+#!/system/bin/sh
+# 打开 http/https 链接（经 HachiNeo 前台确认后交给系统浏览器；置于 app/pre 避免被 pkg install xdg-utils 覆盖）
+if [ "$CCAPP_EXEC" = "loader" ] && [ -z "$LD_PRELOAD" ] && [ -n "$PREFIX" ] && [ -f "$PREFIX/bin/node" ] && [ -e /system/bin/linker64 ]; then
+  [ -n "$CCAPP_BIONIC_PRELOAD" ] && export LD_PRELOAD="$CCAPP_BIONIC_PRELOAD"
+  export TERMUX_EXEC__PROC_SELF_EXE="$PREFIX/bin/node"
+  exec /system/bin/linker64 "$PREFIX/bin/node" "$(dirname "$0")/../bin/cli-bridge.mjs" open-url "$@"
+fi
+exec node "$(dirname "$0")/../bin/cli-bridge.mjs" open-url "$@"

@@ -1,0 +1,86 @@
+import { test } from "node:test";
+import { DB, INTR, MARK, fixture } from "./queue-sched-fixture.mjs";
+
+const SID = "trash-retry-session";
+const INCOMPLETE = "ccapp-incomplete.json";
+const setup = `
+  const sid = ${JSON.stringify(SID)}, incomplete = ${JSON.stringify(INCOMPLETE)};
+  const meta = path.join('.ccapp-trash', sid, 'meta.json');
+  const ops = await import(new URL('sessionops.mjs', gw));
+  const { incompleteOf, markIncomplete } = await import(new URL('incomplete.mjs', gw));
+`;
+
+test("回收通知的写盘失败可以重试，不把仅在内存里的移除当作完成", (t) => {
+  for (const file of [MARK, INTR, INCOMPLETE, DB]) {
+    const f = fixture(t, { sched: true });
+    f.put(DB, { tasks: [{ id: "task", on: false, lastSid: SID, lostSid: "previous" }], monthlySeeded: true });
+    f.boot(setup + `
+      openSession(sid);
+      const keep = { id: 'keep', message: 'another session', held: true };
+      const receipt = { id: 'keep-receipt' };
+      Q.QUEUE.push(keep, { id: 'remove', sessionId: sid, message: 'fixture', held: true });
+      assert(Q.setInterrupted([receipt, { id: 'old', sessionId: sid }]));
+      assert(markIncomplete(sid, 'old'));
+      assert(Q.publishState());
+      const file = ${JSON.stringify(file)}, before = fs.readFileSync(file, 'utf8');
+      const undo = failingRename((dest) => dest === file);
+      assert.throws(() => ops.trashSession(sid), undefined, file);
+      assert.equal(get(meta).tx.phase, 'notify', file);
+      assert.equal(fs.readFileSync(file, 'utf8'), before, file);
+      assert.deepEqual(Q.QUEUE, [keep]);
+      assert.deepEqual(Q.INTERRUPTED, [receipt]);
+      assert.equal(incompleteOf(sid), null);
+      if (file === DB) {
+        assert.equal(S.DB.tasks[0].lastSid, sid);
+        assert.equal(S.DB.tasks[0].lostSid, 'previous');
+      }
+      assert.throws(() => ops.restoreSession(sid), undefined, file);
+      assert.equal(get(meta).tx.phase, 'notify', file);
+      undo();
+      ops.recoverTrash();
+      assert.equal(get(meta).tx.phase, 'ready', file);
+      assert.deepEqual(get(MARK).queue, [keep]);
+      assert.deepEqual(get(INTR), [receipt]);
+      assert.equal(get(incomplete)[sid], undefined);
+      assert.equal(get(DB).tasks[0].lostSid, sid);
+      assert.equal(get(DB).tasks[0].lastSid, null);
+      assert(ops.restoreSession(sid).ok);
+    `);
+  }
+});
+
+test("重启会落盘清除回收会话的旧中断记录，恢复后不会回来", (t) => {
+  for (const queueFirst of [false, true]) {
+    const f = fixture(t, { queueFirst });
+    f.boot(setup + `
+      openSession(sid);
+      assert(Q.setInterrupted([{ id: 'old', sessionId: sid }]));
+      const rename = fs.renameSync;
+      fs.renameSync = (a, b) => {
+        rename(a, b);
+        if (path.relative(process.cwd(), b) === meta && get(meta).tx.phase === 'notify') process.exit(0);
+      };
+      ops.trashSession(sid);
+      assert.fail('没在通知落盘后停止');
+    `);
+    f.boot(setup + `
+      assert.equal(get(meta).tx.phase, 'notify');
+      assert.equal(get(INTR)[0].sessionId, sid);
+      // HachiNeo：login.mjs 为发订阅档位事件 import 了 bus.mjs（ACP 适配 c1bea1e），
+      // providers 先加载时 queue 也经 login→bus 提前进入，sessions/sessionops 已求值完毕，
+      // 加载时 sessionGone 过滤就能跑，旧卡两种顺序都不会进内存；上游无此边，先加载
+      // providers 时 queue 在 sessionops 求值中途跑，SID_RE/TRASH_DIR 尚在 TDZ，过滤抛错才留卡。
+      assert.deepEqual(Q.INTERRUPTED.map((e) => e.id), []);
+      ops.recoverTrash({ hooks: false });
+      Q.recoverRunMark();
+      // 内存里没留卡时通知清理无物可清：重注一张旧卡，仍由这次通知清理覆盖到。
+      assert(Q.setInterrupted([{ id: 'old', sessionId: sid }]));
+      ops.recoverTrash();
+      assert.equal(get(meta).tx.phase, 'ready');
+      assert.deepEqual(Q.INTERRUPTED, []);
+      assert.equal(fs.existsSync(INTR), false);
+      assert(ops.restoreSession(sid).ok);
+    `);
+    f.boot(`assert.deepEqual(Q.INTERRUPTED, []);`);
+  }
+});

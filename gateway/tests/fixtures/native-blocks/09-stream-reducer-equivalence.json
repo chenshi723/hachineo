@@ -1,0 +1,764 @@
+{
+  "name": "09-stream-reducer-equivalence",
+  "kind": "stream_equivalence",
+  "runId": "r9",
+  "sessionId": "s9",
+  "fullMarkdown": "## 性能优化总结\n\n第一段含 `RegionIterator` 与 **零 GC** 说明。\n\n```java\npublic final class Demo {\n    int run() { return 144; }\n}\n```\n\n| 项 | 值 |\n|---|---:|\n| FPS | 144 |\n| Frame | 6.94ms |\n\n- 步骤一\n- 步骤二\n\n> 最终结论：丝滑流畅。",
+  "events": [
+    {
+      "type": "run_start",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "给我总结"
+    },
+    {
+      "type": "delta",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "## 性能优化"
+    },
+    {
+      "type": "delta",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "总结\n\n第一段含 `Region"
+    },
+    {
+      "type": "delta",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "Iterator` 与 **零 GC** 说明。\n\n```ja"
+    },
+    {
+      "type": "delta",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "va\npublic final class Demo {\n"
+    },
+    {
+      "type": "delta",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "    int run() { return 144; }\n}\n```\n\n| 项 | 值 |\n|---|---:|\n| FPS | 144 |\n"
+    },
+    {
+      "type": "delta",
+      "runId": "r9",
+      "sessionId": "s9",
+      "text": "| Frame | 6.94ms |\n\n- 步骤一\n- 步骤二\n\n> 最终结论：丝滑流畅。"
+    },
+    {
+      "type": "run_end",
+      "runId": "r9",
+      "sessionId": "s9",
+      "aborted": false
+    }
+  ],
+  "expectedPatches": [
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:u0",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r9:u0:head",
+          "msgId": "live:r9:u0",
+          "role": "user",
+          "type": "msg_header",
+          "label": "你",
+          "badge": "",
+          "streaming": false
+        },
+        {
+          "blockId": "live:r9:u0:b0",
+          "msgId": "live:r9:u0",
+          "role": "user",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "给我总结",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:u0:foot",
+          "msgId": "live:r9:u0",
+          "role": "user",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "给我总结",
+          "streaming": false
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:head",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "msg_header",
+          "label": "Antigravity",
+          "badge": "",
+          "streaming": true
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b0",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "性能优化",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b0",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "性能优化总结",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:a1:s0b1",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第一段含 Region",
+          "spans": [
+            {
+              "s": 5,
+              "e": 11,
+              "k": "code",
+              "a": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 2,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b0",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "性能优化总结",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:a1:s0b1",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第一段含 RegionIterator 与 零 GC 说明。",
+          "spans": [
+            {
+              "s": 5,
+              "e": 19,
+              "k": "code",
+              "a": ""
+            },
+            {
+              "s": 22,
+              "e": 26,
+              "k": "bold",
+              "a": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 2,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b1",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "第一段含 RegionIterator 与 零 GC 说明。",
+          "spans": [
+            {
+              "s": 5,
+              "e": 19,
+              "k": "code",
+              "a": ""
+            },
+            {
+              "s": 22,
+              "e": 26,
+              "k": "bold",
+              "a": ""
+            }
+          ]
+        },
+        {
+          "blockId": "live:r9:a1:s0b2",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "code",
+          "lang": "java",
+          "code": "public final class Demo {\n",
+          "tokens": [
+            {
+              "s": 0,
+              "e": 6,
+              "c": "keyword"
+            },
+            {
+              "s": 7,
+              "e": 12,
+              "c": "keyword"
+            },
+            {
+              "s": 13,
+              "e": 18,
+              "c": "keyword"
+            },
+            {
+              "s": 19,
+              "e": 23,
+              "c": "type"
+            }
+          ],
+          "closed": false,
+          "lineCount": 2,
+          "truncated": false
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 3,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b2",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "code",
+          "lang": "java",
+          "code": "public final class Demo {\n    int run() { return 144; }\n}",
+          "tokens": [
+            {
+              "s": 0,
+              "e": 6,
+              "c": "keyword"
+            },
+            {
+              "s": 7,
+              "e": 12,
+              "c": "keyword"
+            },
+            {
+              "s": 13,
+              "e": 18,
+              "c": "keyword"
+            },
+            {
+              "s": 19,
+              "e": 23,
+              "c": "type"
+            },
+            {
+              "s": 30,
+              "e": 33,
+              "c": "type"
+            },
+            {
+              "s": 34,
+              "e": 37,
+              "c": "title"
+            },
+            {
+              "s": 37,
+              "e": 39,
+              "c": "variable"
+            },
+            {
+              "s": 42,
+              "e": 48,
+              "c": "keyword"
+            },
+            {
+              "s": 49,
+              "e": 52,
+              "c": "number"
+            }
+          ],
+          "closed": true,
+          "lineCount": 3,
+          "truncated": false
+        },
+        {
+          "blockId": "live:r9:a1:s0b3",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "table",
+          "headers": [
+            "项",
+            "值"
+          ],
+          "rows": [
+            [
+              "FPS",
+              "144"
+            ]
+          ],
+          "alignments": [
+            "left",
+            "right"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 4,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b3",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "table",
+          "headers": [
+            "项",
+            "值"
+          ],
+          "rows": [
+            [
+              "FPS",
+              "144"
+            ],
+            [
+              "Frame",
+              "6.94ms"
+            ]
+          ],
+          "alignments": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "blockId": "live:r9:a1:s0b4",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "list",
+          "level": 0,
+          "indent": 0,
+          "marker": "•",
+          "checked": false,
+          "text": "步骤一",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:a1:s0b5",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "list",
+          "level": 0,
+          "indent": 0,
+          "marker": "•",
+          "checked": false,
+          "text": "步骤二",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:a1:s0b6",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "quote",
+          "level": 1,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "最终结论：丝滑流畅。",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 5,
+      "deleteCount": 3,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:s0b4",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "list",
+          "level": 0,
+          "indent": 0,
+          "marker": "•",
+          "checked": false,
+          "text": "步骤一",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:a1:s0b5",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "list",
+          "level": 0,
+          "indent": 0,
+          "marker": "•",
+          "checked": false,
+          "text": "步骤二",
+          "spans": []
+        },
+        {
+          "blockId": "live:r9:a1:s0b6",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "quote",
+          "level": 1,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "最终结论：丝滑流畅。",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r9:a1:head",
+      "patch": {
+        "streaming": false
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s9",
+      "runId": "r9",
+      "msgId": "live:r9:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 8,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r9:a1:foot",
+          "msgId": "live:r9:a1",
+          "role": "assistant",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "## 性能优化总结\n\n第一段含 `RegionIterator` 与 **零 GC** 说明。\n\n```java\npublic final class Demo {\n    int run() { return 144; }\n}\n```\n\n| 项 | 值 |\n|---|---:|\n| FPS | 144 |\n| Frame | 6.94ms |\n\n- 步骤一\n- 步骤二\n\n> 最终结论：丝滑流畅。",
+          "streaming": false
+        }
+      ]
+    }
+  ],
+  "expectedBlocks": [
+    {
+      "blockId": "live:r9:u0:head",
+      "msgId": "live:r9:u0",
+      "role": "user",
+      "type": "msg_header",
+      "label": "你",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r9:u0:b0",
+      "msgId": "live:r9:u0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "给我总结",
+      "spans": []
+    },
+    {
+      "blockId": "live:r9:u0:foot",
+      "msgId": "live:r9:u0",
+      "role": "user",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "给我总结",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r9:a1:head",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "msg_header",
+      "label": "Antigravity",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r9:a1:s0b0",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "heading",
+      "level": 2,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "性能优化总结",
+      "spans": []
+    },
+    {
+      "blockId": "live:r9:a1:s0b1",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "第一段含 RegionIterator 与 零 GC 说明。",
+      "spans": [
+        {
+          "s": 5,
+          "e": 19,
+          "k": "code",
+          "a": ""
+        },
+        {
+          "s": 22,
+          "e": 26,
+          "k": "bold",
+          "a": ""
+        }
+      ]
+    },
+    {
+      "blockId": "live:r9:a1:s0b2",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "code",
+      "lang": "java",
+      "code": "public final class Demo {\n    int run() { return 144; }\n}",
+      "tokens": [
+        {
+          "s": 0,
+          "e": 6,
+          "c": "keyword"
+        },
+        {
+          "s": 7,
+          "e": 12,
+          "c": "keyword"
+        },
+        {
+          "s": 13,
+          "e": 18,
+          "c": "keyword"
+        },
+        {
+          "s": 19,
+          "e": 23,
+          "c": "type"
+        },
+        {
+          "s": 30,
+          "e": 33,
+          "c": "type"
+        },
+        {
+          "s": 34,
+          "e": 37,
+          "c": "title"
+        },
+        {
+          "s": 37,
+          "e": 39,
+          "c": "variable"
+        },
+        {
+          "s": 42,
+          "e": 48,
+          "c": "keyword"
+        },
+        {
+          "s": 49,
+          "e": 52,
+          "c": "number"
+        }
+      ],
+      "closed": true,
+      "lineCount": 3,
+      "truncated": false
+    },
+    {
+      "blockId": "live:r9:a1:s0b3",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "table",
+      "headers": [
+        "项",
+        "值"
+      ],
+      "rows": [
+        [
+          "FPS",
+          "144"
+        ],
+        [
+          "Frame",
+          "6.94ms"
+        ]
+      ],
+      "alignments": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "blockId": "live:r9:a1:s0b4",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "list",
+      "level": 0,
+      "indent": 0,
+      "marker": "•",
+      "checked": false,
+      "text": "步骤一",
+      "spans": []
+    },
+    {
+      "blockId": "live:r9:a1:s0b5",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "list",
+      "level": 0,
+      "indent": 0,
+      "marker": "•",
+      "checked": false,
+      "text": "步骤二",
+      "spans": []
+    },
+    {
+      "blockId": "live:r9:a1:s0b6",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "quote",
+      "level": 1,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "最终结论：丝滑流畅。",
+      "spans": []
+    },
+    {
+      "blockId": "live:r9:a1:foot",
+      "msgId": "live:r9:a1",
+      "role": "assistant",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "## 性能优化总结\n\n第一段含 `RegionIterator` 与 **零 GC** 说明。\n\n```java\npublic final class Demo {\n    int run() { return 144; }\n}\n```\n\n| 项 | 值 |\n|---|---:|\n| FPS | 144 |\n| Frame | 6.94ms |\n\n- 步骤一\n- 步骤二\n\n> 最终结论：丝滑流畅。",
+      "streaming": false
+    }
+  ]
+}

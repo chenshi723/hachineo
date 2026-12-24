@@ -1,0 +1,158 @@
+# 开发工具包：从 Termux 官方仓库构建，发布到 Release。
+# 推 tag devkit-YYYY.MM.DD 触发；App 按 devkit-sources.txt 里钉的 tag 下载。
+# 测试版（旧 cccodroid-test / cc.codtest 概念已废弃）：在 test 分支上手动运行，填 target、tag=testkit-YYYY.MM.DD，发成预发布。
+# 测试版的 tag 不能以 devkit- 开头 —— 正式版的更新检查会挑版本最高的 devkit-*，挑到别的包名的就会报"需要更新版本"。
+# 在公开 CI 上构建，任何人都能复现、核对每个包的来源（见 devkit.lock.json / SBOM.tsv）。
+name: devkit
+
+on:
+  push:
+    tags: ['devkit-*']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 包名（10 个字符）
+        default: ha.chi.neo
+      tag:
+        description: 要发布的 tag（留空只构建不发布；测试版用 testkit-YYYY.MM.DD）
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    # 签名钥匙 INDEX_SIGNING_KEY 只存在这个 Environment 里（不放仓库级 secret）：每次跑都要维护者在 Actions 页点批准，
+    # 别的工作流引用不到它。环境的部署规则只放行 devkit-* tag 和 test 分支（测试工具包从那里手动跑）（审计 M-2b）
+    environment: devkit-release
+    env:
+      T: ${{ inputs.target || 'ha.chi.neo' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5
+        with:
+          go-version: '1.27.5'
+
+      - name: 自检 plan 记录、许可证投影与归档重定位纯变换
+        run: node --test devkit/plan-records.test.mjs devkit/zip-relocate.test.mjs
+
+      # 先出模块划分（冻结这一刻的包记录），整包和各块都按它打 —— 同一个 Release 一定出自同一份快照
+      - name: 模块划分
+        run: node devkit/devkit.mjs modules --out out
+
+      # Go 使用同一冻结 plan 的 Termux 源码包重建；Ubuntu 只交叉编译回归，Android/arm64 运行测试须在本机另行执行。
+      # make.bash 在 CGO_ENABLED=1 下会经 cmd/dist checkCC() 探查 CC_FOR_TARGET=aarch64-linux-android-clang，
+      # 临时将 runner 预装 Android NDK 的 aarch64-linux-android*-clang(++) 暴露到 PATH（实际工具链产物仍由 toolenv 保持 CGO_ENABLED=0 内部链接）。
+      - name: 重建 Go android/arm64（runtime argv 修正 + loader 回退）
+        run: |
+          NDK_ROOT="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          if [ -z "$NDK_ROOT" ] && [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/ndk" ]; then
+            NDK_ROOT=$(ls -d "$ANDROID_SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1)
+          fi
+          NDK_BIN="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CC_TGT=$(ls "$NDK_BIN"/aarch64-linux-android24-clang "$NDK_BIN"/aarch64-linux-android26-clang "$NDK_BIN"/aarch64-linux-android*-clang 2>/dev/null | head -n 1)
+          CXX_TGT="${CC_TGT}++"
+          [ -x "$CC_TGT" ] && [ -x "$CXX_TGT" ] || { echo "✗ 找不到 Android NDK aarch64-linux-android*-clang（NDK_ROOT=$NDK_ROOT）"; exit 1; }
+          mkdir -p out/ndk-bin
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$CC_TGT" > out/ndk-bin/aarch64-linux-android-clang
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$CXX_TGT" > out/ndk-bin/aarch64-linux-android-clang++
+          chmod +x out/ndk-bin/aarch64-linux-android-clang out/ndk-bin/aarch64-linux-android-clang++
+          PATH="$PWD/out/ndk-bin:$PATH" node devkit/go-rebuild.mjs --plan out/modules.plan.json --cache cache --out out/go-overlay --compile-only
+          rm -rf out/ndk-bin
+          cp out/go-overlay/rebuild-info.json out/go-rebuild-info.json
+
+      - name: 释放 runner 磁盘空间（NDK 已用完）
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: 构建整包（下载 .deb → 校验 → 等长改前缀 → tar → gzip）
+        run: |
+          node devkit/devkit.mjs build --target "$T" --plan out/modules.plan.json --out out --cache cache --go-overlay out/go-overlay
+          rm -f out/devkit-*.tar
+
+      # 0.3.9 起的 App 认 modules.json，按块装；旧 App 继续用上面的整包
+      - name: 构建各模块（deb 已在缓存里）
+        run: |
+          node devkit/devkit.mjs modules --plan out/modules.plan.json --build --rm-tar --target "$T" --out out/modules --cache cache --go-overlay out/go-overlay
+          rm -f out/modules/*.tar
+          cp out/modules.plan.json out/modules/
+
+      # modules.json 签名（和组件索引同一把钥匙）：App 更新工具包时验它，对不上就退回整包
+      # 同样先写上 release：旧版清单搬到新 tag 下冒充新版过不去（审查 10-29 第六份 中1）
+      - name: 签名 modules.json
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+          REL: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+        run: |
+          node -e 'const fs=require("fs"),f="out/modules/modules.json",j=JSON.parse(fs.readFileSync(f,"utf8"));j.release=process.env.REL||"";fs.writeFileSync(f,JSON.stringify(j,null,2))'
+          node scripts/sign-modules.mjs out/modules/modules.json
+
+      # 整包清单也签（审查 H3）：不是 APK 钉的那版、又没有验得过的签名，App 就不装整包。
+      # 签之前写上属于哪个 Release（release 字段）：App 核对它和下载地址里的 tag 一致，
+      # 旧版清单连同签名原样搬到新 tag 下冒充新版就过不去（审查 10-29 中2）
+      - name: 签名 devkit.lock.json
+        env:
+          INDEX_SIGNING_KEY: ${{ secrets.INDEX_SIGNING_KEY }}
+          REL: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag }}
+        run: |
+          node -e 'const fs=require("fs"),f="out/devkit.lock.json",j=JSON.parse(fs.readFileSync(f,"utf8"));j.release=process.env.REL||"";fs.writeFileSync(f,JSON.stringify(j,null,2))'
+          node scripts/sign-modules.mjs out/devkit.lock.json
+
+      # 「经加载器」（targetSdk 36）的 APK 要从这个 glibc 包里抽 ld.so（devkit.mjs ldso）。Termux 仓库在 glibc 升版后会删掉旧包，
+      # 所以随 Release 存一份，锁文件里的 sha256 照样核
+      - name: 留存 glibc 包
+        run: |
+          G=$(node -p "require('path').basename(require('./out/devkit.lock.json').packages.find((p) => p.name === 'glibc').file).replace(/:/g, '%3a')")
+          cp "cache/$G" out/glibc.deb
+
+      - name: 发布
+        if: startsWith(github.ref, 'refs/tags/devkit-') || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag }}"; [ -n "$TAG" ] || TAG="${GITHUB_REF#refs/tags/}"
+          case "$T:$TAG" in ha.chi.neo:devkit-*) PRE="" ;; ha.chi.neo:*) echo "正式包名的 tag 要以 devkit- 开头"; exit 1 ;;
+            *:devkit-*) echo "别的包名不能用 devkit- 开头的 tag（正式版会挑到它）"; exit 1 ;; *) PRE="--prerelease" ;; esac
+          GZ_SHA=$(node -p "require('./out/devkit.lock.json').gz.sha256")
+          SNAP=$(node -p "require('./out/devkit.lock.json').snapshot")
+          N=$(node -p "require('./out/devkit.lock.json').packages.length")
+          cat > notes.md <<NOTES
+          **简体中文** · [English](#english)
+
+          HachiNeo 开发工具包（$N 个组件），取自 Termux 官方仓库；除 Go 按仓库内补丁从对应源码重建外，仅做等长前缀改写（com.termux → $T）。
+
+          - 仓库快照：$SNAP
+          - \`devkit-$T.tar.gz\` sha256：\`$GZ_SHA\`
+          - 每个组件的版本、哈希、构建配方：\`devkit.lock.json\` / \`SBOM.tsv\`
+          - Go 重建的原 deb、补丁与逐文件哈希证明：\`go-rebuild-info.json\`
+          - 模块化（按需装）：\`modules.json\` 列出各模块与 sha256，各块 \`devkit-<模块>-$T.tar.gz\`
+
+          **源码**：各组件按其自身许可证分发（含 GPL 等）。构建配方见 [termux-packages](https://github.com/termux/termux-packages)，
+          上游源码地址见各配方的 \`build.sh\`；需要本版本对应源码副本的，请在 Issues 中提出。
+
+          ---
+
+          ## English
+
+          HachiNeo toolchain ($N components) taken from the official Termux repositories. Go is rebuilt from the matching sources with the in-repository patch; all other components only receive same-length prefix relocation (com.termux → $T).
+
+          - Repository snapshot: $SNAP
+          - \`devkit-$T.tar.gz\` sha256: \`$GZ_SHA\`
+          - Version, hash and build recipe of every component: \`devkit.lock.json\` / \`SBOM.tsv\`
+          - Go rebuild provenance (original deb, patch and per-file hashes): \`go-rebuild-info.json\`
+          - Modular (installs on demand): \`modules.json\` lists the modules and their sha256; one \`devkit-<module>-$T.tar.gz\` per module
+
+          **Source**: each component is distributed under its own license (including GPL). Build recipes are in [termux-packages](https://github.com/termux/termux-packages),
+          and each recipe's \`build.sh\` names the upstream source; if you need a copy of the source matching this release, ask in Issues.
+          NOTES
+          gh release create "$TAG" $PRE --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md \
+            out/devkit-$T.tar.gz out/devkit.lock.json out/devkit.lock.json.sig out/SBOM.tsv out/go-rebuild-info.json \
+            out/modules/*.tar.gz out/modules/module-*.lock.json out/modules/SBOM-*.tsv out/modules/modules.json out/modules/modules.json.sig out/glibc.deb

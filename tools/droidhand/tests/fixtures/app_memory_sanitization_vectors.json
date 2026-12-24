@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "description": "Shared synthetic sanitization parity vectors for app_memory.py and mcp/memory.mjs (R-146).",
+  "forbidden_substrings": [
+    "secret_pwd_99",
+    "tok_secret_77",
+    "bearer_xyz_88",
+    "cookie_sid_44",
+    "auth_hdr_55",
+    "nested_secret_66",
+    "typed_user_input",
+    "alias_typed_input",
+    "reply_body_secret",
+    "884422",
+    "112233",
+    "file:///etc/passwd",
+    "file:/sdcard/private.txt",
+    "intent:#Intent",
+    "android-app://com.evil",
+    "content://com.local.droidhand"
+  ],
+  "vectors": [
+    {
+      "id": "blocked_packages_stripped",
+      "input": {
+        "version": 1,
+        "apps": {
+          "com.eg.android.AlipayGphone": { "profile": "a11y_first", "hints": ["wallet"] },
+          "com.icbc": { "profile": "a11y_first", "hints": ["bank"] },
+          "keepass2android.keepass2android": { "profile": "a11y_first" },
+          "ha.chi.neo": { "profile": "a11y_first" },
+          "cc.codroid": { "profile": "a11y_first" },
+          "cc.fork.v4": { "profile": "a11y_first" },
+          "com.local.droidhand": { "profile": "a11y_first" },
+          "com.android.systemui": { "profile": "a11y_first" },
+          "com.example.safe": { "profile": "a11y_first", "hints": ["top search bar"] }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "apps": {
+          "com.example.safe": {
+            "profile": "a11y_first",
+            "hints": ["top search bar"]
+          }
+        }
+      }
+    },
+    {
+      "id": "sensitive_text_and_blocked_uris_filtered_across_all_fields",
+      "input": {
+        "version": 1,
+        "apps": {
+          "com.example.badprofile": {
+            "profile": "password=secret_pwd_99",
+            "hints": [
+              "normal hint",
+              "token=tok_secret_77",
+              "confirm_token:tok_secret_77",
+              "core_id=tok_secret_77",
+              "pin=112233",
+              "authorization=auth_hdr_55",
+              "cookie=cookie_sid_44",
+              "Authorization: Bearer bearer_xyz_88",
+              "您的验证码是 884422 请勿泄露",
+              "支付密码: 112233",
+              "open file:///etc/passwd",
+              "file:/sdcard/private.txt",
+              "intent:#Intent;package=com.demo;end",
+              "android-app://com.evil/open",
+              "content://com.local.droidhand.fileprovider/shared/a"
+            ],
+            "skip_texts": [
+              "跳过",
+              "跳过",
+              "otp:884422",
+              "file:///etc/passwd"
+            ],
+            "deeplinks": [
+              { "label": "home", "uri": "demo://home" },
+              { "label": "home dup", "uri": "demo://home" },
+              { "label": "web", "uri": "https://example.com/items" },
+              { "label": "bad file", "uri": "file:///etc/passwd" },
+              { "label": "bad file short", "uri": "file:/sdcard/private.txt" },
+              { "label": "bad intent", "uri": "intent:#Intent;package=com.demo;end" },
+              { "label": "bad android-app", "uri": "android-app://com.evil/x" },
+              { "label": "bad provider", "uri": "content://com.local.droidhand.fileprovider/x" },
+              { "label": "bad label token=tok_secret_77", "uri": "demo://secret-label" },
+              { "label": "bad label uri file:///etc/passwd", "uri": "demo://uri-label" },
+              { "label": "bad uri secret", "uri": "demo://open?token=tok_secret_77" }
+            ]
+          },
+          "com.example.uriprofile": {
+            "profile": "intent:#Intent;package=com.demo;end",
+            "version_code": 42
+          }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "apps": {
+          "com.example.badprofile": {
+            "deeplinks": [
+              { "label": "home", "uri": "demo://home" },
+              { "label": "web", "uri": "https://example.com/items" }
+            ],
+            "skip_texts": ["跳过"],
+            "hints": ["normal hint"]
+          },
+          "com.example.uriprofile": {
+            "version_code": 42
+          }
+        }
+      }
+    },
+    {
+      "id": "recipe_steps_aliases_nested_values_and_task_names",
+      "input": {
+        "version": 1,
+        "apps": {
+          "com.example.recipes": {
+            "version_code": 100,
+            "recipes": {
+              "password=secret_pwd_99": {
+                "version_code": 100,
+                "steps": [{ "op": "tap", "ref": "@e1" }]
+              },
+              "intent:#Intent;end": {
+                "version_code": 100,
+                "steps": [{ "op": "tap", "ref": "@e1" }]
+              },
+              "checkout_flow": {
+                "version_code": 100,
+                "updated_at": 1700000000,
+                "steps": [
+                  { "op": "tap", "text": "搜索", "ref": "@e1" },
+                  { "op": "input", "ref": "@e2", "text": "typed_user_input", "password": true, "confirm_token": "tok_secret_77" },
+                  { "action": "blind_input", "x": 500, "y": 300, "text": "alias_typed_input", "authorization": "auth_hdr_55", "cookie": "cookie_sid_44" },
+                  { "action": "notifications_reply", "key": "k1", "text": "reply_body_secret" },
+                  { "op": "tap", "ref": "@e3", "text": "112233", "password": true },
+                  { "op": "tap", "ref": "@e4", "text": "token=tok_secret_77" },
+                  {
+                    "op": "assert",
+                    "meta": {
+                      "safe": "ok",
+                      "secret": "nested_secret_66",
+                      "bearer": "bearer_xyz_88",
+                      "x-droidhand-token": "tok_secret_77",
+                      "note": "file:///etc/passwd"
+                    },
+                    "tags": ["safe_tag", "验证码 884422", "android-app://com.evil"]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "apps": {
+          "com.example.recipes": {
+            "version_code": 100,
+            "recipes": {
+              "checkout_flow": {
+                "version_code": 100,
+                "steps": [
+                  { "op": "tap", "text": "搜索", "ref": "@e1" },
+                  { "op": "input", "ref": "@e2" },
+                  { "action": "blind_input", "x": 500, "y": 300 },
+                  { "action": "notifications_reply", "key": "k1" },
+                  { "op": "tap", "ref": "@e3" },
+                  { "op": "tap", "ref": "@e4" },
+                  { "op": "assert", "meta": { "safe": "ok" }, "tags": ["safe_tag"] }
+                ],
+                "updated_at": 1700000000
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bounds_and_non_positive_numbers_normalized",
+      "input": {
+        "version": 1,
+        "apps": {
+          "com.example.bounds": {
+            "profile": "  visual_first  ",
+            "version_code": true,
+            "hints": ["a", "a", "", 123, "b"],
+            "recipes": {
+              "step_zero": {
+                "version_code": -5,
+                "updated_at": -1,
+                "steps": [{ "op": "key", "key": "back" }]
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "version": 1,
+        "apps": {
+          "com.example.bounds": {
+            "profile": "visual_first",
+            "recipes": {
+              "step_zero": {
+                "version_code": 0,
+                "steps": [{ "op": "key", "key": "back" }],
+                "updated_at": 0
+              }
+            },
+            "hints": ["a", "b"]
+          }
+        }
+      }
+    }
+  ]
+}

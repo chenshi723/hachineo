@@ -1,0 +1,150 @@
+{
+  "contractId": "repair-state",
+  "schemaVersion": 1,
+  "description": "Stage 5 S0 cross-end contract vectors aligned with verifyCodexGeneration / CodexGenerationStore.VerificationResult and UpdaterRepairGuard.",
+  "vectors": [
+    {
+      "id": "rs-01-success-ok-full",
+      "kind": "success",
+      "description": "Full verification passed cleanly with zero repair attempts.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "generationId": "729deee8b131b03e54c2e25fc7432cdda8955d6390d8ebe44a6f3c1e06300397",
+        "expectedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "level": "full",
+        "state": "ok",
+        "guardState": "uptodate",
+        "reason": "",
+        "checkedAt": 1797724800000,
+        "verifierRev": 2,
+        "hasFullFailureEvidence": false,
+        "repairAttempts24h": 0,
+        "maxAutoRepairs24h": 2,
+        "repairLoopBlocked": false,
+        "lastFullFailureAtMs": 0
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "rs-02-success-loop-blocked",
+      "kind": "success",
+      "description": "Same-generation automatic repair cap reached (2/2) with damaged verify state, error guardState, and repairLoopBlocked=true.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "generationId": "729deee8b131b03e54c2e25fc7432cdda8955d6390d8ebe44a6f3c1e06300397",
+        "expectedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "level": "full",
+        "state": "damaged",
+        "guardState": "error",
+        "reason": "sha256_mismatch",
+        "checkedAt": 1797728400000,
+        "verifierRev": 2,
+        "hasFullFailureEvidence": true,
+        "repairAttempts24h": 2,
+        "maxAutoRepairs24h": 2,
+        "repairLoopBlocked": true,
+        "lastFullFailureAtMs": 1797728400000
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "rs-03-missing-expected-digest",
+      "kind": "missing_field",
+      "description": "Missing expectedDigest must be rejected so repair state cannot unbind from artifact identity.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "generationId": "729deee8b131b03e54c2e25fc7432cdda8955d6390d8ebe44a6f3c1e06300397",
+        "level": "full",
+        "state": "ok",
+        "guardState": "uptodate",
+        "reason": "",
+        "checkedAt": 1797724800000,
+        "verifierRev": 2,
+        "hasFullFailureEvidence": false,
+        "repairAttempts24h": 0,
+        "maxAutoRepairs24h": 2,
+        "repairLoopBlocked": false,
+        "lastFullFailureAtMs": 0
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_MISSING_FIELD"
+    },
+    {
+      "id": "rs-04-unknown-version",
+      "kind": "unknown_version",
+      "description": "Unsupported schemaVersion=3 must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 3,
+        "generationId": "729deee8b131b03e54c2e25fc7432cdda8955d6390d8ebe44a6f3c1e06300397",
+        "expectedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "level": "full",
+        "state": "ok",
+        "guardState": "uptodate",
+        "reason": "",
+        "checkedAt": 1797724800000,
+        "verifierRev": 2,
+        "hasFullFailureEvidence": false,
+        "repairAttempts24h": 0,
+        "maxAutoRepairs24h": 2,
+        "repairLoopBlocked": false,
+        "lastFullFailureAtMs": 0
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_UNKNOWN_VERSION"
+    },
+    {
+      "id": "rs-05-corrupted-quick-clears-full-fail",
+      "kind": "corrupted_input",
+      "description": "Quick verification cannot clear recorded full-verify failure evidence or restore guardState to uptodate.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "generationId": "729deee8b131b03e54c2e25fc7432cdda8955d6390d8ebe44a6f3c1e06300397",
+        "expectedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "level": "quick",
+        "state": "ok",
+        "guardState": "uptodate",
+        "reason": "",
+        "checkedAt": 1797729000000,
+        "verifierRev": 2,
+        "hasFullFailureEvidence": false,
+        "repairAttempts24h": 1,
+        "maxAutoRepairs24h": 2,
+        "repairLoopBlocked": false,
+        "lastFullFailureAtMs": 1797728400000
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    },
+    {
+      "id": "rs-06-corrupted-negative-attempts",
+      "kind": "corrupted_input",
+      "description": "Negative repairAttempts24h and unknown verify state enum must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "generationId": "729deee8b131b03e54c2e25fc7432cdda8955d6390d8ebe44a6f3c1e06300397",
+        "expectedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "level": "full",
+        "state": "magic_ok",
+        "guardState": "uptodate",
+        "reason": "",
+        "checkedAt": 1797724800000,
+        "verifierRev": 2,
+        "hasFullFailureEvidence": false,
+        "repairAttempts24h": -1,
+        "maxAutoRepairs24h": 2,
+        "repairLoopBlocked": false,
+        "lastFullFailureAtMs": 0
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    }
+  ]
+}

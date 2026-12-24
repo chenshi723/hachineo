@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "description": "Offline manifest aligning Android native C sources (7 sources -> 8 compiled libcc*.so), separate prebuilt libcc7zz.so, native helper script, and derived glibc loader across scripts/build.sh and Env.java (R-103).",
+  "compiled": [
+    {
+      "output": "libccenosys.so",
+      "source": "android/native/seccomp-enosys.c",
+      "variant": "glibc",
+      "kind": "shared-preload",
+      "requiredFlags": ["-shared", "-fPIC", "-nostdlib"],
+      "forbiddenFlags": ["-DBIONIC"],
+      "envVars": ["CCAPP_GLIBC_PRELOAD"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "android/assets/bin/rg"
+      ]
+    },
+    {
+      "output": "libccenosysrun.so",
+      "source": "android/native/seccomp-enosys-run.c",
+      "variant": "default",
+      "kind": "executable",
+      "requiredFlags": ["-O2"],
+      "forbiddenFlags": ["-shared", "-nostdlib"],
+      "envVars": ["CCAPP_ENOSYS_RUN"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "android/assets/bin/enosys-run"
+      ]
+    },
+    {
+      "output": "libccptyhost.so",
+      "source": "android/native/ptyhost.c",
+      "variant": "default",
+      "kind": "executable",
+      "requiredFlags": ["-O2"],
+      "forbiddenFlags": ["-shared", "-nostdlib"],
+      "envVars": ["CCAPP_PTYHOST"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "gateway/gw/terminal.mjs"
+      ]
+    },
+    {
+      "output": "libccexecshim.so",
+      "source": "android/native/exec-shim.c",
+      "variant": "glibc",
+      "kind": "shared-preload",
+      "requiredFlags": ["-shared", "-fPIC", "-nostdlib"],
+      "forbiddenFlags": ["-DBIONIC", "-ldl"],
+      "envVars": ["CCAPP_GLIBC_PRELOAD"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java"
+      ]
+    },
+    {
+      "output": "libccexecshimb.so",
+      "source": "android/native/exec-shim.c",
+      "variant": "bionic",
+      "kind": "shared-preload",
+      "requiredFlags": ["-DBIONIC", "-shared", "-fPIC", "-ldl"],
+      "forbiddenFlags": ["-nostdlib"],
+      "envVars": ["CCAPP_BIONIC_PRELOAD", "LD_PRELOAD"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java"
+      ]
+    },
+    {
+      "output": "libccrun.so",
+      "source": "android/native/loader-run.c",
+      "variant": "default",
+      "kind": "executable",
+      "requiredFlags": ["-O2"],
+      "forbiddenFlags": ["-shared", "-nostdlib"],
+      "envVars": ["CCAPP_LOADER_RUN"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "gateway/gw/loader-bin.mjs",
+        "android/assets/bin/agy",
+        "android/assets/bin/codex"
+      ]
+    },
+    {
+      "output": "libccnodump.so",
+      "source": "android/native/nodump.c",
+      "variant": "dual-libc",
+      "kind": "shared-preload",
+      "requiredFlags": ["-shared", "-fPIC", "-nostdlib"],
+      "forbiddenFlags": ["-DBIONIC"],
+      "envVars": ["CCAPP_GLIBC_PRELOAD"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "android/java/ha/chi/neo/GatewayService.java"
+      ]
+    },
+    {
+      "output": "libccstaticrun.so",
+      "source": "android/native/static-run.c",
+      "variant": "static-pie",
+      "kind": "executable",
+      "requiredFlags": [
+        "-nostdlib",
+        "-static-pie",
+        "-fPIE",
+        "-fno-jump-tables",
+        "-Wl,-e,_start",
+        "-Wl,--no-dynamic-linker",
+        "-Wl,-z,max-page-size=16384",
+        "-Wl,-z,noexecstack"
+      ],
+      "forbiddenFlags": ["-shared", "-DBIONIC", "-ldl"],
+      "envVars": ["CCAPP_STATIC_RUN"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "android/java/ha/chi/neo/NativeLibEnv.java",
+        "android/assets/bin/codex"
+      ]
+    }
+  ],
+  "prebuilt": [
+    {
+      "output": "libcc7zz.so",
+      "prebuiltPath": "android/prebuilt/libcc7zz.so",
+      "sha256Path": "android/prebuilt/libcc7zz.so.sha256",
+      "buildScript": "scripts/build-7zz.sh",
+      "kind": "prebuilt-executable",
+      "envVars": ["CCAPP_7ZZ"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java",
+        "android/assets/bin/7z",
+        "android/assets/bin/7zz",
+        "gateway/gw/archiver.mjs"
+      ]
+    }
+  ],
+  "nativeHelpers": [
+    {
+      "source": "android/native/execpath.cjs",
+      "assetPath": "assets/app/lib/execpath.cjs",
+      "envVars": ["NODE_OPTIONS"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java"
+      ]
+    }
+  ],
+  "derivedLoaders": [
+    {
+      "output": "libldlinux.so",
+      "producer": "devkit/devkit.mjs ldso",
+      "vendoredDir": "android/prebuilt/glibc",
+      "envVars": ["CCAPP_LD", "CCAPP_LOADER"],
+      "consumers": [
+        "android/java/ha/chi/neo/Env.java"
+      ]
+    }
+  ]
+}

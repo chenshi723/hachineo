@@ -30,6 +30,6 @@
 
 ## 架构与开发验证
 
-- **原生表单与网关接口**：原生 UI 层由 `PdfToolboxPanel.java`、`PdfFileChooser.java` 与纯 JVM 校验模型 `PdfToolRequest.java` 构成，经已鉴权的本机回环路由 `/api/pdf/tools`、`/api/pdf/start`、`/api/pdf/job`、`/api/pdf/cancel` 与 `gateway/gw/pdf-tools.mjs` 通信。
+- **原生表单与网关接口**：原生 UI 层由 [`PdfToolboxPanel.java`](../android/java/ha/chi/neo/ui/web/PdfToolboxPanel.java)、[`PdfFileChooser.java`](../android/java/ha/chi/neo/ui/shell/PdfFileChooser.java) 与纯 JVM 校验模型 [`PdfToolRequest.java`](../android/java/ha/chi/neo/ui/model/PdfToolRequest.java) 构成，经已鉴权的本机回环路由 `/api/pdf/tools`、`/api/pdf/start`、`/api/pdf/job`、`/api/pdf/cancel` 与 [`gateway/gw/pdf-tools.mjs`](../gateway/gw/pdf-tools.mjs) 通信。
 - **安全边界**：所有输入输出路径经过 `safeFilePath` / `safeWritePath` 校验；输入以 `O_NOFOLLOW` 打开、核验 `%PDF-` 文件头与复制前后 `fstat` 变更，拷入独立 `0700` 临时工作目录；底层 `qpdf` / `pdftoppm` / `pdf-shrink` 全部以 `argv` + `shell: false` 启动并挂子进程运行标记；结果目录仅在全部处理成功后以排他 `mkdir` + `COPYFILE_EXCL` 交付，中途出错自动回滚本次新建文件。
-- **测试命令**：改动后请运行 `node scripts/test.mjs pdf-tools` 与 `sh scripts/java-tests.sh`，并按 `CONTRIBUTING.zh-CN.md` 完成 Android 真机文件选择、工具包执行与分享验证。
+- **测试命令**：改动后请运行 `node scripts/test.mjs pdf-tools` 与 `sh scripts/java-tests.sh`，并按 [CONTRIBUTING.zh-CN.md](../CONTRIBUTING.zh-CN.md) 完成 Android 真机文件选择、工具包执行与分享验证。

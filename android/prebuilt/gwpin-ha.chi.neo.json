@@ -1,0 +1,62 @@
+{
+ "target": "ha.chi.neo",
+ "key": "gwpin5:devkit-2026.12.14:c8986950820bf13dc32585675fdd07ffed2039cd4c939aa858f55176fc471ad8",
+ "gw": {
+  "node": {
+   "src": "bin/node",
+   "sha256": "ef2697628de2b19eb984177bb77ec45955e0ca8eaa8f499667b0a69e3ff44cb4"
+  },
+  "libtermux-exec-linker-ld-preload.so": {
+   "src": "lib/libtermux-exec-linker-ld-preload.so",
+   "sha256": "0bedff2ab630cfc1e545fdfa5e35b5a9ffa99c5c804a5e69864acc97c4175a22"
+  },
+  "libz.so.1": {
+   "src": "lib/libz.so.1.4",
+   "sha256": "46a5243f63bad86fc20acb8083a7f7f280a3b2f2167e842d52d4482330b1c64c"
+  },
+  "libcares.so": {
+   "src": "lib/libcares.so",
+   "sha256": "cc4ac438c43a4fec35879303386caaa1b47559554cb3ae1f087fd7ca71460b6e"
+  },
+  "libsqlite3.so": {
+   "src": "lib/libsqlite3.so.3.55.0",
+   "sha256": "99f052f2e067695b3f2458a815674aa430bb83defcd43de7e7041a8a22c88159"
+  },
+  "libffi.so": {
+   "src": "lib/libffi.so",
+   "sha256": "9bb5b1627873a94215f3a91ace5e922413a6bab5c13fea73429cc6efd33e2219"
+  },
+  "libcrypto.so.3": {
+   "src": "lib/libcrypto.so.3",
+   "sha256": "14525f2e0466d7198dc715c8cb1170be517ca3c928746968e39a3fe2b1e86fe5"
+  },
+  "libssl.so.3": {
+   "src": "lib/libssl.so.3",
+   "sha256": "a4752ee851e96b6ddd0b9c5582f82cf4332da37df6ae00cf54563ce8d73360f9"
+  },
+  "libicui18n.so.79": {
+   "src": "lib/libicui18n.so.79.1",
+   "sha256": "52b33414b7595911c0d85e33a5b7245986b1f5d69ea37aeb03c299964b9276e3"
+  },
+  "libicuuc.so.79": {
+   "src": "lib/libicuuc.so.79.1",
+   "sha256": "9e8cd65f74fba6cdcd360e9720cd671ad6935004ab5c51746bec8d355bfe6e51"
+  },
+  "libc++_shared.so": {
+   "src": "lib/libc++_shared.so",
+   "sha256": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7"
+  },
+  "libicudata.so.79": {
+   "src": "lib/libicudata.so.79.1",
+   "sha256": "e671bfd0e1cb6f8b6659c44cff5423807e422a1bb954d6536d9ea18d4791cdf2"
+  },
+  "libz.so": {
+   "src": "lib/libz.so.1.4",
+   "sha256": "46a5243f63bad86fc20acb8083a7f7f280a3b2f2167e842d52d4482330b1c64c"
+  }
+ },
+ "ldso": {
+  "src": "glibc/lib/ld-linux-aarch64.so.1",
+  "sha256": "fdb3be8166b2650a12362ec284f824b71e4266ad107954b12adb2232b55aa47c"
+ }
+}

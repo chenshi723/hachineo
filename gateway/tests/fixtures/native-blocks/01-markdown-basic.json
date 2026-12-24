@@ -1,0 +1,178 @@
+{
+  "name": "01-markdown-basic",
+  "kind": "markdown",
+  "input": {
+    "msgId": "m1",
+    "role": "assistant",
+    "text": "# 主标题\n\n普通段落含 **加粗**、*斜体*、***粗斜体***、~~删除线~~、`inlineCode` 与 [文档](https://example.com/doc)。\n\n> 引用段落第一行\n> 引用第二行含 `code`\n\n- 列表项 A\n  - 嵌套子项 B\n- [x] 已完成任务\n- [ ] 待办任务\n\n1. 有序一\n2. 有序二\n\n---"
+  },
+  "expectedBlocks": [
+    {
+      "blockId": "m1:b0",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "heading",
+      "level": 1,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "主标题",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b1",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "普通段落含 加粗、斜体、粗斜体、删除线、inlineCode 与 文档。",
+      "spans": [
+        {
+          "s": 6,
+          "e": 8,
+          "k": "bold",
+          "a": ""
+        },
+        {
+          "s": 9,
+          "e": 11,
+          "k": "italic",
+          "a": ""
+        },
+        {
+          "s": 12,
+          "e": 15,
+          "k": "bold_italic",
+          "a": ""
+        },
+        {
+          "s": 16,
+          "e": 19,
+          "k": "strike",
+          "a": ""
+        },
+        {
+          "s": 20,
+          "e": 30,
+          "k": "code",
+          "a": ""
+        },
+        {
+          "s": 33,
+          "e": 35,
+          "k": "link",
+          "a": "https://example.com/doc"
+        }
+      ]
+    },
+    {
+      "blockId": "m1:b2",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "quote",
+      "level": 1,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "引用段落第一行\n引用第二行含 code",
+      "spans": [
+        {
+          "s": 15,
+          "e": 19,
+          "k": "code",
+          "a": ""
+        }
+      ]
+    },
+    {
+      "blockId": "m1:b3",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "list",
+      "level": 0,
+      "indent": 0,
+      "marker": "•",
+      "checked": false,
+      "text": "列表项 A",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b4",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "list",
+      "level": 0,
+      "indent": 1,
+      "marker": "•",
+      "checked": false,
+      "text": "嵌套子项 B",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b5",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "task",
+      "level": 0,
+      "indent": 0,
+      "marker": "☑",
+      "checked": true,
+      "text": "已完成任务",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b6",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "task",
+      "level": 0,
+      "indent": 0,
+      "marker": "☐",
+      "checked": false,
+      "text": "待办任务",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b7",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "list",
+      "level": 0,
+      "indent": 0,
+      "marker": "1.",
+      "checked": false,
+      "text": "有序一",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b8",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "list",
+      "level": 0,
+      "indent": 0,
+      "marker": "2.",
+      "checked": false,
+      "text": "有序二",
+      "spans": []
+    },
+    {
+      "blockId": "m1:b9",
+      "msgId": "m1",
+      "role": "assistant",
+      "type": "divider"
+    }
+  ]
+}

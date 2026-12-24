@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "rootDefaultMaxLines": 600,
+  "mainActivityHardMaxLines": 2200,
+  "packedLineMaxChars": 180,
+  "packedLineMinSemicolons": 2,
+  "rootMaxLines": {
+    "GatewayService.java": 1027,
+    "MainActivity.java": 1497,
+    "NativeHostBridge.java": 529,
+    "Share.java": 640,
+    "WorkIsland.java": 644
+  },
+  "packedLinesBaseline": {
+    "ui/files/WorkspaceArchivePanel.java": 67,
+    "ui/pages/SessionsPageView.java": 28,
+    "ui/shell/NativeWorkspaceController.java": 6,
+    "ui/widgets/PageShellKit.java": 1
+  },
+  "shellMutualPairs": [
+    "ChatLivenessSync <-> NativeChatView",
+    "ChatLivenessSync <-> NativePathRouteHelper",
+    "ChatTopbarMenu <-> NativeChatChrome",
+    "IdleFrameProbe <-> NativePerfBench",
+    "InterruptedResendHelper <-> NativeSessionMetaSync",
+    "LinkClassifier <-> NativeChatView",
+    "NativeCenterPageHost <-> NativeSurfaceCoordinator",
+    "NativeChatController <-> NativeChatStreamHelper",
+    "NativeChatLayoutHelper <-> NativeChatView",
+    "NativeChatView <-> NativePathRouteHelper",
+    "NativeChatView <-> ShellLayoutHelper",
+    "NativeWhatsNewBlocksHelper <-> NativeWhatsNewDialog",
+    "NativeWorkspaceDrawerHost <-> OverlayDrawerSwipeHelper",
+    "ShellLayoutHelper <-> WorkspaceColumns"
+  ],
+  "legacyJavaWaveTests": [
+    "ha/chi/neo/P0BridgeEnvTest.java",
+    "ha/chi/neo/P1SafeBinderTest.java",
+    "ha/chi/neo/P1VisualFixesTest.java",
+    "ha/chi/neo/P2NativeChatAndDrawerTest.java",
+    "ha/chi/neo/P2UiIntegrationR2Test.java",
+    "ha/chi/neo/ReviewWave1RegressionTest.java",
+    "ha/chi/neo/ReviewWave2PerfRegressionTest.java",
+    "ha/chi/neo/ReviewWave3RegressionTest.java",
+    "ha/chi/neo/ReviewWave4HardeningTest.java",
+    "ha/chi/neo/Wave3SecurityTest.java",
+    "ha/chi/neo/Wave5AndroidTest.java",
+    "ha/chi/neo/ui/model/CenterPagesWave2Test.java",
+    "ha/chi/neo/ui/model/CenterPagesWave3Test.java",
+    "ha/chi/neo/ui/model/SettingsModelsWave4Test.java",
+    "ha/chi/neo/ui/model/ViewerModelsWave6Test.java",
+    "ha/chi/neo/ui/model/Wave0FoundationTest.java",
+    "ha/chi/neo/ui/model/Wave1GitArchiveTest.java",
+    "ha/chi/neo/ui/net/SettingsClientsWave4Test.java",
+    "ha/chi/neo/ui/net/WorkspaceViewerClientWave6Test.java",
+    "ha/chi/neo/ui/shell/Batch06UiSemanticsTest.java"
+  ]
+}

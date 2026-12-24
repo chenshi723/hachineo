@@ -1,0 +1,8 @@
+#!/system/bin/sh
+# 内存管家：重活前清场、跑的时候压住复活的后台应用。用法见 cc-mem --help
+if [ "$CCAPP_EXEC" = "loader" ] && [ -z "$LD_PRELOAD" ] && [ -n "$PREFIX" ] && [ -f "$PREFIX/bin/node" ] && [ -e /system/bin/linker64 ]; then
+  [ -n "$CCAPP_BIONIC_PRELOAD" ] && export LD_PRELOAD="$CCAPP_BIONIC_PRELOAD"
+  export TERMUX_EXEC__PROC_SELF_EXE="$PREFIX/bin/node"
+  exec /system/bin/linker64 "$PREFIX/bin/node" "$(dirname "$0")/cc-mem.mjs" "$@"
+fi
+exec node "$(dirname "$0")/cc-mem.mjs" "$@"

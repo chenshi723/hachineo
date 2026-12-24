@@ -1,0 +1,82 @@
+{
+  "name": "12-cross-page-tool-result-and-unknown",
+  "kind": "cross_page_and_unknown",
+  "olderPage": {
+    "id": "s12",
+    "title": "跨页工具与未知块",
+    "cwd": "/workspace",
+    "schemaEpoch": 1,
+    "cursor": "0:0",
+    "hasMore": false,
+    "size": 4096,
+    "liveRunId": null,
+    "toolResults": {},
+    "blocks": [
+      {
+        "blockId": "a:u1:tg:toolu_cross_1",
+        "msgId": "a:u1",
+        "role": "assistant",
+        "type": "tool_group",
+        "title": "1 个步骤",
+        "summary": "ls -la",
+        "status": "running",
+        "expanded": false,
+        "items": [
+          {
+            "id": "toolu_cross_1",
+            "kind": "tool",
+            "name": "run_command",
+            "summary": "ls -la",
+            "inputPreview": "{\"CommandLine\":\"ls -la\"}",
+            "outputPreview": "",
+            "status": "running"
+          }
+        ]
+      },
+      {
+        "blockId": "a:u1:future0",
+        "msgId": "a:u1",
+        "role": "assistant",
+        "type": "future_widget_v99",
+        "text": "未来新积木的纯文本兜底内容"
+      }
+    ]
+  },
+  "newerPage": {
+    "id": "s12",
+    "title": "跨页工具与未知块",
+    "cwd": "/workspace",
+    "schemaEpoch": 1,
+    "cursor": "2048:0",
+    "hasMore": true,
+    "size": 4096,
+    "liveRunId": null,
+    "toolResults": {
+      "toolu_cross_1": {
+        "ok": true,
+        "text": "跨页结果已成功回填",
+        "cancelled": false
+      }
+    },
+    "blocks": [
+      {
+        "blockId": "a:u2:b0",
+        "msgId": "a:u2",
+        "role": "assistant",
+        "type": "paragraph",
+        "variant": "body",
+        "level": 0,
+        "indent": 0,
+        "marker": "",
+        "checked": false,
+        "text": "后续回复正文",
+        "spans": []
+      }
+    ]
+  },
+  "expectedCorrelatedToolId": "toolu_cross_1",
+  "expectedCorrelatedStatus": "done",
+  "expectedCorrelatedOutput": "跨页结果已成功回填",
+  "expectedUnknownType": "future_widget_v99",
+  "expectedUnknownFallback": "未来新积木的纯文本兜底内容"
+}

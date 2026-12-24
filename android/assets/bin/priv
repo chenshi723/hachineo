@@ -1,0 +1,8 @@
+#!/system/bin/sh
+# 以 shell 身份（uid 2000）执行命令，经 Shizuku。用法见 priv --help
+if [ "$CCAPP_EXEC" = "loader" ] && [ -z "$LD_PRELOAD" ] && [ -n "$PREFIX" ] && [ -f "$PREFIX/bin/node" ] && [ -e /system/bin/linker64 ]; then
+  [ -n "$CCAPP_BIONIC_PRELOAD" ] && export LD_PRELOAD="$CCAPP_BIONIC_PRELOAD"
+  export TERMUX_EXEC__PROC_SELF_EXE="$PREFIX/bin/node"
+  exec /system/bin/linker64 "$PREFIX/bin/node" "$(dirname "$0")/priv.mjs" "$@"
+fi
+exec node "$(dirname "$0")/priv.mjs" "$@"

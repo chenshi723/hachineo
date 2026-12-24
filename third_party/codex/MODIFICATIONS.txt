@@ -1,0 +1,24 @@
+# Codnexture Android Build Modification Notice (Apache-2.0 Section 4(b))
+Upstream: openai/codex @ rust-v0.179.0
+Official Issuer: chenshi723/codex-android-16k (commit 2f96ef48d2d1a8c7f2f297aef25a6577977d203f)
+Target: aarch64-unknown-linux-musl (static ET_EXEC, PT_LOAD >= 16KB, JEMALLOC_SYS_WITH_LG_PAGE=14, narenas_ratio:0.25, AWS_LC_SYS_NO_JITTER_ENTROPY=1)
+
+## Applied Patches (rust-v0.179.0, 4-patch baseline, zero Cargo.lock drift)
+- 0001-android-selinux-persist-noclobber-fallback.patch (sha256: 8e5e6af87057b12be41d11cea1cc637b8829ce2550c3982e18dc02f9cd44c470)
+- 0002-android-musl-shell-detect-fallback.patch (sha256: a419071acf5e49e2ccfdfd5ad0abe765cae29f96c4c93419316f0a437ac50930)
+- 0003-android-code-mode-direct-fallback.patch (sha256: 537b713e2b3107d08705026a5c5f898f4cbb2ce752bb760d3f40963f96ee9979)
+- 0004-android-suppress-fallback-warning-and-web-search-schema.patch (sha256: a2123cff7c596ec1744c77df235a9fe442d3f1fb34e869d3cf69b848196fb0fa)
+
+## Modified Upstream Files
+ codex-rs/core/src/tools/code_mode/mod.rs     |  9 +++--
+ codex-rs/core/src/tools/mod.rs               |  6 +++-
+ codex-rs/execpolicy/src/sandbox_migration.rs | 13 +++++++-
+ codex-rs/ext/web-search/src/extension.rs     |  9 ++---
+ codex-rs/rollout/src/compression.rs          | 24 ++++++++++++--
+ codex-rs/shell-command/src/shell_detect.rs   | 34 ++++++++++++++++++--
+ codex-rs/state/src/nfs_migration.rs          | 21 +++++++++++--
+ 7 files changed, 96 insertions(+), 20 deletions(-)
+
+## Bundled Baseline vs Runtime Artifact & Unknown-Artifact Capability Contract
+- Scope of this bundled notice: This file records the APK-bundled compliance baseline (`openai/codex @ rust-v0.179.0`, issued by `chenshi723/codex-android-16k`). Because the actual `codex` binary is downloaded at runtime from signed GitHub Releases, the downloaded release's own `manifest.json` (`version`, `sha256Bin`, `patches`, `capabilities`) and accompanying `MODIFICATIONS.txt` govern the installed runtime artifact.
+- Unknown-artifact contract: If an installed or side-loaded binary cannot be matched to a known verified artifact digest/capability record (`unknown_artifact`), the gateway MUST NOT assume patch-specific capabilities (such as P3 `codeModeDirectFallback`); capability flags remain `unknown` (`null`) until verified.

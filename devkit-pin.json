@@ -1,0 +1,26 @@
+{
+ "tag": "devkit-2026.12.14",
+ "base": "https://github.com/chenshi723/hachineo/releases/download/devkit-2026.12.14/",
+ "target": "ha.chi.neo",
+ "compat": 1,
+ "gz": {
+  "file": "devkit-ha.chi.neo.tar.gz",
+  "sha256": "fbdbc0de253efef9faa7bbfaacaf12c1018689f27ee07ca226557e07daeeb772",
+  "bytes": 715691769
+ },
+ "tar": {
+  "file": "devkit-ha.chi.neo.tar",
+  "sha256": "4fcc409be9cf9a303cacb5f005b3d6ab09bd765b923b568e6fbc3f1f3840a53a",
+  "bytes": 1976681984
+ },
+ "lock": {
+  "file": "devkit.lock.json",
+  "sha256": "44bb077fabac762ce78574fcd3b6b6343930c225fc7f0009cfcd24dc3030c385",
+  "bytes": 144814
+ },
+ "modules": {
+  "file": "modules.json",
+  "sha256": "c8986950820bf13dc32585675fdd07ffed2039cd4c939aa858f55176fc471ad8",
+  "bytes": 101513
+ }
+}

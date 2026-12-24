@@ -1,0 +1,1105 @@
+package com.local.droidhand;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.util.DisplayMetrics;
+import android.view.Display;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 虚拟屏注册表与 App 侧代理（V1.3 / Wave 1-3）。
+ *
+ * <p>核心进程由 droidhand.py 通过 priv 以 shell 身份启动；App 不能自己创建
+ * PUBLIC 虚拟屏（缺少 CAPTURE_VIDEO_OUTPUT 签名权限）。CLI 启动核心后把
+ * port/token/display_id 注册到这里，App 的 /vscreen/* 与 /screen/*?display=N
+ * 再通过 {@link CoreHttpTransport} 长连接池与零拷贝流式转发代理到核心。
+ */
+final class VscreenManager {
+
+    static final String KEY_META = "vscreen_meta";
+    static final String KEY_SLOTS = "vscreen_slots";
+    static final String HEADER = CoreHttpTransport.HEADER;
+    private static final int PROBE_TIMEOUT_MS = 2000;
+    private static final long TOUCH_THROTTLE_MS = 2000L;
+
+    private static final Object LOCK = new Object();
+    private static final ExecutorService TOUCH_EXECUTOR =
+            Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "droidhand-vscreen-touch");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final AtomicLong LAST_TOUCH_AT = new AtomicLong(-TOUCH_THROTTLE_MS);
+    private static final AtomicBoolean TOUCH_PENDING = new AtomicBoolean(false);
+
+    private static volatile int cachedBootCount = Integer.MIN_VALUE;
+    private static volatile Meta cachedMeta;
+
+    private VscreenManager() {
+    }
+
+    interface StreamConsumer extends CoreHttpTransport.StreamConsumer {
+    }
+
+    private static final class Meta {
+        final String rawJson;
+        final int port;
+        final String token;
+        final int displayId;
+        final int width;
+        final int height;
+        final int density;
+        final int pid;
+        final String coreId;
+        final int bootCount;
+        final Set<Integer> slotDisplays;
+
+        Meta(String rawJson, int port, String token, int displayId, int width, int height,
+             int density, int pid, String coreId, int bootCount, Set<Integer> slotDisplays) {
+            this.rawJson = rawJson;
+            this.port = port;
+            this.token = token;
+            this.displayId = displayId;
+            this.width = width;
+            this.height = height;
+            this.density = density;
+            this.pid = pid;
+            this.coreId = coreId;
+            this.bootCount = bootCount;
+            this.slotDisplays = Collections.unmodifiableSet(new LinkedHashSet<>(slotDisplays));
+        }
+    }
+
+    static final class CoreResponse {
+        final int code;
+        final String contentType;
+        final byte[] body;
+        final Map<String, String> headers;
+        final boolean outcomeUnknown;
+        final boolean incompleteRead;
+        final String failureCause;
+
+        CoreResponse(int code, String contentType, byte[] body) {
+            this(code, contentType, body, Collections.<String, String>emptyMap());
+        }
+
+        CoreResponse(int code, String contentType, byte[] body, Map<String, String> headers) {
+            this(code, contentType, body, headers, false, false, "");
+        }
+
+        CoreResponse(int code, String contentType, byte[] body, Map<String, String> headers,
+                     boolean outcomeUnknown, boolean incompleteRead, String failureCause) {
+            this.code = code;
+            this.contentType = contentType == null ? "" : contentType;
+            this.body = body == null ? new byte[0] : body;
+            this.headers = headers == null
+                    ? Collections.<String, String>emptyMap()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(headers));
+            this.outcomeUnknown = outcomeUnknown;
+            this.incompleteRead = incompleteRead;
+            this.failureCause = failureCause == null ? "" : failureCause;
+        }
+
+        static CoreResponse from(CoreHttpTransport.Response resp) {
+            if (resp == null) {
+                return null;
+            }
+            return new CoreResponse(
+                    resp.code,
+                    resp.contentType,
+                    resp.body,
+                    resp.headers,
+                    resp.outcomeUnknown,
+                    resp.incompleteRead,
+                    resp.failureCause);
+        }
+
+        String header(String name) {
+            if (name == null) {
+                return null;
+            }
+            return headers.get(name.toLowerCase(Locale.ROOT));
+        }
+    }
+
+    static int currentBootCount(Context context) {
+        int cached = cachedBootCount;
+        if (cached != Integer.MIN_VALUE) {
+            return cached;
+        }
+        if (context == null) {
+            return 0;
+        }
+        try {
+            int val = Settings.Global.getInt(
+                    context.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+            cachedBootCount = val;
+            return val;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static Meta loadMeta(Context context) {
+        if (context == null) {
+            return null;
+        }
+        int currentBoot = currentBootCount(context);
+        Meta mem = cachedMeta;
+        if (mem != null && mem.bootCount == currentBoot) {
+            return mem;
+        }
+        synchronized (LOCK) {
+            mem = cachedMeta;
+            if (mem != null && mem.bootCount == currentBoot) {
+                return mem;
+            }
+            try {
+                SharedPreferences prefs =
+                        context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+                String raw = prefs.getString(KEY_META, "");
+                if (raw == null || raw.isEmpty()) {
+                    cachedMeta = null;
+                    return null;
+                }
+                JSONObject json = new JSONObject(raw);
+                if (!json.has("boot_count") || json.optInt("boot_count", -1) != currentBoot) {
+                    prefs.edit().remove(KEY_META).remove(KEY_SLOTS).commit();
+                    cachedMeta = null;
+                    return null;
+                }
+                Set<Integer> slots = parseSlotsSet(
+                        prefs.getString(KEY_SLOTS, ""), json.optInt("display_id", 0));
+                Meta loaded = buildMeta(json, slots);
+                cachedMeta = loaded;
+                return loaded;
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+    }
+
+    private static Meta buildMeta(JSONObject json, Set<Integer> slots) {
+        Set<Integer> all = new LinkedHashSet<>();
+        int primary = json.optInt("display_id", 0);
+        if (primary > 0) {
+            all.add(primary);
+        }
+        if (slots != null) {
+            for (Integer id : slots) {
+                if (id != null && id > 0) {
+                    all.add(id);
+                }
+            }
+        }
+        return new Meta(
+                json.toString(),
+                json.optInt("port", 0),
+                json.optString("token", ""),
+                primary,
+                json.optInt("width", 0),
+                json.optInt("height", 0),
+                json.optInt("density", 0),
+                json.optInt("pid", 0),
+                json.optString("core_id", ""),
+                json.optInt("boot_count", 0),
+                all);
+    }
+
+    private static Set<Integer> parseSlotsSet(String raw, int fallbackDisplay) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        if (raw != null && !raw.isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) {
+                    int id = arr.optInt(i, 0);
+                    if (id > 0) {
+                        ids.add(id);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (fallbackDisplay > 0) {
+            ids.add(fallbackDisplay);
+        }
+        return ids;
+    }
+
+    private static void saveSlotsSet(Context context, Set<Integer> slotIds, int newPrimaryDisplay) {
+        if (context == null) {
+            return;
+        }
+        synchronized (LOCK) {
+            try {
+                SharedPreferences prefs =
+                        context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+                JSONArray arr = new JSONArray();
+                for (Integer id : slotIds) {
+                    if (id != null && id > 0) {
+                        arr.put(id);
+                    }
+                }
+                SharedPreferences.Editor editor = prefs.edit();
+                editor.putString(KEY_SLOTS, arr.toString());
+                String raw = prefs.getString(KEY_META, "");
+                if (raw != null && !raw.isEmpty()) {
+                    JSONObject metaJson = new JSONObject(raw);
+                    if (newPrimaryDisplay > 0
+                            && metaJson.optInt("display_id", 0) != newPrimaryDisplay) {
+                        metaJson.put("display_id", newPrimaryDisplay);
+                        editor.putString(KEY_META, metaJson.toString());
+                    }
+                    editor.commit();
+                    cachedMeta = buildMeta(metaJson, slotIds);
+                } else {
+                    editor.commit();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static JSONObject meta(Context context) {
+        Meta m = loadMeta(context);
+        if (m == null) {
+            return null;
+        }
+        try {
+            return new JSONObject(m.rawJson);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    static boolean isRegisteredDisplay(Context context, int displayId) {
+        if (displayId <= 0) {
+            return false;
+        }
+        Meta m = loadMeta(context);
+        return m != null && (m.displayId == displayId || m.slotDisplays.contains(displayId));
+    }
+
+    static Set<Integer> registeredDisplays(Context context) {
+        Meta m = loadMeta(context);
+        return m == null ? Collections.<Integer>emptySet() : m.slotDisplays;
+    }
+
+    static JSONObject register(Context context, JSONObject input) throws Exception {
+        return register(context, input, HttpBridgeService.getPort());
+    }
+
+    static JSONObject register(Context context, JSONObject input, int bridgePort)
+            throws Exception {
+        if (input == null) {
+            return Json.error("invalid_json");
+        }
+        int port = input.optInt("port", 0);
+        String token = input.optString("token", "");
+        int displayId = input.optInt("display_id", 0);
+        int width = input.optInt("width", 0);
+        int height = input.optInt("height", 0);
+        int density = input.optInt("density", 0);
+        int pid = input.optInt("pid", 0);
+        String coreId = input.optString("core_id", "").trim();
+
+        if (port < 1 || port > 65535) {
+            return Json.error("invalid_port");
+        }
+        if (bridgePort > 0 && port == bridgePort) {
+            JSONObject error = Json.error("self_port_forbidden");
+            error.put("port", port);
+            error.put("hint", "禁止将本地桥自身端口注册为虚拟屏核心");
+            return error;
+        }
+        if (token.length() < 16 || token.length() > 128) {
+            return Json.error("invalid_token");
+        }
+        if (displayId <= 0 || width < 320 || height < 320
+                || width > 2560 || height > 2560
+                || (long) width * height > 4_000_000L
+                || density < 120 || density > 640) {
+            return Json.error("invalid_display");
+        }
+        if (coreId.isEmpty()) {
+            JSONObject error = Json.error("vscreen_core_mismatch");
+            error.put("hint", "注册参数缺少 core_id");
+            return error;
+        }
+
+        // 先握手探活 /status 并核对身份，校验通过后才持久化 vscreen_meta。
+        CoreResponse probe = requestDirect(port, token, "GET", "/status", null, null,
+                null, PROBE_TIMEOUT_MS);
+        if (probe == null || probe.code <= 0 || probe.body.length == 0) {
+            JSONObject error = Json.error("core_unreachable");
+            error.put("port", port);
+            error.put("hint", "无法在 127.0.0.1:" + port + " 探活虚拟屏核心");
+            return error;
+        }
+        JSONObject core = parseBody(probe);
+        if (probe.code == 401
+                || (core != null && "unauthorized".equals(core.optString("error")))) {
+            return Json.error("vscreen_token_mismatch");
+        }
+        if (probe.code != 200 || core == null || !core.optBoolean("ok", false)) {
+            JSONObject error = Json.error("core_unreachable");
+            error.put("http", probe.code);
+            return error;
+        }
+        if (!"droidhand-vscreen".equals(core.optString("service", ""))) {
+            JSONObject error = Json.error("core_unreachable");
+            error.put("hint", "目标端口响应非 droidhand-vscreen 服务");
+            return error;
+        }
+        int probedDisplay = core.optInt("display_id", 0);
+        if (probedDisplay != displayId) {
+            JSONObject error = Json.error("display_mismatch");
+            error.put("display_id", displayId);
+            error.put("core_display_id", probedDisplay);
+            return error;
+        }
+        String probedCoreId = core.optString("core_id", "").trim();
+        if (probedCoreId.isEmpty() || !coreId.equals(probedCoreId)) {
+            JSONObject error = Json.error("vscreen_core_mismatch");
+            error.put("display_id", displayId);
+            return error;
+        }
+
+        int bootCount = currentBootCount(context);
+        JSONObject meta = new JSONObject();
+        meta.put("port", port);
+        meta.put("token", token);
+        meta.put("display_id", displayId);
+        meta.put("width", width);
+        meta.put("height", height);
+        meta.put("density", density);
+        meta.put("pid", pid);
+        meta.put("core_id", coreId);
+        meta.put("boot_count", bootCount);
+        meta.put("started_at", input.optLong("started_at", System.currentTimeMillis()));
+        meta.put("registered_at", System.currentTimeMillis());
+
+        Set<Integer> slotIds = new LinkedHashSet<>();
+        slotIds.add(displayId);
+        JSONArray coreSlots = core.optJSONArray("slots");
+        if (coreSlots != null) {
+            for (int i = 0; i < coreSlots.length(); i++) {
+                JSONObject s = coreSlots.optJSONObject(i);
+                int sid = s != null ? s.optInt("display_id", 0) : 0;
+                if (sid > 0) {
+                    slotIds.add(sid);
+                }
+            }
+        }
+        JSONArray slotsArr = new JSONArray();
+        for (Integer sid : slotIds) {
+            slotsArr.put(sid);
+        }
+
+        closeAllPooledConnections();
+        synchronized (LOCK) {
+            SharedPreferences prefs =
+                    context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putString(KEY_META, meta.toString())
+                    .putString(KEY_SLOTS, slotsArr.toString())
+                    .commit();
+            cachedMeta = buildMeta(meta, slotIds);
+        }
+
+        JSONObject result = Json.ok();
+        result.put("registered", true);
+        result.put("display_id", displayId);
+        result.put("width", width);
+        result.put("height", height);
+        result.put("density", density);
+        result.put("port", port);
+        result.put("pid", pid);
+        result.put("slots", slotsArr);
+        return result;
+    }
+
+    static void clear(Context context) {
+        closeAllPooledConnections();
+        cachedMeta = null;
+        if (context == null) {
+            return;
+        }
+        synchronized (LOCK) {
+            try {
+                SharedPreferences prefs =
+                        context.getSharedPreferences(MainActivity.PREFS, Context.MODE_PRIVATE);
+                prefs.edit().remove(KEY_META).remove(KEY_SLOTS).commit();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 核心与注册实况（不含无障碍窗口摘要；完整状态由 {@link VscreenStatus} 组合）。 */
+    static JSONObject status(Context context, int requestedDisplay) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject result = Json.ok();
+        result.put("service", "droidhand");
+        if (meta == null) {
+            result.put("registered", false);
+            result.put("active", false);
+            result.put("hint", "运行 ./droidhand.py vscreen create（通过 priv 启动 shell 核心）");
+        } else {
+            int registeredDisplay = meta.displayId;
+            result.put("registered", true);
+            result.put("display_id", registeredDisplay);
+            result.put("width", meta.width);
+            result.put("height", meta.height);
+            result.put("density", meta.density);
+            result.put("port", meta.port);
+            result.put("pid", meta.pid);
+            if (requestedDisplay > 0 && !isRegisteredDisplay(context, requestedDisplay)) {
+                result.put("active", false);
+                result.put("error", "display_mismatch");
+                result.put("requested_display", requestedDisplay);
+                result.put("hint", "请求 display=" + requestedDisplay
+                        + " 与注册 display_id=" + registeredDisplay + " 不一致");
+                return result;
+            }
+            String statusPath = requestedDisplay > 0
+                    ? "/status?display_id=" + requestedDisplay
+                    : "/status";
+            CoreResponse response = request(context, "GET", statusPath, null, 2500);
+            if (response == null || response.code <= 0 || response.body.length == 0) {
+                result.put("active", false);
+                result.put("error", "core_unreachable");
+                result.put(
+                        "hint",
+                        "核心进程不在线；运行 ./droidhand.py vscreen create 重新创建，"
+                                + "或 ./droidhand.py vscreen destroy 清理残留");
+            } else {
+                JSONObject core;
+                try {
+                    core = new JSONObject(new String(response.body, StandardCharsets.UTF_8));
+                } catch (Throwable t) {
+                    core = new JSONObject();
+                }
+                result.put("core", core);
+                if (response.code == 401
+                        || "unauthorized".equals(core.optString("error"))) {
+                    result.put("active", false);
+                    result.put("error", "vscreen_token_mismatch");
+                    result.put("hint", "虚拟屏核心 Token 不匹配；"
+                            + "运行 ./droidhand.py vscreen destroy 后 create --force 重建");
+                } else {
+                    String expectedCoreId = meta.coreId;
+                    String actualCoreId = core.optString("core_id", "");
+                    int actualDisplay = core.optInt("display_id", 0);
+                    int expectedDisplay = requestedDisplay > 0
+                            ? requestedDisplay : registeredDisplay;
+                    boolean displayOk = expectedDisplay <= 0 || actualDisplay <= 0
+                            || expectedDisplay == actualDisplay
+                            || meta.slotDisplays.contains(actualDisplay);
+                    if (!expectedCoreId.isEmpty() && !expectedCoreId.equals(actualCoreId)) {
+                        result.put("active", false);
+                        result.put("error", "vscreen_core_mismatch");
+                        result.put("hint", "虚拟屏核心 core_id 不匹配；"
+                                + "运行 ./droidhand.py vscreen destroy 后重建");
+                    } else if (!displayOk) {
+                        result.put("active", false);
+                        result.put("error", "display_mismatch");
+                        result.put("hint", "虚拟屏核心 display_id 不匹配；"
+                                + "运行 ./droidhand.py vscreen destroy 后重建");
+                    } else {
+                        result.put("active", core.optBoolean("active", false));
+                        if (core.has("display_id")) {
+                            result.put("display_id", core.optInt("display_id", 0));
+                        }
+                        if (core.has("width")) {
+                            result.put("width", core.optInt("width", 0));
+                        }
+                        if (core.has("height")) {
+                            result.put("height", core.optInt("height", 0));
+                        }
+                        if (core.has("density")) {
+                            result.put("density", core.optInt("density", 0));
+                        }
+                        result.put("frame_seq", core.optLong("frame_seq", 0));
+                        result.put("has_frame", core.optBoolean("has_frame", false));
+                        result.put("idle_exit_s", core.optLong("idle_exit_s", -1));
+                        result.put("idle_remaining_s", core.optLong("idle_remaining_s", -1));
+                        if (core.has("slots")) {
+                            JSONArray coreSlots = core.optJSONArray("slots");
+                            result.put("slots", coreSlots);
+                            if (coreSlots != null && coreSlots.length() > 0) {
+                                Set<Integer> synced = new LinkedHashSet<>();
+                                for (int i = 0; i < coreSlots.length(); i++) {
+                                    JSONObject s = coreSlots.optJSONObject(i);
+                                    int sid = s != null ? s.optInt("display_id", 0) : 0;
+                                    if (sid > 0) {
+                                        synced.add(sid);
+                                    }
+                                }
+                                if (!synced.isEmpty() && !synced.equals(meta.slotDisplays)) {
+                                    int primary = synced.contains(meta.displayId)
+                                            ? meta.displayId : synced.iterator().next();
+                                    saveSlotsSet(context, synced, primary);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        int displayId = requestedDisplay > 0
+                ? requestedDisplay : result.optInt("display_id", 0);
+        if (displayId > 0) {
+            JSONObject metrics = displayMetrics(context, displayId);
+            if (metrics != null) {
+                result.put("display", metrics);
+                if (!result.has("width") || result.optInt("width", 0) <= 0) {
+                    result.put("width", metrics.optInt("width", 0));
+                    result.put("height", metrics.optInt("height", 0));
+                    result.put("density", metrics.optInt("density", 0));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static JSONObject displayMetrics(Context context, int displayId) {
+        try {
+            android.hardware.display.DisplayManager manager =
+                    (android.hardware.display.DisplayManager)
+                            context.getSystemService(Context.DISPLAY_SERVICE);
+            Display display = manager == null ? null : manager.getDisplay(displayId);
+            if (display == null) {
+                return null;
+            }
+            DisplayMetrics metrics = new DisplayMetrics();
+            display.getRealMetrics(metrics);
+            JSONObject result = new JSONObject();
+            result.put("id", displayId);
+            result.put("width", metrics.widthPixels);
+            result.put("height", metrics.heightPixels);
+            result.put("density", metrics.densityDpi);
+            result.put("valid", display.isValid());
+            return result;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 核心是否在线（只读 /ping 并校验服务身份与 display_id）。 */
+    static boolean isCoreAlive(Context context) {
+        Meta meta = loadMeta(context);
+        if (meta == null) {
+            return false;
+        }
+        CoreResponse response = request(context, "GET", "/ping", null, 1200);
+        if (response == null || response.code != 200) {
+            return false;
+        }
+        JSONObject body = parseBody(response);
+        if (body == null || !body.optBoolean("ok", false)) {
+            return false;
+        }
+        if (!"droidhand-vscreen".equals(body.optString("service", ""))) {
+            return false;
+        }
+        int expectedDisplay = meta.displayId;
+        int pingDisplay = body.optInt("display_id", 0);
+        return expectedDisplay <= 0 || pingDisplay <= 0
+                || expectedDisplay == pingDisplay || meta.slotDisplays.contains(pingDisplay);
+    }
+
+    /** PID 是否仍存在；无权限（EPERM）也说明进程在，按存活处理。 */
+    private static boolean isPidAlive(int pid) {
+        if (pid <= 0) {
+            return false;
+        }
+        try {
+            Os.kill(pid, 0);
+            return true;
+        } catch (ErrnoException e) {
+            return e.errno == OsConstants.EPERM;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 副屏读屏/操作时异步节流续命（2s 最多 1 次），不阻塞正常调用。 */
+    static void touch(Context context) {
+        if (context == null) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - LAST_TOUCH_AT.get() < TOUCH_THROTTLE_MS) {
+            return;
+        }
+        if (!TOUCH_PENDING.compareAndSet(false, true)) {
+            return;
+        }
+        final Context app = context.getApplicationContext();
+        try {
+            TOUCH_EXECUTOR.execute(() -> {
+                try {
+                    long ts = SystemClock.elapsedRealtime();
+                    if (ts - LAST_TOUCH_AT.get() >= TOUCH_THROTTLE_MS) {
+                        LAST_TOUCH_AT.set(ts);
+                        request(app, "POST", "/touch", new JSONObject(), 1000);
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    TOUCH_PENDING.set(false);
+                }
+            });
+        } catch (Throwable ignored) {
+            TOUCH_PENDING.set(false);
+        }
+    }
+
+    static JSONObject input(Context context, JSONObject body) throws Exception {
+        Meta meta = loadMeta(context);
+        CoreResponse response = request(context, "POST", "/input", body, 10000);
+        return parseWithIdentityCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject input(Context context, int displayId, JSONObject body) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject payload = body == null ? new JSONObject() : new JSONObject(body.toString());
+        if (!payload.has("display_id")) {
+            payload.put("display_id", displayId);
+        }
+        CoreResponse response = request(context, "POST", "/input", payload, 10000);
+        if (displayId == 0) {
+            // display 0 按键注入直接返回 core_id 校验后的结果（跳过虚拟屏 display_id 匹配检查）
+            return parseWithCoreIdCheck(meta, response, "core_unreachable");
+        }
+        return parseWithIdentityCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject launch(Context context, String component) throws Exception {
+        return launch(context, 0, component);
+    }
+
+    static JSONObject launch(Context context, int displayId, String component) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject body = new JSONObject();
+        body.put("component", component);
+        if (displayId > 0) {
+            body.put("display_id", displayId);
+        }
+        CoreResponse response = request(context, "POST", "/launch", body, 12000);
+        return parseWithIdentityCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject waitSettle(Context context, int displayId, int quietMs,
+                                  int timeoutMs, long afterSeq) throws Exception {
+        Meta meta = loadMeta(context);
+        StringBuilder path = new StringBuilder("/wait_settle?quiet_ms=").append(quietMs)
+                .append("&timeout_ms=").append(timeoutMs)
+                .append("&after_seq=").append(afterSeq);
+        if (displayId > 0) {
+            path.append("&display_id=").append(displayId);
+        }
+        CoreResponse response = request(context, "GET", path.toString(), null,
+                Math.max(2500, timeoutMs + 1000));
+        return parseWithIdentityCheck(meta, response, "core_unreachable");
+    }
+
+    /** 轻量查询虚拟屏当前 frame_seq（复用长连接池），失败或离线时返回 0。 */
+    static long currentFrameSeq(Context context, int displayId) {
+        if (context == null || displayId <= 0) {
+            return 0L;
+        }
+        try {
+            CoreResponse response = request(
+                    context, "GET", "/status?display_id=" + displayId, null, 1200);
+            if (response == null || response.code != 200 || response.body.length == 0) {
+                return 0L;
+            }
+            JSONObject body = parseBody(response);
+            if (body == null || !body.optBoolean("ok", false)) {
+                return 0L;
+            }
+            return Math.max(0L, body.optLong("frame_seq", 0L));
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    static JSONObject clipboardGet(Context context) throws Exception {
+        Meta meta = loadMeta(context);
+        CoreResponse response = request(context, "GET", "/clipboard", null, 4000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject clipboardSet(Context context, String text, boolean sensitive)
+            throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject body = new JSONObject();
+        body.put("text", text == null ? "" : text);
+        body.put("sensitive", sensitive);
+        CoreResponse response = request(context, "POST", "/clipboard", body, 4000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject shortcuts(Context context, String pkg) throws Exception {
+        Meta meta = loadMeta(context);
+        String encoded = URLEncoder.encode(pkg == null ? "" : pkg, "UTF-8");
+        CoreResponse response = request(
+                context, "GET", "/shortcuts?package=" + encoded, null, 6000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject startActivity(Context context, JSONObject spec) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject payload = spec == null ? new JSONObject() : spec;
+        CoreResponse response = request(context, "POST", "/start_activity", payload, 12000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject imeSwitch(Context context, long leaseMs) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject body = new JSONObject();
+        body.put("lease_ms", leaseMs);
+        CoreResponse response = request(context, "POST", "/ime/switch", body, 5000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject imeRestore(Context context) throws Exception {
+        Meta meta = loadMeta(context);
+        CoreResponse response = request(context, "POST", "/ime/restore", new JSONObject(), 5000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject imeStatus(Context context) throws Exception {
+        Meta meta = loadMeta(context);
+        CoreResponse response = request(context, "GET", "/ime/status", null, 4000);
+        return parseWithCoreIdCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject slots(Context context) throws Exception {
+        Meta meta = loadMeta(context);
+        CoreResponse response = request(context, "GET", "/slots", null, 4000);
+        JSONObject parsed = parseWithCoreIdCheck(meta, response, "core_unreachable");
+        if (parsed != null && parsed.optBoolean("ok", false)) {
+            JSONArray arr = parsed.optJSONArray("slots");
+            if (arr != null) {
+                Set<Integer> synced = new LinkedHashSet<>();
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject s = arr.optJSONObject(i);
+                    int sid = s != null ? s.optInt("display_id", 0) : 0;
+                    if (sid > 0) {
+                        synced.add(sid);
+                    }
+                }
+                int primary = parsed.optInt("primary_display_id",
+                        synced.isEmpty() ? 0 : synced.iterator().next());
+                saveSlotsSet(context, synced, primary);
+            }
+        }
+        return parsed;
+    }
+
+    static JSONObject createSlot(Context context, JSONObject params) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject body = params == null ? new JSONObject() : params;
+        CoreResponse response = request(context, "POST", "/slot/create", body, 8000);
+        JSONObject parsed = parseWithCoreIdCheck(meta, response, "core_unreachable");
+        if (parsed != null && parsed.optBoolean("ok", false)) {
+            int newId = parsed.optInt("display_id", 0);
+            if (newId > 0 && meta != null) {
+                Set<Integer> updated = new LinkedHashSet<>(meta.slotDisplays);
+                updated.add(newId);
+                saveSlotsSet(context, updated, meta.displayId);
+            }
+        }
+        return parsed;
+    }
+
+    static JSONObject destroySlot(Context context, int displayId) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject body = new JSONObject();
+        if (displayId > 0) {
+            body.put("display_id", displayId);
+        }
+        CoreResponse response = request(context, "POST", "/slot/destroy", body, 5000);
+        JSONObject parsed = parseWithCoreIdCheck(meta, response, "core_unreachable");
+        if (parsed != null && parsed.optBoolean("ok", false)) {
+            int remaining = parsed.optInt("remaining_slots", -1);
+            if (remaining == 0) {
+                clear(context);
+            } else if (meta != null) {
+                int removedId = parsed.optInt("display_id", displayId);
+                Set<Integer> updated = new LinkedHashSet<>(meta.slotDisplays);
+                updated.remove(removedId);
+                int newPrimary = parsed.optInt("primary_display_id",
+                        updated.isEmpty() ? 0 : updated.iterator().next());
+                saveSlotsSet(context, updated, newPrimary);
+            }
+        }
+        return parsed;
+    }
+
+    static JSONObject setSlotIdle(Context context, int displayId, boolean idle) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject body = new JSONObject();
+        if (displayId > 0) {
+            body.put("display_id", displayId);
+        }
+        body.put("idle", idle);
+        CoreResponse response = request(context, "POST", "/slot/idle", body, 4000);
+        return parseWithIdentityCheck(meta, response, "core_unreachable");
+    }
+
+    static JSONObject destroy(Context context) throws Exception {
+        Meta meta = loadMeta(context);
+        JSONObject result = Json.ok();
+        result.put("destroyed", false);
+        if (meta == null) {
+            result.put("registered", false);
+            result.put("hint", "没有已注册的虚拟屏");
+            return result;
+        }
+        result.put("display_id", meta.displayId);
+        CoreResponse response = request(context, "POST", "/destroy", new JSONObject(), 3000);
+        boolean shouldClear = false;
+        if (response != null && response.code == 200) {
+            JSONObject core = parseBody(response);
+            String expectedCoreId = meta.coreId;
+            String actualCoreId = core == null ? "" : core.optString("core_id", "");
+            if (!expectedCoreId.isEmpty() && !actualCoreId.isEmpty()
+                    && !expectedCoreId.equals(actualCoreId)) {
+                result.put("ok", false);
+                result.put("error", "vscreen_core_mismatch");
+                result.put("hint", "核心 core_id 不匹配，已停止清理，请用 CLI 检查");
+                return result;
+            }
+            result.put("destroyed", true);
+            result.put("core", core != null ? core : new JSONObject());
+            shouldClear = true;
+        } else {
+            result.put("core_unreachable", true);
+            boolean alive = isCoreAlive(context);
+            boolean pidAlive = isPidAlive(meta.pid);
+            result.put("core_alive", alive);
+            result.put("pid_alive", pidAlive);
+            if (alive || pidAlive) {
+                result.put("kept_registered", true);
+                result.put("hint", "核心可能仍存活，已保留注册线索；请用 ./droidhand.py vscreen destroy 校验 pid 后清理");
+            } else {
+                result.put("hint", "核心未响应且进程已退出；已清除注册");
+                shouldClear = true;
+            }
+        }
+        if (shouldClear) {
+            clear(context);
+        }
+        result.put("registered", !shouldClear);
+        return result;
+    }
+
+    static CoreResponse request(Context context, String method, String path, JSONObject body,
+                                int timeoutMs) {
+        Meta meta = loadMeta(context);
+        if (meta == null || meta.port <= 0 || meta.token.isEmpty()) {
+            return null;
+        }
+        return requestDirect(meta.port, meta.token, method, path, null, body, null, timeoutMs);
+    }
+
+    static CoreResponse request(Context context, int displayId, String method, String path,
+                                JSONObject body, int timeoutMs) {
+        Meta meta = loadMeta(context);
+        if (meta == null || meta.port <= 0 || meta.token.isEmpty()) {
+            return null;
+        }
+        String effectivePath = appendDisplayParamIfNeeded(method, path, displayId);
+        JSONObject effectiveBody = attachDisplayToBody(method, body, displayId);
+        return requestDirect(meta.port, meta.token, method, effectivePath, null,
+                effectiveBody, null, timeoutMs);
+    }
+
+    static CoreResponse streamRequest(Context context, String method, String path,
+                                      Map<String, String> extraHeaders,
+                                      StreamConsumer consumer, int timeoutMs) throws IOException {
+        return streamRequest(context, 0, method, path, extraHeaders, consumer, timeoutMs);
+    }
+
+    static CoreResponse streamRequest(Context context, int displayId, String method, String path,
+                                      Map<String, String> extraHeaders,
+                                      StreamConsumer consumer, int timeoutMs) throws IOException {
+        Meta meta = loadMeta(context);
+        if (meta == null || meta.port <= 0 || meta.token.isEmpty()) {
+            return null;
+        }
+        String effectivePath = appendDisplayParamIfNeeded(method, path, displayId);
+        return requestDirectInternal(meta.port, meta.token, method, effectivePath, extraHeaders,
+                null, consumer, timeoutMs);
+    }
+
+    private static String appendDisplayParamIfNeeded(String method, String path, int displayId) {
+        if (displayId <= 0 || path == null || path.contains("display_id=")) {
+            return path;
+        }
+        if ("GET".equalsIgnoreCase(method)) {
+            return path + (path.contains("?") ? "&" : "?") + "display_id=" + displayId;
+        }
+        return path;
+    }
+
+    private static JSONObject attachDisplayToBody(String method, JSONObject body, int displayId) {
+        if ("GET".equalsIgnoreCase(method) || displayId < 0) {
+            return body;
+        }
+        if (body == null) {
+            if (displayId == 0) {
+                return null;
+            }
+            JSONObject obj = new JSONObject();
+            try {
+                obj.put("display_id", displayId);
+            } catch (Throwable ignored) {
+            }
+            return obj;
+        }
+        if (body.has("display_id")) {
+            return body;
+        }
+        try {
+            JSONObject copy = new JSONObject(body.toString());
+            copy.put("display_id", displayId);
+            return copy;
+        } catch (Throwable ignored) {
+            return body;
+        }
+    }
+
+    private static void closeAllPooledConnections() {
+        CoreHttpTransport.closeAllPooledConnections();
+    }
+
+    private static CoreResponse requestDirect(int port, String token, String method, String path,
+                                              Map<String, String> extraHeaders, JSONObject body,
+                                              StreamConsumer consumer, int timeoutMs) {
+        try {
+            return requestDirectInternal(port, token, method, path, extraHeaders,
+                    body, consumer, timeoutMs);
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private static CoreResponse requestDirectInternal(int port, String token, String method,
+                                                      String path, Map<String, String> extraHeaders,
+                                                      JSONObject body, StreamConsumer consumer,
+                                                      int timeoutMs) throws IOException {
+        byte[] payload = body != null ? body.toString().getBytes(StandardCharsets.UTF_8) : null;
+        CoreHttpTransport.Response response = CoreHttpTransport.execute(
+                port, token, method, path, extraHeaders, payload, consumer, timeoutMs);
+        return CoreResponse.from(response);
+    }
+
+    static JSONObject parse(CoreResponse response, String errorCode) throws Exception {
+        if (response == null) {
+            JSONObject error = Json.error(errorCode);
+            error.put("hint", "虚拟屏核心不在线；先运行 ./droidhand.py vscreen create");
+            return error;
+        }
+        if (response.outcomeUnknown) {
+            JSONObject error = Json.error("write_outcome_unknown");
+            error.put("outcome", "unknown");
+            error.put("recheck_required", true);
+            error.put("retried", false);
+            error.put("cause", response.failureCause.isEmpty()
+                    ? "core_response_lost" : response.failureCause);
+            error.put("hint", "虚拟屏写操作已发出但未收到完整响应，请先读屏确认实际状态，勿盲目重试");
+            return error;
+        }
+        if (response.incompleteRead) {
+            JSONObject error = Json.error("incomplete_response");
+            error.put("retried", false);
+            error.put("cause", "incomplete_response");
+            return error;
+        }
+        JSONObject parsed = parseBody(response);
+        if (parsed == null) {
+            if (response.code == 403) {
+                JSONObject error = Json.error("protected_package_blocked");
+                error.put("http", 403);
+                return error;
+            }
+            JSONObject error = Json.error(errorCode);
+            error.put("http", response.code);
+            return error;
+        }
+        if (response.code >= 400) {
+            parsed.put("ok", false);
+            if (!parsed.has("http")) {
+                parsed.put("http", response.code);
+            }
+            if (response.code == 403 && !parsed.has("error")) {
+                parsed.put("error", "protected_package_blocked");
+            }
+        }
+        return parsed;
+    }
+
+    private static JSONObject parseWithCoreIdCheck(Meta meta, CoreResponse response,
+                                                   String errorCode) throws Exception {
+        JSONObject parsed = parse(response, errorCode);
+        if (meta != null && parsed != null && response != null) {
+            String expectedCoreId = meta.coreId;
+            String actualCoreId = parsed.optString("core_id", "");
+            if (!expectedCoreId.isEmpty() && !actualCoreId.isEmpty()
+                    && !expectedCoreId.equals(actualCoreId)) {
+                return Json.error("vscreen_core_mismatch");
+            }
+        }
+        return parsed;
+    }
+
+    private static JSONObject parseWithIdentityCheck(Meta meta, CoreResponse response,
+                                                     String errorCode) throws Exception {
+        JSONObject parsed = parseWithCoreIdCheck(meta, response, errorCode);
+        if (meta != null && parsed != null && response != null
+                && parsed.optBoolean("ok", true)) {
+            int actualDisplay = parsed.optInt("display_id", 0);
+            if (actualDisplay > 0 && meta.displayId > 0
+                    && actualDisplay != meta.displayId
+                    && !meta.slotDisplays.contains(actualDisplay)) {
+                return Json.error("display_mismatch");
+            }
+        }
+        return parsed;
+    }
+
+    private static JSONObject parseBody(CoreResponse response) {
+        try {
+            return new JSONObject(new String(response.body, StandardCharsets.UTF_8));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+}

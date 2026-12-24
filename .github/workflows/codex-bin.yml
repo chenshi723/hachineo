@@ -1,0 +1,606 @@
+# Single-issuer policy (S2.3 / F13):
+# - Production Codex Android 16KB releases MUST be issued solely by `chenshi723/codex-android-16k` (P repo).
+# - This M-repo workflow is strictly a manual (`workflow_dispatch`) build/verification & staging-prerelease pipeline:
+#   * `build-codex-android-16k` runs with `contents: read` and ZERO signing/publishing secrets.
+#   * `publish-release` requires the protected `codex-release` environment, enforces `staging-*` tags with `--prerelease`
+#     (never `--latest`, never colliding with official `rust-v*` / `codex-v*` tags), signs `manifest.json` in isolation,
+#     and runs post-publish readback verification.
+name: Build Codex Binary (Android 16KB aarch64-musl)
+
+on:
+  workflow_dispatch:
+    inputs:
+      codex_tag:
+        description: "Upstream openai/codex git tag"
+        required: false
+        default: "rust-v0.179.0"
+      publish_release:
+        description: "Publish staging prerelease (staging-*) with signed manifest.json & compliance files (never official --latest)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codex-bin-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TARGET: aarch64-unknown-linux-musl
+  RUST_VERSION: "1.99.1"
+
+jobs:
+  build-codex-android-16k:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      codex_tag: ${{ steps.pkg.outputs.codex_tag }}
+      release_tag: ${{ steps.pkg.outputs.release_tag }}
+      artifact_name: ${{ steps.pkg.outputs.artifact_name }}
+      raw_name: ${{ steps.pkg.outputs.raw_name }}
+      zst_name: ${{ steps.pkg.outputs.zst_name }}
+    env:
+      CODEX_TAG_INPUT: ${{ github.event.inputs.codex_tag || '' }}
+    steps:
+      - name: Resolve upstream openai/codex tag
+        run: |
+          set -euo pipefail
+          if [ -n "${CODEX_TAG_INPUT}" ]; then
+            TAG="${CODEX_TAG_INPUT}"
+          else
+            TAG="rust-v0.179.0"
+          fi
+          echo "CODEX_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "Resolved upstream CODEX_TAG=${TAG}"
+
+      - name: Checkout hachineo patches & workflow
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          path: repo
+          persist-credentials: false
+
+      - name: Checkout upstream openai/codex (Apache-2.0)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          repository: openai/codex
+          ref: ${{ env.CODEX_TAG }}
+          path: upstream
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify upstream LICENSE, NOTICE & rust-toolchain
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          test -f LICENSE
+          test -f NOTICE
+          grep -qi "Apache License" LICENSE
+          cat codex-rs/rust-toolchain.toml
+
+      - name: Apply minimal Android patches & verify Apache-2.0 §4(b) notices
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          patches=(../repo/patches/codex/*.patch)
+          test "${#patches[@]}" -gt 0
+          for p in "${patches[@]}"; do
+            echo "Applying ${p} ..."
+            git apply --check "$p"
+            git apply "$p"
+          done
+          git status --short
+          # Apache-2.0 §4(b): every modified Rust source file must carry a prominent change notice
+          changed_files="$(git diff --name-only)"
+          echo "$changed_files" | while IFS= read -r f; do
+            test -n "$f"
+            grep -q "Apache-2.0 Section 4(b)" "$f" \
+              || { echo "FAIL: Missing Apache-2.0 §4(b) notice in ${f}"; exit 1; }
+          done
+          # Reject Cargo.lock drift before compiling (patches must not mutate locked dependency graph)
+          if ! git diff --exit-code codex-rs/Cargo.lock >/dev/null 2>&1; then
+            echo "FAIL: Patches mutated codex-rs/Cargo.lock (Cargo.lock drift is forbidden)."
+            git diff --stat codex-rs/Cargo.lock
+            exit 1
+          fi
+          echo "PASS: All patched files carry Apache-2.0 §4(b) modification notices and zero Cargo.lock drift."
+
+      - name: Set up Rust toolchain (${{ env.RUST_VERSION }})
+        uses: dtolnay/rust-toolchain@d124f86f28ff42855784ff3319f48ac182c248f8 # 1.99.1
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c   # v2
+        with:
+          tool: cargo-deny
+
+      - name: Restore Cargo registry & git cache
+        id: cargo-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: codex-bin-cargo-${{ runner.arch }}-${{ hashFiles('upstream/codex-rs/Cargo.lock') }}
+          restore-keys: |
+            codex-bin-cargo-${{ runner.arch }}-
+
+      - name: License compliance gate (cargo deny check licenses)
+        working-directory: upstream/codex-rs
+        run: |
+          set -euo pipefail
+          cargo deny --manifest-path Cargo.toml check licenses
+
+      - name: Save Cargo registry & git cache
+        if: steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: codex-bin-cargo-${{ runner.arch }}-${{ hashFiles('upstream/codex-rs/Cargo.lock') }}
+
+      - name: Install Zig (required by upstream install-musl-build-tools.sh)
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.14.0
+          use-cache: false
+
+      - name: Install native ARM64 musl tools, libcap 2.75 & static OpenSSL 3.6.4
+        working-directory: upstream
+        env:
+          TARGET: aarch64-unknown-linux-musl
+          CODEX_MUSL_RELEASE_LINK_FLAGS: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get update -y
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends binutils cmake zstd python3
+          bash .github/scripts/install-musl-build-tools.sh
+
+      - name: Configure Android 16KB page size, jemalloc, aws-lc & runner memory/disk guard
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          echo "=== Runner resources before setup ==="
+          nproc
+          free -h
+          df -h /
+
+          # Reclaim unused preinstalled runner space & add extra 4 GiB swap on top of default 3 GiB swap (2 vCPU / 7.7 GiB runner)
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          if ! swapon --show | grep -q "/swapfile2"; then
+            sudo fallocate -l 4G /swapfile2
+            sudo chmod 600 /swapfile2
+            sudo mkswap /swapfile2
+            sudo swapon /swapfile2
+          fi
+          free -h
+          df -h /
+
+          # 5-second rustc + readelf pre-flight probe: verify static ET_EXEC, NO PT_INTERP, NO DT_NEEDED, 16KB PT_LOAD BEFORE compiling codex
+          cat > /tmp/elf_probe.rs <<'EOF'
+          fn main() { println!("probe ok"); }
+          EOF
+          verify_probe() {
+            local bin="$1"
+            local hdr ph dyn out
+            hdr="$(readelf -h "$bin")"
+            ph="$(readelf -lW "$bin")"
+            dyn="$(readelf -d "$bin" 2>/dev/null || true)"
+            printf '%s\n' "$hdr" | grep -qE "Type:\s+EXEC" || return 1
+            printf '%s\n' "$hdr" | grep -qE "Machine:\s+AArch64" || return 1
+            if printf '%s\n' "$ph" | grep -q "INTERP"; then return 1; fi
+            if printf '%s\n' "$ph" | grep -q "RWE"; then return 1; fi
+            if printf '%s\n' "$dyn" | grep -q "(NEEDED)"; then return 1; fi
+            python3 -c '
+          import sys
+          found = 0
+          for line in sys.stdin:
+              p = line.split()
+              if p and p[0] == "LOAD":
+                  off, vaddr, align = int(p[1], 16), int(p[2], 16), int(p[-1], 16)
+                  if align < 16384 or (vaddr % 16384) != (off % 16384):
+                      sys.exit(1)
+                  found += 1
+          sys.exit(0 if found else 1)
+          ' <<< "$ph" || return 1
+            out="$("$bin")"
+            printf '%s\n' "$out" | grep -q "probe ok" || return 1
+            return 0
+          }
+
+          BASE_FLAGS="-C target-feature=+crt-static -C relocation-model=static -C link-arg=-static -C link-arg=-Wl,--no-dynamic-linker -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          FINAL_RUSTFLAGS=""
+          for candidate in "${BASE_FLAGS} -C link-arg=-fuse-ld=lld" "${BASE_FLAGS}"; do
+            rm -f /tmp/elf_probe
+            echo "Probing rustc flags: ${candidate}"
+            # shellcheck disable=SC2086
+            if rustc --target "${TARGET}" -C linker="${CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER}" ${candidate} /tmp/elf_probe.rs -o /tmp/elf_probe 2>&1 \
+               && verify_probe /tmp/elf_probe; then
+              FINAL_RUSTFLAGS="${candidate}"
+              echo "PASS: pre-flight probe passed (static ET_EXEC, 0 PT_INTERP, 0 DT_NEEDED, 16KB PT_LOAD):"
+              readelf -lW /tmp/elf_probe
+              break
+            else
+              echo "WARN: pre-flight probe rejected candidate flags:"
+              test -f /tmp/elf_probe && readelf -lW /tmp/elf_probe || true
+            fi
+          done
+          rm -f /tmp/elf_probe.rs /tmp/elf_probe
+          test -n "${FINAL_RUSTFLAGS}" || { echo "FAIL: no valid static 16KB ET_EXEC linker flags found"; exit 1; }
+
+          {
+            # 16KB page compatibility for Android 15-17 (works on both 4KB and 16KB devices)
+            echo "JEMALLOC_SYS_WITH_LG_PAGE=14"
+            # Tighten arena count for mobile RSS control
+            echo "JEMALLOC_SYS_WITH_MALLOC_CONF=narenas_ratio:0.25"
+            # Avoid aws-lc jitter entropy poisoning under Android seccomp
+            echo "AWS_LC_SYS_NO_JITTER_ENTROPY=1"
+            echo "AWS_LC_SYS_NO_JITTER_ENTROPY_aarch64_unknown_linux_musl=1"
+            # Tuned for 2 vCPU / 7.7 GiB ARM64 runners: no debuginfo (Gate 4 strips anyway), no LTO, opt-level=2, 4 CGUs
+            echo "CARGO_PROFILE_RELEASE_DEBUG=0"
+            echo "CARGO_PROFILE_RELEASE_LTO=false"
+            echo "CARGO_PROFILE_RELEASE_OPT_LEVEL=2"
+            echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4"
+            # Verified static ET_EXEC with 16KB PT_LOAD alignment and zero PT_INTERP (contract with libccstaticrun.so)
+            echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS=${FINAL_RUSTFLAGS}"
+            echo "STABLE_GIT_COMMIT=$(git rev-parse HEAD)"
+          } >> "$GITHUB_ENV"
+
+      - name: Build full codex binary (release, locked, aarch64-unknown-linux-musl)
+        working-directory: upstream/codex-rs
+        run: |
+          set -euo pipefail
+          cargo build \
+            --target "${TARGET}" \
+            --release \
+            --locked \
+            --bin codex
+
+      - name: Automated ELF / 16KB / Static ET_EXEC / jemalloc Acceptance Gate
+        working-directory: upstream/codex-rs
+        run: |
+          set -euo pipefail
+          BIN="target/${TARGET}/release/codex"
+          test -f "$BIN"
+
+          echo "=== [Gate 1] ELF Header (ET_EXEC + AArch64) ==="
+          ELF_HDR="$(readelf -h "$BIN")"
+          echo "$ELF_HDR"
+          echo "$ELF_HDR" | grep -qE "Type:\s+EXEC" \
+            || { echo "FAIL: Expected ET_EXEC (non-PIE static executable)"; exit 1; }
+          echo "$ELF_HDR" | grep -qE "Machine:\s+AArch64" \
+            || { echo "FAIL: Expected AArch64"; exit 1; }
+
+          echo "=== [Gate 2] Program Headers (No PT_INTERP, No DT_NEEDED, No RWE, PT_LOAD Align >= 0x4000) ==="
+          PHDRS="$(readelf -lW "$BIN")"
+          echo "$PHDRS"
+          if echo "$PHDRS" | grep -q "INTERP"; then
+            echo "FAIL: Found PT_INTERP (binary is dynamically linked)"
+            exit 1
+          fi
+          if echo "$PHDRS" | grep -q "RWE"; then
+            echo "FAIL: Found RWE segment (W^X violation)"
+            exit 1
+          fi
+          if readelf -d "$BIN" 2>/dev/null | grep -q "(NEEDED)"; then
+            echo "FAIL: Found DT_NEEDED shared library dependencies"
+            readelf -d "$BIN"
+            exit 1
+          fi
+          python3 -c '
+          import sys
+          found = 0
+          for line in sys.stdin:
+              parts = line.split()
+              if parts and parts[0] == "LOAD":
+                  off = int(parts[1], 16)
+                  vaddr = int(parts[2], 16)
+                  align = int(parts[-1], 16)
+                  print(f"PT_LOAD off={parts[1]} vaddr={parts[2]} align={parts[-1]} ({align} bytes)")
+                  if align < 16384:
+                      sys.exit("FAIL: PT_LOAD alignment < 16384")
+                  if (vaddr % 16384) != (off % 16384):
+                      sys.exit("FAIL: PT_LOAD vaddr/offset not congruent mod 16384")
+                  found += 1
+          if not found:
+              sys.exit("FAIL: No PT_LOAD segment found")
+          print(f"PASS: All {found} PT_LOAD segments aligned >= 16384 and congruent mod 16384.")
+          ' <<< "$PHDRS"
+
+          echo "=== [Gate 3] Verify jemalloc (LG_PAGE=14) & narenas_ratio ==="
+          if ! (set +o pipefail; nm -n "$BIN" 2>/dev/null | grep -qE "(_rjem_je_malloc|je_malloc)" || strings "$BIN" | grep -q "jemalloc"); then
+            echo "FAIL: jemalloc symbols/strings not detected"
+            exit 1
+          fi
+          echo "PASS: jemalloc detected."
+
+          echo "=== [Gate 4] Strip & Sanity Size Check ==="
+          strip --strip-debug --strip-unneeded "$BIN"
+          SIZE_BYTES="$(stat -c%s "$BIN")"
+          SIZE_MB="$((SIZE_BYTES / 1024 / 1024))"
+          echo "Stripped full codex binary size: ${SIZE_BYTES} bytes (~${SIZE_MB} MiB)"
+          if (( SIZE_BYTES < 20971520 || SIZE_BYTES > 471859200 )); then
+            echo "FAIL: Stripped binary size out of expected [20 MiB, 450 MiB] range"
+            exit 1
+          fi
+
+          echo "=== [Gate 5] Smoke-run built binary on ARM64 host ==="
+          "$BIN" --version
+          HELP_OUT="$("$BIN" app-server --help)"
+          printf '%s\n' "$HELP_OUT" | head -n 10 || true
+
+      - name: Package compliance notices, zstd -19 archive, unsigned candidate manifest.json & SHA256SUMS (read-only, no secrets)
+        id: pkg
+        run: |
+          set -euo pipefail
+          OUT="dist"
+          mkdir -p "$OUT"
+          BIN="upstream/codex-rs/target/${TARGET}/release/codex"
+          RAW_NAME="codex-${TARGET}"
+          ZST_NAME="${RAW_NAME}.zst"
+          CODEX_VER_OUT="$("$BIN" --version 2>/dev/null | head -n 1 | tr -d '\r' || true)"
+
+          cp "$BIN" "${OUT}/${RAW_NAME}"
+          cp upstream/LICENSE "${OUT}/LICENSE"
+          cp upstream/NOTICE "${OUT}/NOTICE"
+
+          PATCH_LIST_JSON="$OUT/.patches.json"
+          python3 -c '
+          import glob, hashlib, json, os, sys
+          items = []
+          for p in sorted(glob.glob("repo/patches/codex/*.patch")):
+              with open(p, "rb") as fh:
+                  h = hashlib.sha256(fh.read()).hexdigest()
+              items.append({"name": os.path.basename(p), "sha256": h})
+          with open(sys.argv[1], "w", encoding="utf-8") as out:
+              json.dump(items, out)
+          ' "$PATCH_LIST_JSON"
+
+          {
+            echo "# Codnexture Android Build Modification Notice (Apache-2.0 Section 4(b))"
+            echo "Upstream: openai/codex @ ${CODEX_TAG}"
+            echo "Official Issuer: chenshi723/codex-android-16k (staging verification build from ${GITHUB_REPOSITORY:-local})"
+            echo "Target: ${TARGET} (static ET_EXEC, PT_LOAD >= 16KB, JEMALLOC_SYS_WITH_LG_PAGE=14, narenas_ratio:0.25, AWS_LC_SYS_NO_JITTER_ENTROPY=1)"
+            echo ""
+            echo "## Applied Patches"
+            for p in repo/patches/codex/*.patch; do
+              echo "- $(basename "$p") (sha256: $(sha256sum "$p" | awk '{print $1}'))"
+            done
+            echo ""
+            echo "## Modified Upstream Files"
+            (cd upstream && git diff --stat)
+          } > "${OUT}/MODIFICATIONS.txt"
+
+          (
+            cd upstream/codex-rs
+            cargo metadata --format-version 1 --locked \
+              | python3 -c '
+          import json, sys
+          m = json.load(sys.stdin)
+          rows = sorted(
+              {(p["name"], p["version"], p.get("license") or "UNKNOWN", p.get("repository") or "") for p in m["packages"]}
+          )
+          print(f"# Third-Party Crates License Inventory ({len(rows)} crates)\n")
+          for name, ver, lic, repo in rows:
+              print(f"- {name} {ver} | License: {lic} | {repo}")
+          '
+          ) > "${OUT}/THIRD_PARTY_LICENSES.txt"
+
+          zstd -T0 -19 -k "${OUT}/${RAW_NAME}" -o "${OUT}/${ZST_NAME}"
+
+          RAW_SHA256="$(sha256sum "${OUT}/${RAW_NAME}" | awk '{print $1}')"
+          ZST_SHA256="$(sha256sum "${OUT}/${ZST_NAME}" | awk '{print $1}')"
+          RAW_SIZE="$(stat -c%s "${OUT}/${RAW_NAME}")"
+          ZST_SIZE="$(stat -c%s "${OUT}/${ZST_NAME}")"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          MANIFEST_VERSION="${CODEX_TAG#rust-v}"
+          MANIFEST_VERSION="${MANIFEST_VERSION#v}"
+
+          # Generate unsigned candidate dist/manifest.json (signing is strictly isolated inside protected publish-release job)
+          MANIFEST_OUT="${OUT}/manifest.json" \
+          PATCH_LIST_JSON="${PATCH_LIST_JSON}" \
+          MANIFEST_VERSION="${MANIFEST_VERSION}" \
+          MANIFEST_TAG="${CODEX_TAG}" \
+          MANIFEST_CODEX_VER="${CODEX_VER_OUT}" \
+          MANIFEST_ASSET="${ZST_NAME}" \
+          MANIFEST_RAW_NAME="${RAW_NAME}" \
+          MANIFEST_SHA256_ZST="${ZST_SHA256}" \
+          MANIFEST_SHA256_BIN="${RAW_SHA256}" \
+          MANIFEST_SIZE_ZST="${ZST_SIZE}" \
+          MANIFEST_SIZE_BIN="${RAW_SIZE}" \
+          MANIFEST_BUILT_AT="${BUILT_AT}" \
+          MANIFEST_ISSUER_REPO="${GITHUB_REPOSITORY:-}" \
+          MANIFEST_RUN_ID="${GITHUB_RUN_ID:-local}" \
+          node -e '
+            const fs = require("node:fs");
+            const patches = JSON.parse(fs.readFileSync(process.env.PATCH_LIST_JSON, "utf8"));
+            const hasP3 = patches.some((p) => p.name.includes("code-mode-direct-fallback"));
+            const manifest = {
+              version: process.env.MANIFEST_VERSION,
+              tag: process.env.MANIFEST_TAG,
+              codex_version: process.env.MANIFEST_CODEX_VER,
+              asset: process.env.MANIFEST_ASSET,
+              raw_filename: process.env.MANIFEST_RAW_NAME,
+              sha256Zst: process.env.MANIFEST_SHA256_ZST.toLowerCase(),
+              sha256Bin: process.env.MANIFEST_SHA256_BIN.toLowerCase(),
+              sizeZst: Number(process.env.MANIFEST_SIZE_ZST),
+              sizeBin: Number(process.env.MANIFEST_SIZE_BIN),
+              built_at: process.env.MANIFEST_BUILT_AT,
+              channel: "staging-candidate",
+              issuer_repo: process.env.MANIFEST_ISSUER_REPO,
+              build_revision: process.env.MANIFEST_RUN_ID,
+              patches,
+              capabilities: {
+                codeModeDirectFallback: hasP3,
+              },
+            };
+            fs.writeFileSync(process.env.MANIFEST_OUT, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+          '
+          rm -f "$PATCH_LIST_JSON"
+
+          (
+            cd "$OUT"
+            sha256sum "${RAW_NAME}" > "${RAW_NAME}.sha256"
+            sha256sum "${ZST_NAME}" > "${ZST_NAME}.sha256"
+            sha256sum "${RAW_NAME}" "${ZST_NAME}" manifest.json LICENSE NOTICE MODIFICATIONS.txt THIRD_PARTY_LICENSES.txt > SHA256SUMS
+          )
+
+          # M repo MUST NEVER emit an official rust-v* / codex-v* release tag (sole official issuer: chenshi723/codex-android-16k)
+          RELEASE_TAG="staging-${CODEX_TAG}-${GITHUB_RUN_ID:-0}"
+          ARTIFACT_NAME="codex-${CODEX_TAG}-android-16k-${TARGET}"
+          {
+            echo "codex_tag=${CODEX_TAG}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "artifact_name=${ARTIFACT_NAME}"
+            echo "raw_name=${RAW_NAME}"
+            echo "zst_name=${ZST_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+          # Keep artifact compact (drop raw uncompressed binary from upload; keep .zst + dual .sha256 + candidate manifest.json + compliance bundle)
+          rm -f "${OUT}/${RAW_NAME}"
+          ls -lh "$OUT"
+          cat "${OUT}/manifest.json"
+          cat "${OUT}/SHA256SUMS"
+
+      - name: Upload 16KB codex binary, unsigned candidate manifest & compliance artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ${{ steps.pkg.outputs.artifact_name }}
+          path: dist/
+          retention-days: 30
+
+  publish-release:
+    needs: build-codex-android-16k
+    if: ${{ inputs.publish_release == true }}
+    runs-on: ubuntu-latest
+    environment: codex-release
+    permissions:
+      contents: write
+    steps:
+      - name: Fail-closed anti-dual-channel release authority guard
+        env:
+          RELEASE_TAG: ${{ needs.build-codex-android-16k.outputs.release_tag }}
+          REPO_NAME: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          OFFICIAL_ISSUER="chenshi723/codex-android-16k"
+          if [ "${REPO_NAME}" != "${OFFICIAL_ISSUER}" ]; then
+            case "${RELEASE_TAG}" in
+              staging-*) ;;
+              *)
+                echo "FAIL: Refusing to publish non-staging tag '${RELEASE_TAG}' from '${REPO_NAME}'."
+                echo "Official production Codex Android 16KB releases MUST be published solely by ${OFFICIAL_ISSUER}."
+                exit 1
+                ;;
+            esac
+          fi
+          echo "PASS: Release authority guard passed (repo=${REPO_NAME}, tag=${RELEASE_TAG}, official_issuer=${OFFICIAL_ISSUER})."
+
+      - name: Download packaged Codex 16KB candidate artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: ${{ needs.build-codex-android-16k.outputs.artifact_name }}
+          path: dist
+
+      - name: Sign manifest.json in protected environment & verify against pinned Ed25519 public key
+        env:
+          CODEX_MANIFEST_ED25519_KEY: ${{ secrets.CODEX_MANIFEST_ED25519_KEY }}
+          HACHINEO_ED25519_KEY: ${{ secrets.HACHINEO_ED25519_KEY }}
+          RAW_NAME: ${{ needs.build-codex-android-16k.outputs.raw_name }}
+          ZST_NAME: ${{ needs.build-codex-android-16k.outputs.zst_name }}
+        run: |
+          set -euo pipefail
+          test -f dist/manifest.json
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const PUBKEY_PEM = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA8yAydjQPvXfodj6yjyW4YxE8l73H1aPocPN93x+GWvg=\n-----END PUBLIC KEY-----\n";
+            const manifest = JSON.parse(fs.readFileSync("dist/manifest.json", "utf8"));
+            for (const k of ["version", "tag", "codex_version", "asset", "raw_filename", "sha256Zst", "sha256Bin", "sizeZst", "sizeBin", "built_at"]) {
+              if (manifest[k] === undefined || manifest[k] === null || manifest[k] === "") throw new Error(`Missing manifest field: ${k}`);
+            }
+            const rawKey = (process.env.CODEX_MANIFEST_ED25519_KEY || process.env.HACHINEO_ED25519_KEY || "").trim();
+            if (!rawKey) throw new Error("Refusing to publish unsigned manifest.json: configure CODEX_MANIFEST_ED25519_KEY or HACHINEO_ED25519_KEY in codex-release environment");
+            const pem = rawKey.includes("\\n") && !rawKey.includes("\n") ? rawKey.replace(/\\n/g, "\n") : rawKey;
+            const privKey = crypto.createPrivateKey(pem);
+            const ordered = {};
+            for (const k of Object.keys(manifest).filter((k) => k !== "signature" && k !== "sig").sort()) ordered[k] = manifest[k];
+            const payload = Buffer.from(JSON.stringify(ordered), "utf8");
+            const sig = crypto.sign(null, payload, privKey);
+            if (!crypto.verify(null, payload, PUBKEY_PEM, sig)) {
+              throw new Error("Ed25519 signature does not match pinned HachiNeo/Codnexture public key");
+            }
+            manifest.signature = sig.toString("base64");
+            fs.writeFileSync("dist/manifest.json", JSON.stringify(manifest, null, 2) + "\n", "utf8");
+            console.log(`PASS: Signed and verified dist/manifest.json (${manifest.version})`);
+          '
+          (
+            cd dist
+            sha256sum "${ZST_NAME}" manifest.json LICENSE NOTICE MODIFICATIONS.txt THIRD_PARTY_LICENSES.txt > SHA256SUMS
+            cat "${RAW_NAME}.sha256" SHA256SUMS > SHA256SUMS.tmp
+            mv SHA256SUMS.tmp SHA256SUMS
+          )
+
+      - name: Publish Codex 16KB staging prerelease (never promotes official latest) & verify post-publish readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build-codex-android-16k.outputs.release_tag }}
+          CODEX_TAG: ${{ needs.build-codex-android-16k.outputs.codex_tag }}
+          ZST_NAME: ${{ needs.build-codex-android-16k.outputs.zst_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          FILES=(
+            dist/manifest.json
+            dist/*.zst
+            dist/*.sha256
+            dist/SHA256SUMS
+            dist/LICENSE
+            dist/NOTICE
+            dist/MODIFICATIONS.txt
+            dist/THIRD_PARTY_LICENSES.txt
+          )
+          test "${#FILES[@]}" -ge 8
+          VIEW_ERR="$(mktemp)"
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>"$VIEW_ERR"; then
+            gh release upload "${RELEASE_TAG}" "${FILES[@]}" --clobber
+          elif grep -qi "release not found\|not found" "$VIEW_ERR"; then
+            gh release create "${RELEASE_TAG}" "${FILES[@]}" \
+              --title "Codex ${CODEX_TAG} Staging Candidate (Android 16KB aarch64-musl)" \
+              --notes-file dist/MODIFICATIONS.txt \
+              --prerelease
+          else
+            echo "FAIL: gh release view failed unexpectedly (refusing to mask API/auth error):"
+            cat "$VIEW_ERR"
+            exit 1
+          fi
+          rm -f "$VIEW_ERR"
+
+          # Post-publish readback verification: download published assets and verify SHA-256 + Ed25519 signature
+          READBACK_DIR="$(mktemp -d)"
+          gh release download "${RELEASE_TAG}" -D "${READBACK_DIR}" -p "manifest.json" -p "SHA256SUMS" -p "${ZST_NAME}"
+          (
+            cd "${READBACK_DIR}"
+            grep -E " (${ZST_NAME}|manifest\.json)$" SHA256SUMS | sha256sum -c -
+          )
+          READBACK_MANIFEST="${READBACK_DIR}/manifest.json" node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const PUBKEY_PEM = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA8yAydjQPvXfodj6yjyW4YxE8l73H1aPocPN93x+GWvg=\n-----END PUBLIC KEY-----\n";
+            const m = JSON.parse(fs.readFileSync(process.env.READBACK_MANIFEST, "utf8"));
+            if (!m.signature) throw new Error("Readback manifest.json missing signature");
+            const ordered = {};
+            for (const k of Object.keys(m).filter((k) => k !== "signature" && k !== "sig").sort()) ordered[k] = m[k];
+            const payload = Buffer.from(JSON.stringify(ordered), "utf8");
+            if (!crypto.verify(null, payload, PUBKEY_PEM, Buffer.from(m.signature, "base64"))) {
+              throw new Error("Readback manifest.json Ed25519 verification failed");
+            }
+            console.log(`PASS: Post-publish readback verified (${m.version}, tag=${process.env.RELEASE_TAG})`);
+          '
+          rm -rf "${READBACK_DIR}"

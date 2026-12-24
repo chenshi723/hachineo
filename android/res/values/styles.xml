@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 冷启动那一下（进程还没起来、系统先画的窗口）只能跟系统深浅走；进来以后按界面里选的外观重新上色（MainActivity.uiDark） -->
+<resources>
+    <style name="Launch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:colorAccent">#c96442</item>
+    </style>
+    <color name="launch_bg">#faf9f5</color>
+    <!-- 不随系统深浅变的两份底色：安卓 13+ 用 setSplashScreenTheme 按界面里选的外观指定启动画面（见 MainActivity.syncSplash） -->
+    <color name="launch_light">#faf9f5</color>
+    <color name="launch_dark">#1f1e1d</color>
+    <style name="NoWindowAnim" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/no_window_anim</item>
+        <item name="android:windowExitAnimation">@anim/no_window_anim</item>
+    </style>
+    <style name="NoAnimDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/NoWindowAnim</item>
+    </style>
+    <style name="NoAnimDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/NoWindowAnim</item>
+    </style>
+</resources>

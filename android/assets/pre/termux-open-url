@@ -1,0 +1,8 @@
+#!/system/bin/sh
+# 同 xdg-open，兼容按 Termux 习惯调用 termux-open-url 的 CLI
+if [ "$CCAPP_EXEC" = "loader" ] && [ -z "$LD_PRELOAD" ] && [ -n "$PREFIX" ] && [ -f "$PREFIX/bin/node" ] && [ -e /system/bin/linker64 ]; then
+  [ -n "$CCAPP_BIONIC_PRELOAD" ] && export LD_PRELOAD="$CCAPP_BIONIC_PRELOAD"
+  export TERMUX_EXEC__PROC_SELF_EXE="$PREFIX/bin/node"
+  exec /system/bin/linker64 "$PREFIX/bin/node" "$(dirname "$0")/../bin/cli-bridge.mjs" open-url "$@"
+fi
+exec node "$(dirname "$0")/../bin/cli-bridge.mjs" open-url "$@"

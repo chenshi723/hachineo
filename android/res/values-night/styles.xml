@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Launch" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:colorAccent">#d97757</item>
+    </style>
+    <color name="launch_bg">#1f1e1d</color>
+    <style name="NoWindowAnim" parent="@android:style/Animation">
+        <item name="android:windowEnterAnimation">@anim/no_window_anim</item>
+        <item name="android:windowExitAnimation">@anim/no_window_anim</item>
+    </style>
+    <style name="NoAnimDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/NoWindowAnim</item>
+    </style>
+    <style name="NoAnimDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowAnimationStyle">@style/NoWindowAnim</item>
+    </style>
+</resources>

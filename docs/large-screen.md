@@ -54,7 +54,7 @@ Docked side columns are persistent workspace chrome rather than transient overla
 
 ## Foldables
 
-HachiNeo detects physical hinges and creases with zero external dependencies by reflecting on the system's vendor window extensions library (`androidx.window.extensions.WindowExtensionsProvider`) in `Fold.java` (supporting both vendor API level 1 `Activity` and level 2+ `Context` listeners). The manifest declares the extensions library as optional, so standard phones and tablets run unchanged.
+HachiNeo detects physical hinges and creases with zero external dependencies by reflecting on the system's vendor window extensions library (`androidx.window.extensions.WindowExtensionsProvider`) in [`Fold.java`](../android/java/ha/chi/neo/Fold.java) (supporting both vendor API level 1 `Activity` and level 2+ `Context` listeners). The manifest declares the extensions library as optional, so standard phones and tablets run unchanged.
 
 `NativeHostBridge.attachFold()` forwards live window-space fold `Rect`s straight into `WorkspaceColumns`, which converts them into logical start/end `Span`s (accounting for RTL layout direction and IME bottom lift) and reserves at least a **4 dp** non-interactive gap across zero-width creases so no text or touch target lands on a hinge. `WorkspaceGeometry.folded()` then maps panes to physical leaves:
 
@@ -77,9 +77,9 @@ Use `-half-opened` for half-open postures, and separate multiple creases with `;
 
 | File | Responsibility |
 |---|---|
-| `NativeWorkspaceShell.java` | Top-level P4 native workspace assembly, drawer/tool/surface coordination, IME lift, and back-stack priority |
-| `WorkspaceColumns.java` | Custom `FrameLayout` placing drawer, chat, files, end tool/terminal, dividers, splitters, and live fold rects |
-| `WorkspaceGeometry.java` | Pure-JVM pixel-level solver for 1/2/3-column breakpoints, fold-aware leaf allocation, and width clamping |
-| `WorkspaceSplitter.java` | Reusable frame-coalesced drag handle (touch, mouse pointer icon, RTL mirroring, double-tap reset) |
-| `ShellLayoutHelper.java` | Initial compact landscape drawer sizing, reading-column padding, per-column system inset dispatch |
-| `Fold.java` | Zero-dependency reflection bridge for `androidx.window.extensions` `WindowLayoutComponent` / `FoldingFeature` |
+| [`NativeWorkspaceShell.java`](../android/java/ha/chi/neo/ui/shell/NativeWorkspaceShell.java) | Top-level P4 native workspace assembly, drawer/tool/surface coordination, IME lift, and back-stack priority |
+| [`WorkspaceColumns.java`](../android/java/ha/chi/neo/ui/shell/WorkspaceColumns.java) | Custom `FrameLayout` placing drawer, chat, files, end tool/terminal, dividers, splitters, and live fold rects |
+| [`WorkspaceGeometry.java`](../android/java/ha/chi/neo/ui/shell/WorkspaceGeometry.java) | Pure-JVM pixel-level solver for 1/2/3-column breakpoints, fold-aware leaf allocation, and width clamping |
+| [`WorkspaceSplitter.java`](../android/java/ha/chi/neo/ui/shell/WorkspaceSplitter.java) | Reusable frame-coalesced drag handle (touch, mouse pointer icon, RTL mirroring, double-tap reset) |
+| [`ShellLayoutHelper.java`](../android/java/ha/chi/neo/ui/shell/ShellLayoutHelper.java) | Initial compact landscape drawer sizing, reading-column padding, per-column system inset dispatch |
+| [`Fold.java`](../android/java/ha/chi/neo/Fold.java) | Zero-dependency reflection bridge for `androidx.window.extensions` `WindowLayoutComponent` / `FoldingFeature` |

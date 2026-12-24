@@ -1,0 +1,720 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "hachimia 运行时架构",
+  "output": "hachimia-architecture.zh-CN.html",
+  "quality_profile": "showcase",
+  "locale": "zh-CN",
+  "repository": {
+   "url": "https://github.com/Buddy-Further/hachimia",
+   "provider": "github",
+   "link_mode": "web",
+   "revision": "6c56b7a032a8053f30c111254de202aa644a8e47"
+  }
+ },
+ "components": [
+  {
+   "id": "user",
+   "type": "external",
+   "label": "用户",
+   "sublabel": "手机 / 平板",
+   "pos": [
+    20,
+    200
+   ],
+   "size": [
+    120,
+    64
+   ]
+  },
+  {
+   "id": "ui",
+   "type": "frontend",
+   "label": "界面",
+   "sublabel": "WebView · web/app 26 段",
+   "tag": "10 种语言",
+   "pos": [
+    220,
+    196
+   ],
+   "size": [
+    160,
+    72
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/MainActivity.java",
+     "line": 1832,
+     "end_line": 1832
+    },
+    {
+     "path": "gateway/gw/http.mjs",
+     "line": 145,
+     "end_line": 150
+    }
+   ]
+  },
+  {
+   "id": "svc",
+   "type": "backend",
+   "label": "GatewayService",
+   "sublabel": "前台服务 · 冻结检测",
+   "pos": [
+    460,
+    40
+   ],
+   "size": [
+    170,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/GatewayService.java",
+     "line": 24,
+     "end_line": 24
+    },
+    {
+     "path": "android/java/ha/chi/mia/GatewayService.java",
+     "line": 86,
+     "end_line": 86
+    }
+   ]
+  },
+  {
+   "id": "gwrt",
+   "type": "security",
+   "label": "网关运行库",
+   "sublabel": "files/gw · Node · glibc",
+   "tag": "按 APK 钉的哈希核",
+   "pos": [
+    220,
+    40
+   ],
+   "size": [
+    170,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/GwRuntime.java",
+     "line": 18,
+     "end_line": 24
+    },
+    {
+     "path": "gateway/gw/gwpin.mjs",
+     "line": 1,
+     "end_line": 5
+    }
+   ]
+  },
+  {
+   "id": "gw",
+   "type": "backend",
+   "label": "网关",
+   "sublabel": "server.mjs + gw/ 模块",
+   "tag": "令牌 · 按次签名 · 事件总线",
+   "pos": [
+    460,
+    196
+   ],
+   "size": [
+    170,
+    72
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/access.mjs",
+     "line": 11,
+     "end_line": 12
+    },
+    {
+     "path": "gateway/gw/access.mjs",
+     "line": 55,
+     "end_line": 58
+    },
+    {
+     "path": "gateway/gw/bus.mjs",
+     "line": 33,
+     "end_line": 33
+    }
+   ]
+  },
+  {
+   "id": "claude",
+   "type": "backend",
+   "label": "Antigravity CLI",
+   "sublabel": "官方原版 agy 二进制",
+   "tag": "sha256 清单 · seccomp 垫片",
+   "pos": [
+    740,
+    196
+   ],
+   "size": [
+    160,
+    72
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/acp.mjs",
+     "line": 1,
+     "end_line": 12
+    },
+    {
+     "path": "gateway/gw/run.mjs",
+     "line": 527,
+     "end_line": 527
+    },
+    {
+     "path": "gateway/gw/claudeseal.mjs",
+     "line": 1,
+     "end_line": 6
+    }
+   ]
+  },
+  {
+   "id": "seal",
+   "type": "security",
+   "label": "配置检查",
+   "sublabel": "配置基线 · 项目信任 · 记忆核查",
+   "pos": [
+    990,
+    124
+   ],
+   "size": [
+    180,
+    56
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/userconf.mjs",
+     "line": 1,
+     "end_line": 8
+    },
+    {
+     "path": "gateway/gw/projtrust.mjs",
+     "line": 1,
+     "end_line": 8
+    },
+    {
+     "path": "gateway/gw/seal.mjs",
+     "line": 1,
+     "end_line": 8
+    },
+    {
+     "path": "gateway/gw/edition.mjs",
+     "line": 1,
+     "end_line": 6
+    }
+   ]
+  },
+  {
+   "id": "api",
+   "type": "cloud",
+   "label": "模型 API",
+   "sublabel": "Google 账户 · Gemini API · 自定义",
+   "tag": "每个会话各选",
+   "pos": [
+    1250,
+    196
+   ],
+   "size": [
+    210,
+    72
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/providers.mjs",
+     "line": 14,
+     "end_line": 24
+    },
+    {
+     "path": "gateway/gw/sessmodel.mjs",
+     "line": 19,
+     "end_line": 35
+    }
+   ]
+  },
+  {
+   "id": "upd",
+   "type": "backend",
+   "label": "Updater / Installer",
+   "sublabel": "APK 28/36 · 工具包模块",
+   "pos": [
+    740,
+    40
+   ],
+   "size": [
+    160,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/Updater.java",
+     "line": 28,
+     "end_line": 38
+    },
+    {
+     "path": "android/java/ha/chi/mia/Updater.java",
+     "line": 176,
+     "end_line": 180
+    },
+    {
+     "path": "android/java/ha/chi/mia/Installer.java",
+     "line": 21,
+     "end_line": 21
+    }
+   ]
+  },
+  {
+   "id": "dl",
+   "type": "cloud",
+   "label": "发布源与上游",
+   "sublabel": "GitHub · Google 官方 · Termux",
+   "pos": [
+    1250,
+    40
+   ],
+   "size": [
+    180,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/Updater.java",
+     "line": 34,
+     "end_line": 34
+    },
+    {
+     "path": "android/java/ha/chi/mia/Updater.java",
+     "line": 42,
+     "end_line": 45
+    }
+   ]
+  },
+  {
+   "id": "shz",
+   "type": "external",
+   "label": "Shizuku",
+   "sublabel": "shell 身份 uid 2000",
+   "pos": [
+    20,
+    380
+   ],
+   "size": [
+    160,
+    60
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/ShizukuSetup.java",
+     "line": 50,
+     "end_line": 50
+    }
+   ]
+  },
+  {
+   "id": "priv",
+   "type": "security",
+   "label": "Priv 提权中转",
+   "sublabel": "私有文件套接字 · 核对 uid",
+   "pos": [
+    220,
+    380
+   ],
+   "size": [
+    160,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/Priv.java",
+     "line": 31,
+     "end_line": 38
+    },
+    {
+     "path": "android/java/ha/chi/mia/Priv.java",
+     "line": 489,
+     "end_line": 495
+    }
+   ]
+  },
+  {
+   "id": "home",
+   "type": "database",
+   "label": "home/",
+   "sublabel": "会话 · 设置 · 令牌",
+   "pos": [
+    470,
+    380
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/config.mjs",
+     "line": 19,
+     "end_line": 21
+    },
+    {
+     "path": "gateway/gw/sessions.mjs",
+     "line": 166,
+     "end_line": 166
+    }
+   ]
+  },
+  {
+   "id": "devkit",
+   "type": "database",
+   "label": "devkit 工具链",
+   "sublabel": "基础 + 按需模块",
+   "tag": "Termux 包等长改前缀",
+   "pos": [
+    740,
+    380
+   ],
+   "size": [
+    160,
+    64
+   ],
+   "sources": [
+    {
+     "path": "devkit/devkit.mjs",
+     "line": 1,
+     "end_line": 16
+    },
+    {
+     "path": "gateway/gw/modules.mjs",
+     "line": 26,
+     "end_line": 36
+    }
+   ]
+  },
+  {
+   "id": "loader",
+   "type": "security",
+   "label": "APK 内的加载器",
+   "sublabel": "libldlinux.so · exec 垫片",
+   "tag": "targetSdk 36",
+   "pos": [
+    990,
+    380
+   ],
+   "size": [
+    180,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/java/ha/chi/mia/Env.java",
+     "line": 537,
+     "end_line": 545
+    },
+    {
+     "path": "android/native/exec-shim.c",
+     "line": 5,
+     "end_line": 11
+    },
+    {
+     "path": "android/prebuilt/glibc/ld.json",
+     "line": 1,
+     "end_line": 5
+    }
+   ]
+  },
+  {
+   "id": "mcp",
+   "type": "backend",
+   "label": "设备工具 MCP",
+   "sublabel": "通知 · 剪贴板 · 分享 · 无障碍",
+   "tag": "Antigravity 的 MCP 服务器",
+   "pos": [
+    220,
+    540
+   ],
+   "size": [
+    160,
+    64
+   ],
+   "sources": [
+    {
+     "path": "android/assets/bin/device-mcp.mjs",
+     "line": 5,
+     "end_line": 5
+    },
+    {
+     "path": "android/java/ha/chi/mia/DeviceTools.java",
+     "line": 54,
+     "end_line": 54
+    }
+   ]
+  },
+  {
+   "id": "skills",
+   "type": "database",
+   "label": "~/.claude/skills",
+   "sublabel": "组件带来的 skill",
+   "pos": [
+    470,
+    540
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/components.mjs",
+     "line": 943,
+     "end_line": 954
+    }
+   ]
+  },
+  {
+   "id": "comp",
+   "type": "backend",
+   "label": "组件管理",
+   "sublabel": "验签 · 装卸 · 按记录清理",
+   "tag": "ed25519",
+   "pos": [
+    740,
+    540
+   ],
+   "size": [
+    160,
+    64
+   ],
+   "sources": [
+    {
+     "path": "gateway/gw/components.mjs",
+     "line": 55,
+     "end_line": 69
+    },
+    {
+     "path": "gateway/gw/components.mjs",
+     "line": 204,
+     "end_line": 210
+    }
+   ]
+  },
+  {
+   "id": "market",
+   "type": "cloud",
+   "label": "组件市场",
+   "sublabel": "配方 → CI 审计 → 签名索引",
+   "pos": [
+    1250,
+    540
+   ],
+   "size": [
+    190,
+    64
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "ha.chi.mia 应用沙箱（只写私有目录）",
+   "wraps": [
+    "ui",
+    "svc",
+    "gwrt",
+    "gw",
+    "seal",
+    "claude",
+    "upd",
+    "priv",
+    "home",
+    "devkit",
+    "loader",
+    "mcp",
+    "comp",
+    "skills"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "touch",
+   "from": "user",
+   "to": "ui",
+   "label": "操作",
+   "variant": "emphasis"
+  },
+  {
+   "id": "ui-gw",
+   "from": "ui",
+   "to": "gw",
+   "label": "HTTP+SSE",
+   "variant": "emphasis"
+  },
+  {
+   "id": "gw-claude",
+   "from": "gw",
+   "to": "claude",
+   "label": "ACP JSON-RPC",
+   "variant": "emphasis"
+  },
+  {
+   "id": "claude-api",
+   "from": "claude",
+   "to": "api",
+   "label": "HTTPS",
+   "variant": "emphasis"
+  },
+  {
+   "id": "svc-gw",
+   "from": "svc",
+   "to": "gw",
+   "label": "拉起 · 崩溃重启"
+  },
+  {
+   "id": "gwrt-gw",
+   "from": "gwrt",
+   "to": "gw",
+   "label": "运行网关",
+   "variant": "security"
+  },
+  {
+   "id": "gw-seal",
+   "from": "gw",
+   "to": "seal",
+   "label": "起进程前",
+   "variant": "security"
+  },
+  {
+   "id": "seal-claude",
+   "from": "seal",
+   "to": "claude",
+   "label": "核验后启动",
+   "variant": "security"
+  },
+  {
+   "id": "upd-dl",
+   "from": "upd",
+   "to": "dl",
+   "label": "下载 · 验哈希",
+   "variant": "dashed"
+  },
+  {
+   "id": "upd-claude",
+   "from": "upd",
+   "to": "claude",
+   "label": "安装 / 升级"
+  },
+  {
+   "id": "gw-home",
+   "from": "gw",
+   "to": "home",
+   "label": "读写"
+  },
+  {
+   "id": "claude-devkit",
+   "from": "claude",
+   "to": "devkit",
+   "label": "Bash 工具"
+  },
+  {
+   "id": "loader-devkit",
+   "from": "loader",
+   "to": "devkit",
+   "label": "改写 exec"
+  },
+  {
+   "id": "gw-priv",
+   "from": "gw",
+   "to": "priv",
+   "label": "本地套接字",
+   "variant": "security"
+  },
+  {
+   "id": "priv-shz",
+   "from": "priv",
+   "to": "shz",
+   "label": "binder",
+   "variant": "security"
+  },
+  {
+   "id": "mcp-priv",
+   "from": "mcp",
+   "to": "priv",
+   "label": "本地套接字",
+   "variant": "security"
+  },
+  {
+   "id": "gw-comp",
+   "from": "gw",
+   "to": "comp",
+   "label": "/api/components"
+  },
+  {
+   "id": "comp-market",
+   "from": "comp",
+   "to": "market",
+   "label": "索引 + 包 · 验签",
+   "variant": "dashed"
+  },
+  {
+   "id": "comp-devkit",
+   "from": "comp",
+   "to": "devkit",
+   "label": "装进 $PREFIX"
+  },
+  {
+   "id": "comp-skills",
+   "from": "comp",
+   "to": "skills",
+   "label": "拷入 skill"
+  },
+  {
+   "id": "claude-skills",
+   "from": "claude",
+   "to": "skills",
+   "label": "学会用新工具",
+   "variant": "emphasis"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "主路径",
+   "items": [
+    "界面只是订阅者：生成归网关管，刷新、切后台都不断",
+    "每个对话可以各用各的模型和接口，同时跑",
+    "Antigravity CLI（agy）是 Google 官方原版，不改一个字节",
+    "要确认的工具调用弹卡片：默认逐项确认，与官方一致"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "安全",
+   "items": [
+    "界面在专用的 127.0.0.2；App 的请求按次 HMAC 签名，令牌原文不出私有目录",
+    "Antigravity CLI 每轮按官方 sha256 清单核对；网关跑在按 APK 核对的独立运行库上",
+    "用户级配置按基线核验；项目级自动运行配置与残留后台程序运行前先问你",
+    "priv 只接受本应用 uid；设备工具默认关，Google 登录授权码网关不经手"
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "工具链与安装包",
+   "items": [
+    "devkit 由 Termux 官方仓库组装，等长改前缀原生运行；基础之外按模块装",
+    "28 / 36 两套安装包，同版本同签名可互相覆盖",
+    "36 版不能直接执行私有目录里的程序：经 APK 自带的 ld.so 和 linker64 间接启动"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "组件生态",
+   "items": [
+    "装一个组件 = 多一组命令 + 一份 skill：Antigravity 自己就学会用",
+    "社区 PR 配方，只引用 Termux 官方仓库的包或按 sha256 钉死的上游文件",
+    "App 只认 ed25519 签名的索引；索引里有每个包的 sha256"
+   ]
+  }
+ ]
+}

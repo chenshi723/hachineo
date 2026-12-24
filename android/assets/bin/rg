@@ -1,0 +1,18 @@
+#!/system/bin/sh
+# ripgrep 包装入口：优先使用工具包「命令行增强」模块的 $PREFIX/bin/rg；
+# 仅在旧版内置二进制路径真实存在时作历史兼容兜底，否则明确提示安装「命令行增强」模块并退出 127。
+if [ -f "$PREFIX/bin/rg" ]; then
+  if [ "$CCAPP_EXEC" = "loader" ] && [ -z "$LD_PRELOAD" ] && [ -e /system/bin/linker64 ]; then
+    exec /system/bin/linker64 "$PREFIX/bin/rg" "$@"
+  fi
+  exec "$PREFIX/bin/rg" "$@"
+fi
+CLAUDE_BIN="$HOME/.local/share/cccodroid/claude/current/claude"
+if [ -f "$CLAUDE_BIN" ]; then
+  unset LD_PRELOAD
+  PRE=${CCAPP_GLIBC_PRELOAD:-${CCAPP_CLAUDE_PRELOAD:-${CCAPP_NATIVE_LIB:-/nonexistent}/libccenosys.so}}
+  exec "${CCAPP_LD:-$PREFIX/glibc/lib/ld-linux-aarch64.so.1}" --library-path "$PREFIX/glibc/lib" ${PRE:+--preload "$PRE"} \
+    --argv0 rg "$CLAUDE_BIN" "$@"
+fi
+echo "rg: 未找到 ripgrep（rg）：工具包「命令行增强」模块未安装。请到 扩展 → 工具包模块 安装「命令行增强」。" >&2
+exit 127

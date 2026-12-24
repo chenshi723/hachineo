@@ -1,0 +1,211 @@
+{
+  "contractId": "update-check",
+  "schemaVersion": 1,
+  "description": "Stage 5 S0 cross-end contract vectors aligned with UpdateFreshness.java and devside-versions.mjs#buildUpdateFreshness.",
+  "vectors": [
+    {
+      "id": "uc-01-success-update-available",
+      "kind": "success",
+      "description": "Local binary full-verified usable and verified remote update available.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "remoteStatus": "update_available",
+        "latestVerified": "0.179.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797728400000,
+        "errorKind": "",
+        "sameVersionRebuild": false,
+        "installedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "latestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "installedTag": "rust-v0.178.0",
+        "latestTag": "rust-v0.179.0",
+        "checkFailed": false
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "uc-02-success-verified",
+      "kind": "success",
+      "description": "Local binary usable and verified up-to-date with remote digest match.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.179.0",
+        "localUsable": true,
+        "remoteStatus": "verified",
+        "latestVerified": "0.179.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797728400000,
+        "errorKind": "",
+        "sameVersionRebuild": false,
+        "installedDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "latestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "installedTag": "rust-v0.179.0",
+        "latestTag": "rust-v0.179.0",
+        "checkFailed": false
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "uc-03-success-same-version-rebuild",
+      "kind": "success",
+      "description": "Same display version with different verified sha256 reports update_available and sameVersionRebuild=true.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.179.0",
+        "localUsable": true,
+        "remoteStatus": "update_available",
+        "latestVerified": "0.179.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797728400000,
+        "errorKind": "",
+        "sameVersionRebuild": true,
+        "installedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "latestDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "installedTag": "rust-v0.179.0",
+        "latestTag": "rust-v0.179.0",
+        "checkFailed": false
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "uc-04-success-local-usable-network-error",
+      "kind": "success",
+      "description": "Local binary remains usable while remote check failed due to network error without advancing lastVerifiedAt.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "remoteStatus": "network_error",
+        "latestVerified": "0.178.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797700000000,
+        "errorKind": "network",
+        "sameVersionRebuild": false,
+        "installedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "installedTag": "rust-v0.178.0",
+        "checkFailed": true
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "uc-05-success-no-release",
+      "kind": "success",
+      "description": "No matching remote release reports no_release with empty latestVerified and preserved lastVerifiedAt=0.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "remoteStatus": "no_release",
+        "latestVerified": "",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 0,
+        "errorKind": "no_release",
+        "sameVersionRebuild": false,
+        "installedDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "installedTag": "rust-v0.178.0",
+        "checkFailed": true
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "uc-06-missing-remote-status",
+      "kind": "missing_field",
+      "description": "Missing remoteStatus must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "latestVerified": "0.179.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797728400000,
+        "errorKind": "",
+        "sameVersionRebuild": false,
+        "checkFailed": false
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_MISSING_FIELD"
+    },
+    {
+      "id": "uc-07-unknown-version",
+      "kind": "unknown_version",
+      "description": "Unsupported schemaVersion=7 must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 7,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "remoteStatus": "verified",
+        "latestVerified": "0.178.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797728400000,
+        "errorKind": "",
+        "sameVersionRebuild": false,
+        "checkFailed": false
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_UNKNOWN_VERSION"
+    },
+    {
+      "id": "uc-08-corrupted-network-false-verified",
+      "kind": "corrupted_input",
+      "description": "Network error combined with remoteStatus=verified violates UpdateFreshness (offline must never fake verified).",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "remoteStatus": "verified",
+        "latestVerified": "0.178.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797700000000,
+        "errorKind": "network",
+        "sameVersionRebuild": false,
+        "checkFailed": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    },
+    {
+      "id": "uc-09-corrupted-failed-refreshes-verified-ts",
+      "kind": "corrupted_input",
+      "description": "Failed update check must not advance lastVerifiedAt to checkedAt.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "engine": "codex",
+        "installed": "0.178.0",
+        "localUsable": true,
+        "remoteStatus": "timeout",
+        "latestVerified": "0.178.0",
+        "checkedAt": 1797728400000,
+        "lastVerifiedAt": 1797728400000,
+        "errorKind": "timeout",
+        "sameVersionRebuild": false,
+        "checkFailed": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    }
+  ]
+}

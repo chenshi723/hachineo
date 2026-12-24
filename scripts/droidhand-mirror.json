@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "policy": "Q3=A",
+  "writeSource": "monorepo:tools/droidhand",
+  "downstreamMode": "full-subtree-mirror-pr-only",
+  "dualWriteForbidden": true,
+  "subtreePath": "tools/droidhand",
+  "sourceCommit": "20697b5a2ee61ebd5e22d4226c1556229a980408",
+  "sourceTree": "3d91b7111d0bfa37d97baf523b8a969555790c02",
+  "executablePaths": [
+    "build-apk.sh",
+    "droidhand-mcp.mjs",
+    "droidhand.py",
+    "toolchain/zipalign.py"
+  ],
+  "maintainer": "chenshi723 / HachiNeo maintainers",
+  "syncedAt": "2026-12-20",
+  "changeSummary": "Unify Protocol v3 handshake/revocation/protected-host single source, bump auxiliary APK to 1.3.3 (versionCode 11), and enforce real javac --release 8 + auxiliary APK CI build",
+  "versions": {
+    "apkDefault": {
+      "versionName": "1.3.3",
+      "versionCode": 11
+    },
+    "bridgeService": "1.3.3",
+    "mcpServer": {
+      "version": "1.3.3",
+      "mcpProtocol": "2024-11-05"
+    },
+    "protocol": 3
+  },
+  "releaseDecoupling": {
+    "auxiliaryApkIndependentRelease": true,
+    "auxiliaryApkCoupledInMainRelease": false,
+    "droidhandWorkflow": ".github/workflows/droidhand.yml",
+    "mainAppWorkflow": ".github/workflows/apk.yml",
+    "mainReleaseScripts": [
+      "scripts/build.sh",
+      "scripts/release.sh",
+      "scripts/ship.mjs"
+    ]
+  }
+}

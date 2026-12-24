@@ -1,0 +1,234 @@
+#!/system/bin/sh
+# Codnexture Codex CLI (codex) 包装入口 —— 支持交互式 TUI、子命令与 targetSdk 36 W^X 静态加载器启动。
+if [ -n "$PREFIX" ]; then
+  [ -r "$PREFIX/etc/tls/cert.pem" ] && export SSL_CERT_FILE="${SSL_CERT_FILE:-$PREFIX/etc/tls/cert.pem}"
+  [ -r "$PREFIX/etc/tls/cert.pem" ] && export CURL_CA_BUNDLE="${CURL_CA_BUNDLE:-$PREFIX/etc/tls/cert.pem}"
+  [ -d "$PREFIX/share/terminfo" ] && export TERMINFO="${TERMINFO:-$PREFIX/share/terminfo}" && export TERMINFO_DIRS="${TERMINFO_DIRS:-$PREFIX/share/terminfo}"
+  [ -d "$PREFIX/libexec/git-core" ] && export GIT_EXEC_PATH="${GIT_EXEC_PATH:-$PREFIX/libexec/git-core}"
+  [ -d "$PREFIX/share/git-core/templates" ] && export GIT_TEMPLATE_DIR="${GIT_TEMPLATE_DIR:-$PREFIX/share/git-core/templates}"
+  [ -d "$PREFIX/tmp" ] && export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
+  if [ -d "$PREFIX/lib" ]; then
+    NEED_PREFIX_LIB=0
+    _pfx="${PREFIX%/}"
+    _pkg=""
+    case "$_pfx" in
+      /data/data/*/files/usr)
+        _pkg="${_pfx#/data/data/}"
+        _pkg="${_pkg%/files/usr}"
+        ;;
+      /data/user/*/*/files/usr|/data/user_de/*/*/files/usr)
+        _rest="${_pfx#/data/user/}"
+        [ "$_rest" = "$_pfx" ] && _rest="${_pfx#/data/user_de/}"
+        _uid="${_rest%%/*}"
+        _rest="${_rest#*/}"
+        case "$_uid" in
+          ''|*[!0-9]*) _pkg="" ;;
+          *) _pkg="${_rest%/files/usr}" ;;
+        esac
+        ;;
+    esac
+    case "$_pkg" in
+      ha.chi.neo) NEED_PREFIX_LIB=0 ;;
+      ""|*/*|*[!A-Za-z0-9._-]*) NEED_PREFIX_LIB=1 ;;
+      *)
+        _plen="${#_pkg}"
+        if [ "$_plen" -lt 10 ] || [ "$_plen" -gt 18 ]; then NEED_PREFIX_LIB=1; fi
+        ;;
+    esac
+    if [ "$NEED_PREFIX_LIB" = "1" ]; then
+      case ":$LD_LIBRARY_PATH:" in
+        *":$PREFIX/lib:"*) ;;
+        "::") export LD_LIBRARY_PATH="$PREFIX/lib" ;;
+        *) export LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH" ;;
+      esac
+    fi
+  fi
+fi
+
+# 应用内终端若由网关下发了 0600 密钥文件，在未显式设置 OPENAI_API_KEY 时读入并清理 CCAPP_KEY_FILE
+case "$CCAPP_KEY_FILE" in
+  ""|*[!A-Za-z0-9._/-]*) ;;
+  *)
+    if [ -z "$OPENAI_API_KEY" ] && [ -f "$CCAPP_KEY_FILE" ] && [ ! -L "$CCAPP_KEY_FILE" ] && [ -r "$CCAPP_KEY_FILE" ]; then
+      export OPENAI_API_KEY="$(cat "$CCAPP_KEY_FILE")"
+      unset CCAPP_KEY_FILE
+    fi
+    ;;
+esac
+
+# 严格解析唯一提交点 current.path（仅接受普通文件、单行 64 位小写 hex 代 ID，拒绝软链/多行/斜杠/越界）
+resolve_codex_gen_bin() {
+  _root="$1/.codnexture"
+  _ptr="$_root/current.path"
+  if [ -L "$_ptr" ]; then
+    echo "Codnexture: current.path 不能为符号链接，请到设置中修复 Codex CLI。" >&2
+    return 2
+  fi
+  if [ -f "$_ptr" ]; then
+    _gen=""
+    _extra=""
+    _has_extra=0
+    {
+      IFS= read -r _gen
+      if IFS= read -r _extra || [ -n "$_extra" ]; then
+        _has_extra=1
+      fi
+    } < "$_ptr"
+    if [ "$_has_extra" = "1" ]; then
+      echo "Codnexture: current.path 格式损坏（多行），请到设置中修复 Codex CLI。" >&2
+      return 2
+    fi
+    case "$_gen" in
+      ""|*[!0-9a-f]*)
+        echo "Codnexture: current.path 含非法代 ID，请到设置中修复 Codex CLI。" >&2
+        return 2
+        ;;
+    esac
+    if [ "${#_gen}" -ne 64 ]; then
+      echo "Codnexture: current.path 代 ID 长度异常，请到设置中修复 Codex CLI。" >&2
+      return 2
+    fi
+    _cand="$_root/versions/$_gen/bin/codex"
+    if [ -L "$_cand" ] || [ ! -f "$_cand" ]; then
+      echo "Codnexture: 当前代 Codex CLI 文件缺失或为非法链接，请到设置中修复。" >&2
+      return 2
+    fi
+    BIN="$_cand"
+    return 0
+  fi
+  if [ -f "$_root/bin/codex" ] && [ ! -L "$_root/bin/codex" ]; then
+    BIN="$_root/bin/codex"
+    return 0
+  fi
+  return 1
+}
+
+# 按优先级定位已安装的 codex 二进制（有 current.path 时即使设了 CCAPP_CODEX_BIN 也以 current.path 为唯一权威；targetSdk 36 下须用 -f）
+BIN=""
+_gen_rc=1
+if [ -n "$CCAPP_HOME" ] && [ -e "$CCAPP_HOME/.codnexture/current.path" -o -L "$CCAPP_HOME/.codnexture/current.path" ]; then
+  resolve_codex_gen_bin "$CCAPP_HOME"
+  _gen_rc=$?
+  [ "$_gen_rc" -eq 2 ] && exit 126
+fi
+if [ -z "$BIN" ] && [ -n "$HOME" ] && [ -e "$HOME/.codnexture/current.path" -o -L "$HOME/.codnexture/current.path" ]; then
+  resolve_codex_gen_bin "$HOME"
+  _gen_rc=$?
+  [ "$_gen_rc" -eq 2 ] && exit 126
+fi
+if [ -z "$BIN" ]; then
+  if [ -n "$CCAPP_CODEX_BIN" ]; then
+    BIN="$CCAPP_CODEX_BIN"
+  else
+    if [ -n "$CCAPP_HOME" ]; then
+      resolve_codex_gen_bin "$CCAPP_HOME"
+      _rc=$?
+      [ "$_rc" -eq 2 ] && exit 126
+    fi
+    if [ -z "$BIN" ] && [ -n "$HOME" ]; then
+      resolve_codex_gen_bin "$HOME"
+      _rc=$?
+      [ "$_rc" -eq 2 ] && exit 126
+    fi
+    if [ -z "$BIN" ] && [ -n "$CCAPP_RUNTIME" ] && [ -f "$CCAPP_RUNTIME/bin/codex" ]; then
+      BIN="$CCAPP_RUNTIME/bin/codex"
+    fi
+  fi
+fi
+
+if [ -z "$BIN" ] || [ ! -f "$BIN" ]; then
+  echo "Codnexture: Codex CLI 未安装，请先在应用设置中下载安装 codex 二进制。" >&2
+  exit 127
+fi
+
+# targetSdk >= 29「经加载器」模式：codex（静态 musl ELF）直发裸 SYS_execve 绕过 LD_PRELOAD，
+# 将 SHELL 与 PATH 首段指向 APK 原生库跳板软链目录，保证工具命令与子 shell 可正常拉起。
+WANT_LOADER=0
+if [ "$CCAPP_EXEC" = "loader" ]; then
+  WANT_LOADER=1
+elif [ -z "$CCAPP_EXEC" ] && [ -n "$CCAPP_LOADER_BIN" ]; then
+  WANT_LOADER=1
+fi
+LOADER_RUN="${CCAPP_LOADER_RUN:-}"
+if [ -z "$LOADER_RUN" ] && [ -n "$CCAPP_NATIVE_LIB" ] && [ -e "$CCAPP_NATIVE_LIB/libccrun.so" ]; then
+  LOADER_RUN="$CCAPP_NATIVE_LIB/libccrun.so"
+  export CCAPP_LOADER_RUN="$LOADER_RUN"
+fi
+if [ "$WANT_LOADER" = "1" ] && [ -n "$CCAPP_LOADER_BIN" ] && [ -n "$LOADER_RUN" ] && [ -e "$LOADER_RUN" ]; then
+  mkdir -p "$CCAPP_LOADER_BIN" 2>/dev/null
+  [ "$(readlink "$CCAPP_LOADER_BIN/bash" 2>/dev/null)" = "$LOADER_RUN" ] || ln -sf "$LOADER_RUN" "$CCAPP_LOADER_BIN/bash" 2>/dev/null
+  [ "$(readlink "$CCAPP_LOADER_BIN/sh" 2>/dev/null)" = "$LOADER_RUN" ] || ln -sf "$LOADER_RUN" "$CCAPP_LOADER_BIN/sh" 2>/dev/null
+  if [ -n "$PREFIX" ] && [ -f "$PREFIX/bin/node" ]; then
+    [ "$(readlink "$CCAPP_LOADER_BIN/node" 2>/dev/null)" = "$LOADER_RUN" ] || ln -sf "$LOADER_RUN" "$CCAPP_LOADER_BIN/node" 2>/dev/null
+  fi
+  if [ -z "$CCAPP_SHELL" ]; then
+    if [ -n "$PREFIX" ] && [ -f "$PREFIX/bin/bash" ]; then
+      export CCAPP_SHELL="$PREFIX/bin/bash"
+    elif [ -n "$SHELL" ]; then
+      export CCAPP_SHELL="$SHELL"
+    else
+      export CCAPP_SHELL="/system/bin/sh"
+    fi
+  fi
+  export SHELL="$CCAPP_LOADER_BIN/bash"
+  case ":$PATH:" in
+    ":$CCAPP_LOADER_BIN:"*) ;;
+    *) export PATH="$CCAPP_LOADER_BIN:$PATH" ;;
+  esac
+fi
+
+# 定位只读 APK 原生库目录中的静态加载器（libccstaticrun.so）
+STATIC_RUN="${CCAPP_STATIC_RUN:-}"
+if [ -z "$STATIC_RUN" ] && [ -n "$CCAPP_NATIVE_LIB" ] && [ -e "$CCAPP_NATIVE_LIB/libccstaticrun.so" ]; then
+  STATIC_RUN="$CCAPP_NATIVE_LIB/libccstaticrun.so"
+fi
+
+# 仅在需要静态加载器时经 libccstaticrun.so Mode A 拉起（CCAPP_EXEC=loader、目标不可直接执行、或未设 CCAPP_EXEC 且显式给了 CCAPP_STATIC_RUN）
+USE_STATIC=0
+if [ "$CCAPP_EXEC" = "loader" ]; then
+  USE_STATIC=1
+elif [ ! -x "$BIN" ]; then
+  USE_STATIC=1
+elif [ -z "$CCAPP_EXEC" ] && [ -n "$CCAPP_STATIC_RUN" ]; then
+  USE_STATIC=1
+fi
+# 跨包或经加载器模式下，Codex CLI 默认 shell_environment_policy 会剥离 LD_LIBRARY_PATH / LD_PRELOAD，
+# 导致交互终端里子 shell (bash) 找不到动态库。非版本/帮助查询且用户未显式覆盖策略时注入 -c 保活。
+_PRELOAD="${LD_PRELOAD:-$CCAPP_BIONIC_PRELOAD}"
+INJECT_ENV_POLICY=0
+if [ -n "$LD_LIBRARY_PATH" ] || { [ "$WANT_LOADER" = "1" ] && [ -n "$_PRELOAD" ]; }; then
+  INJECT_ENV_POLICY=1
+  case "$BIN" in
+    */env) INJECT_ENV_POLICY=0 ;;
+  esac
+  case "${1:-}" in
+    -V|--version|-h|--help|help|completion) INJECT_ENV_POLICY=0 ;;
+  esac
+  for _arg in "$@"; do
+    case "$_arg" in
+      *shell_environment_policy*) INJECT_ENV_POLICY=0; break ;;
+    esac
+  done
+fi
+if [ "$INJECT_ENV_POLICY" = "1" ]; then
+  if [ "$WANT_LOADER" = "1" ] && [ -n "$_PRELOAD" ]; then
+    case "$_PRELOAD" in
+      *\"*|*\\*) ;;
+      *) set -- -c "shell_environment_policy.set.LD_PRELOAD=\"$_PRELOAD\"" "$@" ;;
+    esac
+  fi
+  if [ -n "$LD_LIBRARY_PATH" ]; then
+    case "$LD_LIBRARY_PATH" in
+      *\"*|*\\*) ;;
+      *) set -- -c "shell_environment_policy.set.LD_LIBRARY_PATH=\"$LD_LIBRARY_PATH\"" "$@" ;;
+    esac
+  fi
+  set -- -c 'shell_environment_policy.inherit="all"' "$@"
+fi
+
+if [ "$USE_STATIC" = "1" ] && [ -n "$STATIC_RUN" ] && [ -e "$STATIC_RUN" ]; then
+  export STATIC_RUN_TARGET_ELF="$BIN"
+  exec "$STATIC_RUN" --ccapp-static-exec "$BIN" -- codex "$@"
+fi
+
+exec "$BIN" "$@"

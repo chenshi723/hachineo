@@ -1,0 +1,357 @@
+{
+  "schema_version": 1,
+  "protocol_version": 3,
+  "versions": {
+    "apk_default": {
+      "version_name": "1.3.3",
+      "version_code": 11,
+      "sources": ["app/build.gradle", "build-apk.sh"]
+    },
+    "bridge_service": {
+      "version": "1.3.3",
+      "build_id": "droidhand-bridge-1.3.3-p3",
+      "source": "app/src/main/java/com/local/droidhand/HttpServer.java"
+    },
+    "mcp_server": {
+      "version": "1.3.3",
+      "mcp_protocol": "2024-11-05",
+      "source": "droidhand-mcp.mjs"
+    },
+    "protocol": 3
+  },
+  "services": {
+    "bridge": {
+      "name": "droidhand",
+      "transport": "http://127.0.0.1:18765-18774",
+      "auth_header": "X-DroidHand-Token",
+      "public_exceptions": [
+        {"method": "GET", "path": "/health"}
+      ],
+      "route_count": 38,
+      "method_path_pair_count": 40,
+      "status_codes": {
+        "bad_request": 400,
+        "invalid_json": 400,
+        "invalid_parameter": 400,
+        "missing_steps": 400,
+        "too_many_steps": 400,
+        "unsupported_protocol": 400,
+        "missing_build_id": 400,
+        "invalid_features": 400,
+        "unsupported_scope": 400,
+        "unauthorized": 401,
+        "session_revoked": 401,
+        "protected_package_blocked": 403,
+        "origin_forbidden": 403,
+        "capability_disabled": 403,
+        "not_found": 404,
+        "method_not_allowed": 405,
+        "request_timeout": 408,
+        "a11y_timeout": 408,
+        "stale_element_ref": 409,
+        "slot_limit_reached": 409,
+        "duplicate_request_id": 409,
+        "revoked_or_mismatched_epoch": 409,
+        "notification_expired": 410,
+        "body_too_large": 413,
+        "clipboard_too_large": 413,
+        "kill_switch_active": 423,
+        "confirmation_required": 428,
+        "headers_too_large": 431,
+        "internal_error": 500,
+        "transfer_encoding_unsupported": 501,
+        "a11y_busy": 503,
+        "safety_check_failed": 503
+      },
+      "routes": [
+        {"path": "/health", "methods": ["GET"], "public": true, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/handshake", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["mcp"]},
+        {"path": "/apps", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/app/launch", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/app/shortcuts", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli"]},
+        {"path": "/app/shortcut", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/intent/start", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/intent/share", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/tree", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/screen/current", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli"]},
+        {"path": "/screen/find", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli"]},
+        {"path": "/screen/wait", "methods": ["GET", "POST"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/screen/shot", "methods": ["GET"], "public": false, "response_type": "image_or_json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/screen/tap", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/longpress", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/input", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/blind_input", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/swipe", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/pinch", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/drag", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/key", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/screen/batch", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/clipboard", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["cli"]},
+        {"path": "/kill_switch", "methods": ["GET", "POST"], "public": false, "response_type": "json", "retryability": "idempotent", "retryability_by_method": {"GET": "read_only", "POST": "idempotent"}, "clients": ["cli", "mcp"]},
+        {"path": "/notifications", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/notifications/wait", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/notifications/reply", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/vscreen/create", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["mcp"]},
+        {"path": "/vscreen/status", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/vscreen/register", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["cli"]},
+        {"path": "/vscreen/destroy", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/vscreen/clear", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/vscreen/slots", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["cli", "mcp"]},
+        {"path": "/vscreen/slot/create", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["cli"]},
+        {"path": "/vscreen/slot/destroy", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["cli", "mcp"]},
+        {"path": "/vscreen/slot/idle", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["cli"]},
+        {"path": "/ime/status", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": [], "no_client_reason": "Bridge diagnostic endpoint for DroidHandImeService lease state; invoked directly over loopback HTTP/tests with no dedicated CLI or MCP subcommand"},
+        {"path": "/ime/restore", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": [], "no_client_reason": "Bridge recovery endpoint to restore prior system IME via VsCore; invoked directly over loopback HTTP/tests with no dedicated CLI or MCP subcommand"}
+      ]
+    },
+    "core": {
+      "name": "droidhand-vscreen",
+      "transport": "http://127.0.0.1:<ephemeral>",
+      "auth_header": "X-DroidHand-Vscreen",
+      "public_exceptions": [
+        {"method": "GET", "path": "/ping"}
+      ],
+      "route_count": 18,
+      "method_path_pair_count": 19,
+      "status_codes": {
+        "bad_request": 400,
+        "invalid_json": 400,
+        "invalid_parameter": 400,
+        "unauthorized": 401,
+        "protected_package_blocked": 403,
+        "not_found": 404,
+        "method_not_allowed": 405,
+        "request_timeout": 408,
+        "slot_limit_reached": 409,
+        "body_too_large": 413,
+        "clipboard_too_large": 413,
+        "headers_too_large": 431,
+        "internal_error": 500,
+        "transfer_encoding_unsupported": 501,
+        "server_busy": 503
+      },
+      "routes": [
+        {"path": "/ping", "methods": ["GET"], "public": true, "response_type": "json", "retryability": "read_only", "clients": ["vscreen_manager", "cli"]},
+        {"path": "/status", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["vscreen_manager"]},
+        {"path": "/touch", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/snapshot", "methods": ["GET"], "public": false, "response_type": "image_or_json", "retryability": "read_only", "clients": ["http_server"]},
+        {"path": "/wait_settle", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["vscreen_manager"]},
+        {"path": "/launch", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/start_activity", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/input", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/clipboard", "methods": ["GET", "POST"], "public": false, "response_type": "json", "retryability": "idempotent", "retryability_by_method": {"GET": "read_only", "POST": "idempotent"}, "clients": ["vscreen_manager"]},
+        {"path": "/shortcuts", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["vscreen_manager"]},
+        {"path": "/ime/switch", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/ime/restore", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/ime/status", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["vscreen_manager"]},
+        {"path": "/slots", "methods": ["GET"], "public": false, "response_type": "json", "retryability": "read_only", "clients": ["vscreen_manager"]},
+        {"path": "/slot/create", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "non_idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/slot/destroy", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/slot/idle", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["vscreen_manager"]},
+        {"path": "/destroy", "methods": ["POST"], "public": false, "response_type": "json", "retryability": "idempotent", "clients": ["vscreen_manager", "cli"]}
+      ]
+    }
+  },
+  "actions": {
+    "single": {
+      "count": 13,
+      "items": [
+        "tap",
+        "longpress",
+        "input",
+        "blind_input",
+        "swipe",
+        "pinch",
+        "drag",
+        "key",
+        "open",
+        "launch",
+        "shortcut",
+        "share",
+        "wait"
+      ],
+      "anchors": ["center", "left", "right", "top", "bottom", "a11y"],
+      "observe_modes": ["auto", "diff", "full", "visual", "none"],
+      "aliases": {
+        "launch": {
+          "query": "name"
+        }
+      }
+    },
+    "batch": {
+      "count": 13,
+      "items": [
+        "tap",
+        "longpress",
+        "input",
+        "blind_input",
+        "swipe",
+        "pinch",
+        "drag",
+        "key",
+        "wait_for",
+        "wait_gone",
+        "scroll_to",
+        "dismiss_if",
+        "assert"
+      ],
+      "min_steps": 1,
+      "max_steps": 50,
+      "recommended_steps": "2-8",
+      "aliases": {
+        "action": "op"
+      },
+      "anchors": ["center", "left", "right", "top", "bottom", "a11y"]
+    }
+  },
+  "mcp": {
+    "tools": ["dh_observe", "dh_act", "dh_batch", "dh_manage"],
+    "observe_modes": ["tree", "visual", "both", "crop"],
+    "manage_ops": [
+      "health",
+      "apps",
+      "vscreen_create",
+      "vscreen_status",
+      "vscreen_clear",
+      "vscreen_destroy",
+      "vscreen_slots",
+      "notifications",
+      "notifications_wait",
+      "notifications_reply",
+      "kill_switch",
+      "memory_get",
+      "memory_record"
+    ]
+  },
+  "safety": {
+    "dry_run_preview_only": true,
+    "dry_run_error_code": "dry_run_preview",
+    "dry_run_issues_confirm_token": false,
+    "l2_confirmation_error_code": "confirmation_required",
+    "l2_confirmation_http_status": 428,
+    "l2_confirm_token_ttl_ms": 30000,
+    "kill_switch_error_code": "kill_switch_active",
+    "kill_switch_http_status": 423,
+    "policies": ["normal", "safe"],
+    "single_consent_extends_session": false,
+    "revoke_on_events": [
+      "background",
+      "downgrade",
+      "exit",
+      "service_disconnect",
+      "user_disable",
+      "kill_switch"
+    ],
+    "restore_on_reconnect": false,
+    "outcomes": [
+      "submitted",
+      "prefilled",
+      "waiting_user",
+      "succeeded",
+      "cancelled",
+      "timed_out",
+      "unsupported"
+    ],
+    "prefill_never_succeeded": true
+  },
+  "handshake": {
+    "required_fields": ["protocolVersion", "buildId", "features"],
+    "legacy_compat_fields": ["protocol", "version", "service"],
+    "default_unowned_feature_enabled": false,
+    "features": {
+      "screen_read": {"owner": "bridge.a11y", "scope": "screen_read"},
+      "screenshot": {"owner": "bridge.a11y", "scope": "screenshot"},
+      "screen_tap": {"owner": "bridge.a11y", "scope": "screen_tap"},
+      "screen_swipe": {"owner": "bridge.a11y", "scope": "screen_swipe"},
+      "screen_input": {"owner": "bridge.a11y", "scope": "screen_input"},
+      "clipboard": {"owner": "bridge.clipboard", "scope": "clipboard"},
+      "joint_action": {"owner": "bridge.batch", "scope": "joint_action"},
+      "vscreen": {"owner": "core.vscreen", "scope": "vscreen"},
+      "ime": {"owner": "bridge.ime", "scope": "screen_input"},
+      "notifications": {"owner": "bridge.notifications", "scope": "notifications"},
+      "intent_open": {"owner": "bridge.intent", "scope": "intent_open"},
+      "intent_share": {"owner": "bridge.intent", "scope": "intent_share"}
+    }
+  },
+  "security": {
+    "keepass2android_prefix": "keepass2android.",
+    "protect_current_caller": true,
+    "unowned_capability_default": "disabled",
+    "companion_host_packages": [
+      "ha.chi.codnexture",
+      "ha.chi.neo"
+    ],
+    "host_packages": [
+      "cc.codroid",
+      "cc.fork.v4",
+      "ha.chi.codnexture",
+      "ha.chi.mia",
+      "ha.chi.neo"
+    ],
+    "system_blocked_packages": [
+      "com.android.systemui",
+      "com.local.droidhand"
+    ],
+    "protected_packages": [
+      "cmb.pb",
+      "cn.com.cmbc.newmbank",
+      "cn.com.spdb.mobilebank.per",
+      "com.agilebits.onepassword",
+      "com.android.bankabc",
+      "com.android.credentialmanager",
+      "com.android.keychain",
+      "com.android.packageinstaller",
+      "com.android.permissioncontroller",
+      "com.android.vpndialogs",
+      "com.authy.authy",
+      "com.azure.authenticator",
+      "com.bankcomm.Bankcomm",
+      "com.beemdevelopment.aegis",
+      "com.cebbank.mobile.cemb",
+      "com.chase.sig.android",
+      "com.chinamworld.bocmbci",
+      "com.chinamworld.main",
+      "com.cib.cibmb",
+      "com.dashlane",
+      "com.duosecurity.duomobile",
+      "com.ecitic.bank.mobile",
+      "com.eg.android.AlipayGphone",
+      "com.finshell.wallet",
+      "com.google.android.apps.authenticator2",
+      "com.google.android.apps.walletnfcrel",
+      "com.google.android.packageinstaller",
+      "com.google.android.permissioncontroller",
+      "com.huawei.systemmanager",
+      "com.huawei.wallet",
+      "com.hxb.mobile.client",
+      "com.icbc",
+      "com.kunzisoft.keepass.free",
+      "com.kunzisoft.keepass.libre",
+      "com.lastpass.lpandroid",
+      "com.mipay.wallet",
+      "com.miui.packageinstaller",
+      "com.miui.securitycenter",
+      "com.mybank.android.phone",
+      "com.nearme.atlas",
+      "com.oplus.appdetail",
+      "com.paypal.android.p2pmobile",
+      "com.pingan.paces.ccms",
+      "com.twofasapp",
+      "com.unionpay",
+      "com.vivo.permissionmanager",
+      "com.vivo.wallet",
+      "com.webank.wemoney",
+      "com.x8bit.bitwarden",
+      "com.yitong.mbank.psbc",
+      "hk.com.hsbc.hsbchkmobilebanking",
+      "me.jmh.authenticatorpro",
+      "org.fedorahosted.freeotp",
+      "org.fedorahosted.freeotpplus",
+      "proton.android.pass"
+    ]
+  },
+  "handoff": {
+    "out_of_repo_write_forbidden": true,
+    "external_skill_note": "Toolchain and tests never read or write files outside this repository (including external user/plugin SKILL.md); update external skills manually using the regenerated PROTOCOL-V3.md diff after in-repo gates pass."
+  }
+}

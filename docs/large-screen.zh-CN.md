@@ -54,7 +54,7 @@ HachiNeo 的 P4 纯原生工作台（`NativeWorkspaceShell`）完全基于 Andro
 
 ## 折叠屏姿态适配
 
-HachiNeo 通过 `Fold.java` 零外部依赖反射调用系统自带的厂商窗口扩展库（`androidx.window.extensions.WindowExtensionsProvider`，同时兼容厂商 API 级别 1 的 `Activity` 监听与级别 2+ 的 `Context` 监听）。清单将其声明为可选库，非折叠屏设备不受任何影响。
+HachiNeo 通过 [`Fold.java`](../android/java/ha/chi/neo/Fold.java) 零外部依赖反射调用系统自带的厂商窗口扩展库（`androidx.window.extensions.WindowExtensionsProvider`，同时兼容厂商 API 级别 1 的 `Activity` 监听与级别 2+ 的 `Context` 监听）。清单将其声明为可选库，非折叠屏设备不受任何影响。
 
 `NativeHostBridge.attachFold()` 将实时窗口坐标折痕矩形直接交给 `WorkspaceColumns`，换算为逻辑起止区间（自动处理 RTL 镜像与软键盘底边距），并对零宽折痕至少保留 **4 dp** 非交互安全缝，确保任何文字与触区都不跨压铰链。`WorkspaceGeometry.folded()` 随姿态自动分配物理屏面：
 
@@ -77,9 +77,9 @@ adb shell settings put global display_features "fold-[l,t,r,b]-flat"
 
 | 文件 | 职责 |
 |---|---|
-| `NativeWorkspaceShell.java` | P4 原生工作台总装配、左/中/右/设置层调度、IME 抬升与返回栈 |
-| `WorkspaceColumns.java` | 自定义三栏容器，管理各栏测量排布、双分栏条、覆盖态焦点隔离与折痕坐标转换 |
-| `WorkspaceGeometry.java` | 纯 JVM 像素级布局求解器（单/双/三栏断点、折叠屏分扇、宽度夹紧） |
-| `WorkspaceSplitter.java` | 帧对齐拖拽分栏触区（触摸、鼠标光标、RTL 镜像、双击复位） |
-| `ShellLayoutHelper.java` | 矮横屏初始抽屉宽度、宽屏阅读留白、按栏安全边距分发 |
-| `Fold.java` | 零依赖反射桥接 `androidx.window.extensions` 折叠特性监听 |
+| [`NativeWorkspaceShell.java`](../android/java/ha/chi/neo/ui/shell/NativeWorkspaceShell.java) | P4 原生工作台总装配、左/中/右/设置层调度、IME 抬升与返回栈 |
+| [`WorkspaceColumns.java`](../android/java/ha/chi/neo/ui/shell/WorkspaceColumns.java) | 自定义三栏容器，管理各栏测量排布、双分栏条、覆盖态焦点隔离与折痕坐标转换 |
+| [`WorkspaceGeometry.java`](../android/java/ha/chi/neo/ui/shell/WorkspaceGeometry.java) | 纯 JVM 像素级布局求解器（单/双/三栏断点、折叠屏分扇、宽度夹紧） |
+| [`WorkspaceSplitter.java`](../android/java/ha/chi/neo/ui/shell/WorkspaceSplitter.java) | 帧对齐拖拽分栏触区（触摸、鼠标光标、RTL 镜像、双击复位） |
+| [`ShellLayoutHelper.java`](../android/java/ha/chi/neo/ui/shell/ShellLayoutHelper.java) | 矮横屏初始抽屉宽度、宽屏阅读留白、按栏安全边距分发 |
+| [`Fold.java`](../android/java/ha/chi/neo/Fold.java) | 零依赖反射桥接 `androidx.window.extensions` 折叠特性监听 |

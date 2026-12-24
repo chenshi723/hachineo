@@ -1,0 +1,341 @@
+{
+  "name": "05-setext-heading-rewrite",
+  "kind": "stream_equivalence",
+  "runId": "r5",
+  "sessionId": "s5",
+  "events": [
+    {
+      "type": "run_start",
+      "runId": "r5",
+      "sessionId": "s5",
+      "text": "测试 Setext"
+    },
+    {
+      "type": "delta",
+      "runId": "r5",
+      "sessionId": "s5",
+      "text": "导语段落。\n\n将被改写为二级标题"
+    },
+    {
+      "type": "delta",
+      "runId": "r5",
+      "sessionId": "s5",
+      "text": "\n---\n\n正文收尾。"
+    },
+    {
+      "type": "run_end",
+      "runId": "r5",
+      "sessionId": "s5",
+      "aborted": false
+    }
+  ],
+  "expectedPatches": [
+    {
+      "type": "patch_blocks",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:u0",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r5:u0:head",
+          "msgId": "live:r5:u0",
+          "role": "user",
+          "type": "msg_header",
+          "label": "你",
+          "badge": "",
+          "streaming": false
+        },
+        {
+          "blockId": "live:r5:u0:b0",
+          "msgId": "live:r5:u0",
+          "role": "user",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "测试 Setext",
+          "spans": []
+        },
+        {
+          "blockId": "live:r5:u0:foot",
+          "msgId": "live:r5:u0",
+          "role": "user",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "测试 Setext",
+          "streaming": false
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r5:a1:head",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "msg_header",
+          "label": "Antigravity",
+          "badge": "",
+          "streaming": true
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r5:a1:s0b0",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "导语段落。",
+          "spans": []
+        },
+        {
+          "blockId": "live:r5:a1:s0b1",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "将被改写为二级标题",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 2,
+      "blocks": [
+        {
+          "blockId": "live:r5:a1:s0b0",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "导语段落。",
+          "spans": []
+        },
+        {
+          "blockId": "live:r5:a1:s0b1",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "将被改写为二级标题",
+          "spans": []
+        },
+        {
+          "blockId": "live:r5:a1:s0b2",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "正文收尾。",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 2,
+      "deleteCount": 2,
+      "blocks": [
+        {
+          "blockId": "live:r5:a1:s0b1",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "heading",
+          "level": 2,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "将被改写为二级标题",
+          "spans": []
+        },
+        {
+          "blockId": "live:r5:a1:s0b2",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "正文收尾。",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r5:a1:head",
+      "patch": {
+        "streaming": false
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s5",
+      "runId": "r5",
+      "msgId": "live:r5:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 4,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r5:a1:foot",
+          "msgId": "live:r5:a1",
+          "role": "assistant",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "导语段落。\n\n将被改写为二级标题\n---\n\n正文收尾。",
+          "streaming": false
+        }
+      ]
+    }
+  ],
+  "expectedBlocks": [
+    {
+      "blockId": "live:r5:u0:head",
+      "msgId": "live:r5:u0",
+      "role": "user",
+      "type": "msg_header",
+      "label": "你",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r5:u0:b0",
+      "msgId": "live:r5:u0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "测试 Setext",
+      "spans": []
+    },
+    {
+      "blockId": "live:r5:u0:foot",
+      "msgId": "live:r5:u0",
+      "role": "user",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "测试 Setext",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r5:a1:head",
+      "msgId": "live:r5:a1",
+      "role": "assistant",
+      "type": "msg_header",
+      "label": "Antigravity",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r5:a1:s0b0",
+      "msgId": "live:r5:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "导语段落。",
+      "spans": []
+    },
+    {
+      "blockId": "live:r5:a1:s0b1",
+      "msgId": "live:r5:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "heading",
+      "level": 2,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "将被改写为二级标题",
+      "spans": []
+    },
+    {
+      "blockId": "live:r5:a1:s0b2",
+      "msgId": "live:r5:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "正文收尾。",
+      "spans": []
+    },
+    {
+      "blockId": "live:r5:a1:foot",
+      "msgId": "live:r5:a1",
+      "role": "assistant",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "导语段落。\n\n将被改写为二级标题\n---\n\n正文收尾。",
+      "streaming": false
+    }
+  ]
+}

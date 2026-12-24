@@ -1,0 +1,64 @@
+{
+  "name": "06-math-unicode-and-complex",
+  "kind": "markdown",
+  "input": {
+    "msgId": "m6",
+    "role": "assistant",
+    "text": "行内质能方程 $E = mc^2$ 与 $\\alpha_1 + \\beta^2 \\le \\gamma$。\n\n$$x^2 + y^2 = r^2$$\n\n$$\n\\begin{pmatrix}\n1 & 2 \\\\\n3 & 4\n\\end{pmatrix} + \\iint_D f(x,y)\\,dx\\,dy\n$$"
+  },
+  "expectedBlocks": [
+    {
+      "blockId": "m6:b0",
+      "msgId": "m6",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "行内质能方程 E = mc² 与 α₁ + β² ≤ γ。",
+      "spans": [
+        {
+          "s": 7,
+          "e": 14,
+          "k": "math",
+          "a": "E = mc^2"
+        },
+        {
+          "s": 17,
+          "e": 28,
+          "k": "math",
+          "a": "\\alpha_1 + \\beta^2 \\le \\gamma"
+        }
+      ]
+    },
+    {
+      "blockId": "m6:b1",
+      "msgId": "m6",
+      "role": "assistant",
+      "type": "math",
+      "tex": "x^2 + y^2 = r^2",
+      "unicode": "x² + y² = r²",
+      "spans": [],
+      "complex": false
+    },
+    {
+      "blockId": "m6:b2",
+      "msgId": "m6",
+      "role": "assistant",
+      "type": "math",
+      "tex": "\\begin{pmatrix}\n1 & 2 \\\\\n3 & 4\n\\end{pmatrix} + \\iint_D f(x,y)\\,dx\\,dy",
+      "unicode": "beginpmatrix\n1 & 2 \\\n3 & 4\nendpmatrix + ∬D f(x,y) dx dy",
+      "spans": [
+        {
+          "s": 41,
+          "e": 42,
+          "k": "sub",
+          "a": ""
+        }
+      ],
+      "complex": true
+    }
+  ]
+}

@@ -1,0 +1,518 @@
+{
+  "name": "08-tools-and-perms-interleaved",
+  "kind": "stream_equivalence",
+  "runId": "r8",
+  "sessionId": "s8",
+  "events": [
+    {
+      "type": "run_start",
+      "runId": "r8",
+      "sessionId": "s8",
+      "text": "运行检查"
+    },
+    {
+      "type": "thinking_delta",
+      "runId": "r8",
+      "sessionId": "s8",
+      "text": "先分析目录"
+    },
+    {
+      "type": "thinking_delta",
+      "runId": "r8",
+      "sessionId": "s8",
+      "text": "再运行测试"
+    },
+    {
+      "type": "tool_use",
+      "runId": "r8",
+      "sessionId": "s8",
+      "id": "tu_1",
+      "name": "run_command",
+      "input": {
+        "CommandLine": "npm test",
+        "toolSummary": "运行测试"
+      }
+    },
+    {
+      "type": "perm_request",
+      "runId": "r8",
+      "sessionId": "s8",
+      "id": "perm_1",
+      "tool": "run_command",
+      "input": {
+        "CommandLine": "npm test"
+      }
+    },
+    {
+      "type": "perm_resolved",
+      "runId": "r8",
+      "sessionId": "s8",
+      "id": "perm_1",
+      "behavior": "allow"
+    },
+    {
+      "type": "tool_result",
+      "runId": "r8",
+      "sessionId": "s8",
+      "id": "tu_1",
+      "ok": true,
+      "text": "PASS 42 tests"
+    },
+    {
+      "type": "note",
+      "runId": "r8",
+      "sessionId": "s8",
+      "key": "cmp1",
+      "text": "正在压缩上下文…"
+    },
+    {
+      "type": "note",
+      "runId": "r8",
+      "sessionId": "s8",
+      "key": "cmp1",
+      "text": "上下文已压缩：50k → 12k tokens"
+    },
+    {
+      "type": "delta",
+      "runId": "r8",
+      "sessionId": "s8",
+      "text": "全部检查已通过！"
+    },
+    {
+      "type": "run_end",
+      "runId": "r8",
+      "sessionId": "s8",
+      "aborted": false
+    }
+  ],
+  "expectedPatches": [
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:u0",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:u0:head",
+          "msgId": "live:r8:u0",
+          "role": "user",
+          "type": "msg_header",
+          "label": "你",
+          "badge": "",
+          "streaming": false
+        },
+        {
+          "blockId": "live:r8:u0:b0",
+          "msgId": "live:r8:u0",
+          "role": "user",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "运行检查",
+          "spans": []
+        },
+        {
+          "blockId": "live:r8:u0:foot",
+          "msgId": "live:r8:u0",
+          "role": "user",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "运行检查",
+          "streaming": false
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 0,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:head",
+          "msgId": "live:r8:a1",
+          "role": "assistant",
+          "type": "msg_header",
+          "label": "Antigravity",
+          "badge": "",
+          "streaming": true
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 1,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:tg:think_1",
+          "msgId": "live:r8:a1",
+          "role": "assistant",
+          "type": "tool_group",
+          "title": "思考",
+          "summary": "5 字",
+          "status": "running",
+          "expanded": false,
+          "items": [
+            {
+              "id": "think_1",
+              "kind": "thinking",
+              "name": "思考过程",
+              "summary": "10 字",
+              "inputPreview": "",
+              "outputPreview": "先分析目录再运行测试",
+              "status": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r8:a1:tg:think_1",
+      "patch": {
+        "title": "思考",
+        "summary": "10 字",
+        "status": "running",
+        "items": [
+          {
+            "id": "think_1",
+            "kind": "thinking",
+            "name": "思考过程",
+            "summary": "10 字",
+            "inputPreview": "",
+            "outputPreview": "先分析目录再运行测试",
+            "status": "done"
+          }
+        ]
+      }
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r8:a1:tg:think_1",
+      "patch": {
+        "title": "思考 · 1 个步骤",
+        "summary": "运行测试",
+        "status": "running",
+        "items": [
+          {
+            "id": "think_1",
+            "kind": "thinking",
+            "name": "思考过程",
+            "summary": "10 字",
+            "inputPreview": "",
+            "outputPreview": "先分析目录再运行测试",
+            "status": "done"
+          },
+          {
+            "id": "tu_1",
+            "kind": "tool",
+            "name": "run_command",
+            "summary": "运行测试",
+            "inputPreview": "{\n  \"CommandLine\": \"npm test\",\n  \"toolSummary\": \"运行测试\"\n}",
+            "outputPreview": "",
+            "status": "running"
+          }
+        ]
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 2,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:perm:perm_1",
+          "msgId": "live:r8:a1",
+          "role": "assistant",
+          "type": "perm_card",
+          "permId": "perm_1",
+          "toolName": "run_command",
+          "summary": "npm test",
+          "detail": "{\n  \"CommandLine\": \"npm test\"\n}",
+          "decision": "",
+          "resolved": false
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r8:a1:perm:perm_1",
+      "patch": {
+        "decision": "allow",
+        "resolved": true
+      }
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r8:a1:tg:think_1",
+      "patch": {
+        "toolResult": {
+          "id": "tu_1",
+          "ok": true,
+          "cancelled": false,
+          "text": "PASS 42 tests"
+        }
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 3,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:note:cmp1",
+          "msgId": "live:r8:a1",
+          "role": "note",
+          "type": "note",
+          "noteKey": "cmp1",
+          "kind": "info",
+          "text": "正在压缩上下文…"
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r8:a1:note:cmp1",
+      "patch": {
+        "text": "上下文已压缩：50k → 12k tokens",
+        "kind": "info"
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 4,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:s0b0",
+          "msgId": "live:r8:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "全部检查已通过！",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 4,
+      "deleteCount": 1,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:s0b0",
+          "msgId": "live:r8:a1",
+          "role": "assistant",
+          "type": "paragraph",
+          "variant": "body",
+          "level": 0,
+          "indent": 0,
+          "marker": "",
+          "checked": false,
+          "text": "全部检查已通过！",
+          "spans": []
+        }
+      ]
+    },
+    {
+      "type": "update_block",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "blockId": "live:r8:a1:head",
+      "patch": {
+        "streaming": false
+      }
+    },
+    {
+      "type": "patch_blocks",
+      "sessionId": "s8",
+      "runId": "r8",
+      "msgId": "live:r8:a1",
+      "schemaEpoch": 1,
+      "fromIndex": 5,
+      "deleteCount": 0,
+      "blocks": [
+        {
+          "blockId": "live:r8:a1:foot",
+          "msgId": "live:r8:a1",
+          "role": "assistant",
+          "type": "msg_footer",
+          "meta": "",
+          "copyText": "全部检查已通过！",
+          "streaming": false
+        }
+      ]
+    }
+  ],
+  "expectedBlocks": [
+    {
+      "blockId": "live:r8:u0:head",
+      "msgId": "live:r8:u0",
+      "role": "user",
+      "type": "msg_header",
+      "label": "你",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r8:u0:b0",
+      "msgId": "live:r8:u0",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "运行检查",
+      "spans": []
+    },
+    {
+      "blockId": "live:r8:u0:foot",
+      "msgId": "live:r8:u0",
+      "role": "user",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "运行检查",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r8:a1:head",
+      "msgId": "live:r8:a1",
+      "role": "assistant",
+      "type": "msg_header",
+      "label": "Antigravity",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "live:r8:a1:tg:think_1",
+      "msgId": "live:r8:a1",
+      "role": "assistant",
+      "type": "tool_group",
+      "title": "思考 · 1 个步骤",
+      "summary": "运行测试",
+      "status": "done",
+      "expanded": false,
+      "items": [
+        {
+          "id": "think_1",
+          "kind": "thinking",
+          "name": "思考过程",
+          "summary": "10 字",
+          "inputPreview": "",
+          "outputPreview": "先分析目录再运行测试",
+          "status": "done"
+        },
+        {
+          "id": "tu_1",
+          "kind": "tool",
+          "name": "run_command",
+          "summary": "运行测试",
+          "inputPreview": "{\n  \"CommandLine\": \"npm test\",\n  \"toolSummary\": \"运行测试\"\n}",
+          "outputPreview": "PASS 42 tests",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "blockId": "live:r8:a1:perm:perm_1",
+      "msgId": "live:r8:a1",
+      "role": "assistant",
+      "type": "perm_card",
+      "permId": "perm_1",
+      "toolName": "run_command",
+      "summary": "npm test",
+      "detail": "{\n  \"CommandLine\": \"npm test\"\n}",
+      "decision": "allow",
+      "resolved": true
+    },
+    {
+      "blockId": "live:r8:a1:note:cmp1",
+      "msgId": "live:r8:a1",
+      "role": "note",
+      "type": "note",
+      "noteKey": "cmp1",
+      "kind": "info",
+      "text": "上下文已压缩：50k → 12k tokens"
+    },
+    {
+      "blockId": "live:r8:a1:s0b0",
+      "msgId": "live:r8:a1",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "全部检查已通过！",
+      "spans": []
+    },
+    {
+      "blockId": "live:r8:a1:foot",
+      "msgId": "live:r8:a1",
+      "role": "assistant",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "全部检查已通过！",
+      "streaming": false
+    }
+  ]
+}

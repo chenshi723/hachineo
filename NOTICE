@@ -1,6 +1,7 @@
-HachiNeo (ha.chi.neo)
-Copyright (c) 2026 chenshi723. All rights reserved for proprietary additions
-and post-fork HachiNeo releases (see LICENSE).
+HachiNeo (ha.chi.neo) & Codnexture (ha.chi.codnexture)
+Copyright (c) 2026 chenshi723.
+Licensed under the GNU Affero General Public License, Version 3.0 (AGPL-3.0;
+see LICENSE).
 
 Upstream open-source baseline attribution (Apache License, Version 2.0 — see
 LICENSE-APACHE-2.0):
@@ -9,15 +10,21 @@ LICENSE-APACHE-2.0):
   - Derived from cccodroid (v0.7.9, Apache-2.0,
     Copyright 2026 greyoak111 and contributors)
 
-HachiNeo is an independent third-party launcher and is not affiliated with or
-endorsed by Google LLC, Google DeepMind, or Anthropic PBC.
+HachiNeo and Codnexture are independent third-party launchers and are not
+affiliated with or endorsed by Google LLC, Google DeepMind, OpenAI, or
+Anthropic PBC.
 
 Antigravity CLI (agy) is proprietary software of Google LLC; it is NOT
-distributed with this product. It is downloaded by the user on-device from
+distributed with HachiNeo. It is downloaded by the user on-device from
 Google's official channel (antigravity.google), verified against the official
 SHA-256 manifest, and run unmodified subject to Google's terms of service and
 privacy policy. Any internal telemetry or diagnostics inside the unmodified agy
 binary are governed by Google's terms and are not controlled by HachiNeo.
+
+OpenAI Codex CLI (codex, Apache-2.0) is NOT bundled inside the Codnexture APK.
+It is downloaded by the user on-device (arm64 16KB build from
+https://github.com/chenshi723/codex-android-16k), verified against its SHA-256
+manifest, and run subject to OpenAI's applicable terms and privacy policy.
 
 Bundled third-party runtime components (shipped in the APK):
   - AndroidX RecyclerView 1.4.0 minimal runtime closure (core 1.13.0, core-ktx 1.13.0,

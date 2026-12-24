@@ -1,0 +1,212 @@
+{
+  "contractId": "device-handshake",
+  "schemaVersion": 1,
+  "description": "Stage 5 S0 cross-end contract vectors aligned with tools/droidhand/tests/contracts/protocol-v3.json, device.mjs, and DeviceTools.java.",
+  "vectors": [
+    {
+      "id": "dh-01-success",
+      "kind": "success",
+      "description": "Valid protocol v3 handshake using exact protocol-v3.json feature capability map and protected host list.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "protocolVersion": 3,
+        "buildId": "droidhand-bridge-1.3.3-p3",
+        "bridgeVersion": "1.3.3",
+        "apkVersionCode": 11,
+        "features": {
+          "device_status": true,
+          "notify": true,
+          "open": true,
+          "share_file": true,
+          "app_list": true,
+          "clipboard_read": true,
+          "clipboard_write": true,
+          "screen_read": true,
+          "screenshot": true,
+          "screen_tap": true,
+          "screen_swipe": true,
+          "screen_input": true,
+          "screen_type": true,
+          "screen_key": true,
+          "clipboard": true,
+          "joint_action": true,
+          "vscreen": true,
+          "ime": true,
+          "notifications": true,
+          "intent_open": true,
+          "intent_share": true
+        },
+        "protectedHosts": [
+          "ha.chi.neo",
+          "ha.chi.codnexture",
+          "ha.chi.mia",
+          "cc.codroid",
+          "cc.fork.v4"
+        ],
+        "perActionConfirmRequired": true,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": true,
+      "expectedErrorCode": ""
+    },
+    {
+      "id": "dh-02-missing-build-id",
+      "kind": "missing_field",
+      "description": "Missing buildId must be rejected by negotiateDeviceHandshake and DeviceTools.handshake.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "protocolVersion": 3,
+        "bridgeVersion": "1.3.3",
+        "apkVersionCode": 11,
+        "features": {
+          "screen_read": true,
+          "device_status": true
+        },
+        "protectedHosts": [
+          "ha.chi.neo",
+          "ha.chi.codnexture",
+          "ha.chi.mia",
+          "cc.codroid",
+          "cc.fork.v4"
+        ],
+        "perActionConfirmRequired": true,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_MISSING_FIELD"
+    },
+    {
+      "id": "dh-03-unknown-protocol-version",
+      "kind": "unknown_version",
+      "description": "Unsupported protocolVersion=99 must be rejected fail-closed.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "protocolVersion": 99,
+        "buildId": "dh-9.0.0-future",
+        "bridgeVersion": "9.0.0",
+        "apkVersionCode": 99,
+        "features": {
+          "screen_read": true
+        },
+        "protectedHosts": [
+          "ha.chi.neo",
+          "ha.chi.codnexture",
+          "ha.chi.mia",
+          "cc.codroid",
+          "cc.fork.v4"
+        ],
+        "perActionConfirmRequired": true,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_UNKNOWN_VERSION"
+    },
+    {
+      "id": "dh-04-unknown-schema-version",
+      "kind": "unknown_version",
+      "description": "Unsupported schemaVersion=4 must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 4,
+        "protocolVersion": 3,
+        "buildId": "droidhand-bridge-1.3.3-p3",
+        "bridgeVersion": "1.3.3",
+        "apkVersionCode": 11,
+        "features": {
+          "screen_read": true
+        },
+        "protectedHosts": [
+          "ha.chi.neo",
+          "ha.chi.codnexture",
+          "ha.chi.mia",
+          "cc.codroid",
+          "cc.fork.v4"
+        ],
+        "perActionConfirmRequired": true,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_UNKNOWN_VERSION"
+    },
+    {
+      "id": "dh-05-corrupted-missing-protected-host",
+      "kind": "corrupted_input",
+      "description": "Handshake omitting companion host ha.chi.codnexture from protectedHosts must be rejected.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "protocolVersion": 3,
+        "buildId": "droidhand-bridge-1.3.3-p3",
+        "bridgeVersion": "1.3.3",
+        "apkVersionCode": 11,
+        "features": {
+          "screen_read": true
+        },
+        "protectedHosts": [
+          "ha.chi.neo"
+        ],
+        "perActionConfirmRequired": true,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    },
+    {
+      "id": "dh-06-corrupted-session-grant-bypass",
+      "kind": "corrupted_input",
+      "description": "Disabling perActionConfirmRequired violates protocol-v3.json per-action consent invariant.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "protocolVersion": 3,
+        "buildId": "droidhand-bridge-1.3.3-p3",
+        "bridgeVersion": "1.3.3",
+        "apkVersionCode": 11,
+        "features": {
+          "screen_read": true
+        },
+        "protectedHosts": [
+          "ha.chi.neo",
+          "ha.chi.codnexture",
+          "ha.chi.mia",
+          "cc.codroid",
+          "cc.fork.v4"
+        ],
+        "perActionConfirmRequired": false,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    },
+    {
+      "id": "dh-07-corrupted-invalid-features-type",
+      "kind": "corrupted_input",
+      "description": "Array features payload violates protocol-v3.json capability map schema and is rejected by negotiateDeviceHandshake and DeviceTools.",
+      "rawJson": false,
+      "input": {
+        "schemaVersion": 1,
+        "protocolVersion": 3,
+        "buildId": "droidhand-bridge-1.3.3-p3",
+        "bridgeVersion": "1.3.3",
+        "apkVersionCode": 11,
+        "features": [
+          "screen_read"
+        ],
+        "protectedHosts": [
+          "ha.chi.neo",
+          "ha.chi.codnexture",
+          "ha.chi.mia",
+          "cc.codroid",
+          "cc.fork.v4"
+        ],
+        "perActionConfirmRequired": true,
+        "leaseRevokedOnBackground": true
+      },
+      "expectedValid": false,
+      "expectedErrorCode": "ERR_CORRUPTED_INPUT"
+    }
+  ]
+}

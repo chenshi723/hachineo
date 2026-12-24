@@ -7,6 +7,15 @@ body:
       value: |
         在应用里点 **设置 → 到 GitHub 反馈** 会自动填好机型、系统版本、自检结果，比在这里手填省事。
         Tapping **Settings → Report on GitHub** in the app fills in your device and self-test results for you.
+  - type: dropdown
+    id: product
+    attributes:
+      label: 产品 / Product
+      options:
+        - HachiNeo (Antigravity / agy)
+        - Codnexture (OpenAI Codex / codex)
+    validations:
+      required: true
   - type: input
     id: device
     attributes:
@@ -17,7 +26,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: HachiNeo 版本 / Version
+      label: HachiNeo 版本 / Version（含 Codnexture）
       placeholder: 设置 → 更新 里能看到 / see Settings → Updates
     validations:
       required: true

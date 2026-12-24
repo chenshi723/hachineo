@@ -8,11 +8,11 @@
 
 ## 已由纯原生主界面解决的历史 WebView 问题
 
-早期基于 WebView 的主界面曾反复受困于系统 Chromium/WebView 的若干底层顽疾。P4 纯原生工作台将左栏抽屉、主对话流、输入框、右栏文件树、中栏 9 个管理整页（`ui/pages/`）以及 9 分类设置（`ui/settings/`）全部迁到 100% 纯 Java 原生 Android 视图后，以下历史问题已彻底消失：
+早期基于 WebView 的主界面曾反复受困于系统 Chromium/WebView 的若干底层顽疾。P4 纯原生工作台将左栏抽屉、主对话流、输入框与右栏文件树全部迁到原生 Android 视图后，以下历史问题已从主力对话路径消失：
 
 - **输入法候选上不了屏（WebView 空输入连接 bug）**：已解决——主输入框现为原生 Android `EditText`（`ComposerView`），直接与系统输入法建立连接。
-- **主对话区整屏触摸滚动冻住 / 冷启动消息区空白**：已在主工作台彻底解决——消息列表运行在原生 `RecyclerView` 与自定义原生块视图之上，中栏管理页与设置页同样为 100% 纯 Java 原生实现、常驻 0 WebView。系统 WebView 仅在按需打开隔离 D 类工具（`ToolWebPane`：终端、文档查看器、HTML 预览、公式预览）时创建，关闭重开该工具面板即可干净重置容器，完全不打断正在进行的对话。
-- **顶栏偶发「界面脚本出错：Script error.」**：已从原生主壳消除；按需创建的隔离 D 类工具容器（`ToolWebPane`）改用限流 `WebMessagePort` 通信并带显式错误边界。
+- **主对话区整屏触摸滚动冻住 / 冷启动消息区空白**：主界面已解决——消息列表现运行在原生 `RecyclerView` 与自定义原生块视图之上，不再受系统 WebView 手势状态卡死影响。系统 WebView 仅在打开停靠整页、设置或文档预览时按需创建，关闭重开（或 3 分钟待机自动回收）即可干净重置，不打断正在进行的对话。
+- **顶栏偶发「界面脚本出错：Script error.」**：已从原生主壳消除；隔离的停靠 Web Surface 改用类型化 `WebMessagePort` 通信并带显式错误边界。
 
 ---
 
@@ -22,7 +22,7 @@
 
 - **现象**：应用冷启动后首次快速滑动一段较长或富文本密集的会话时，最初几帧可能出现轻微预热波动，同时进程 Graphics `PSS` 出现一次性抬升，随后迅速稳定在 120/144 Hz 满帧。
 - **原因**：Android 的 HWUI/Skia 渲染管线会在首次绘制时按需构建字形图集、文字排版缓存与 GPU 图形缓冲。首滚增加的 PSS 中 95% 以上来自 HWUI/Skia Graphics 缓冲而非 Java/Native 内存泄漏。
-- **详解**：见 [memory-management.zh-CN.md](memory-management.zh-CN.md) 与 `engineering/performance-engineering.md`。
+- **详解**：见 [memory-management.zh-CN.md](memory-management.zh-CN.md) 与 [engineering/performance-engineering.md](engineering/performance-engineering.md)。
 
 ### 2. 超大单组工具调用的内部步长分页（演进中）
 
@@ -110,7 +110,7 @@
 
 部分 Android 13–16 厂商 ROM 对未安装的 v1+v2 签名 APK 仅传入 `GET_SIGNING_CERTIFICATES` 调用 `getPackageArchiveInfo` 时，会返回空的 `signingInfo` 或 `getSigningCertificateHistory()`，导致自更新误报「读不到签名」。
 
-- **已修（`Apk.java`）**：签名校验现已同时传入 `GET_SIGNING_CERTIFICATES | GET_SIGNATURES`，并按 `getSigningCertificateHistory()` 末尾 → `getApkContentsSigners()[0]` → 旧接口 `signatures[0]` 逐级回退。
+- **已修（[`Apk.java`](../android/java/ha/chi/neo/Apk.java)）**：签名校验现已同时传入 `GET_SIGNING_CERTIFICATES | GET_SIGNATURES`，并按 `getSigningCertificateHistory()` 末尾 → `getApkContentsSigners()[0]` → 旧接口 `signatures[0]` 逐级回退。
 - **仍碰到时**：请在 [GitHub Issues](https://github.com/chenshi723/hachineo/issues) 反馈机型与系统版本，并从 [GitHub Releases](https://github.com/chenshi723/hachineo/releases) 下载对应安装包直接覆盖安装，数据不受影响。
 
 ---

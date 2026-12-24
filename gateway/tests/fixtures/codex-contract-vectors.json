@@ -1,0 +1,519 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared Codex bidirectional contract vectors (R-148 / RED-NEW-B05). Verified by both Gateway provider tests and Android pure-JVM consumer tests.",
+  "permAnswer": [
+    {
+      "id": "cdx-perm-01-command-file-approval",
+      "category": "perm_answer",
+      "method": "POST /api/perm/answer",
+      "description": "Codex command & fileChange approval uses canonical behavior=allow|deny + always + serverEpoch; session grants are owned by Gateway so RPC replies single-use accept for atomic revocation; unrecognized legacy decision without behavior silently denies.",
+      "input": {
+        "serverEpoch": 2,
+        "commandTool": "Bash",
+        "command": "npm test",
+        "cwd": "/workspace/demo",
+        "allowOnceBody": {
+          "id": "perm_cmd_once",
+          "runId": "r_cdx_perm_1",
+          "behavior": "allow",
+          "always": false,
+          "serverEpoch": 2
+        },
+        "allowSessionBody": {
+          "id": "perm_cmd_sess",
+          "runId": "r_cdx_perm_1",
+          "behavior": "allow",
+          "always": true,
+          "serverEpoch": 2
+        },
+        "denyBody": {
+          "id": "perm_file_deny",
+          "runId": "r_cdx_perm_1",
+          "behavior": "deny",
+          "always": false,
+          "serverEpoch": 2
+        },
+        "legacyBrokenDecisionBody": {
+          "id": "perm_legacy_bad",
+          "runId": "r_cdx_perm_1",
+          "decision": "approve",
+          "serverEpoch": 2
+        }
+      },
+      "expected": {
+        "allowOnceRpcDecision": "accept",
+        "allowSessionRpcDecision": "accept",
+        "denyRpcDecision": "decline",
+        "legacyBrokenRpcDecision": "decline",
+        "normalCardCanApproveForSession": true,
+        "humanCheckpointCanApproveForSession": false
+      }
+    },
+    {
+      "id": "cdx-perm-02-stale-server-epoch",
+      "category": "perm_answer",
+      "method": "POST /api/perm/answer",
+      "description": "Stale serverEpoch after backend restart is rejected with HTTP 409 stale_epoch on Gateway and EXPIRED_BY_RESTART in Android CodexSessionGuard.",
+      "input": {
+        "requestServerEpoch": 1,
+        "currentServerEpoch": 2,
+        "staleBody": {
+          "id": "perm_stale_1",
+          "runId": "r_cdx_perm_stale",
+          "behavior": "allow",
+          "always": false,
+          "serverEpoch": 1
+        },
+        "conflictResponse": {
+          "status": 409,
+          "body": {
+            "ok": false,
+            "error": "stale_epoch",
+            "expectedEpoch": 2,
+            "gotEpoch": 1,
+            "message": "这一轮已经结束了"
+          }
+        }
+      },
+      "expected": {
+        "status": 409,
+        "errorCode": "stale_epoch",
+        "expectedEpoch": 2,
+        "gotEpoch": 1,
+        "javaBlockReason": "APPROVAL_EXPIRED_BY_RESTART",
+        "cardExpiredByRestart": true,
+        "cardCanApproveForSession": false
+      }
+    },
+    {
+      "id": "cdx-perm-03-request-user-input",
+      "category": "perm_answer",
+      "method": "POST /api/perm/answer",
+      "description": "Codex item/tool/requestUserInput returns nested { answers: { <id>: { answers: [...] } } } via behavior=allow + serverEpoch and forbids session-wide grant.",
+      "input": {
+        "serverEpoch": 2,
+        "rpcMethod": "item/tool/requestUserInput",
+        "questions": [
+          {
+            "id": "q_env",
+            "header": "Target",
+            "question": "Select deployment environment",
+            "required": true,
+            "multiSelect": false,
+            "options": [
+              {
+                "label": "staging"
+              },
+              {
+                "label": "prod"
+              }
+            ]
+          },
+          {
+            "id": "q_checks",
+            "header": "Checks",
+            "question": "Select checks to run",
+            "required": true,
+            "multiSelect": true,
+            "options": [
+              {
+                "label": "lint"
+              },
+              {
+                "label": "test"
+              }
+            ]
+          }
+        ],
+        "answerBody": {
+          "id": "perm_rui_1",
+          "runId": "r_cdx_rui_1",
+          "behavior": "allow",
+          "always": false,
+          "answers": {
+            "q_env": {
+              "answers": [
+                "staging"
+              ]
+            },
+            "q_checks": {
+              "answers": [
+                "lint",
+                "test"
+              ]
+            }
+          },
+          "serverEpoch": 2
+        }
+      },
+      "expected": {
+        "rpcAnswers": {
+          "q_env": {
+            "answers": [
+              "staging"
+            ]
+          },
+          "q_checks": {
+            "answers": [
+              "lint",
+              "test"
+            ]
+          }
+        },
+        "humanCheckpoint": true,
+        "canApproveForSession": false,
+        "missingRequiredWhenEmptyCount": 2
+      }
+    },
+    {
+      "id": "cdx-perm-04-mcp-elicitation",
+      "category": "perm_answer",
+      "method": "POST /api/perm/answer",
+      "description": "Codex mcpServer/elicitation/request supports action=accept+content, action=decline, and action=cancel with sensitive field detection.",
+      "input": {
+        "serverEpoch": 2,
+        "rpcMethod": "mcpServer/elicitation/request",
+        "serverName": "github",
+        "message": "Provide MCP endpoint configuration",
+        "fields": [
+          {
+            "key": "endpoint",
+            "label": "Endpoint URL",
+            "type": "text",
+            "required": true,
+            "sensitive": false
+          },
+          {
+            "key": "api_token",
+            "label": "API Token",
+            "type": "text",
+            "required": true,
+            "sensitive": false
+          },
+          {
+            "key": "confirm",
+            "label": "Confirm",
+            "type": "boolean",
+            "required": false,
+            "sensitive": false
+          },
+          {
+            "key": "retries",
+            "label": "Retries",
+            "type": "number",
+            "required": false,
+            "sensitive": false
+          }
+        ],
+        "acceptBody": {
+          "id": "perm_elic_accept",
+          "runId": "r_cdx_elic_1",
+          "behavior": "allow",
+          "always": false,
+          "action": "accept",
+          "content": {
+            "endpoint": "https://mcp.example.com",
+            "api_token": "tok_example_value",
+            "confirm": true,
+            "retries": 3
+          },
+          "serverEpoch": 2
+        },
+        "declineBody": {
+          "id": "perm_elic_decline",
+          "runId": "r_cdx_elic_1",
+          "behavior": "deny",
+          "always": false,
+          "action": "decline",
+          "serverEpoch": 2
+        },
+        "cancelBody": {
+          "id": "perm_elic_cancel",
+          "runId": "r_cdx_elic_1",
+          "behavior": "deny",
+          "always": false,
+          "action": "cancel",
+          "serverEpoch": 2
+        }
+      },
+      "expected": {
+        "acceptRpcResult": {
+          "action": "accept",
+          "content": {
+            "endpoint": "https://mcp.example.com",
+            "api_token": "tok_example_value",
+            "confirm": true,
+            "retries": 3
+          }
+        },
+        "declineRpcResult": {
+          "action": "decline"
+        },
+        "cancelForwardedAction": "cancel",
+        "cancelRpcResult": {
+          "action": "decline"
+        },
+        "containsSensitiveField": true,
+        "sensitiveKeyDetected": "api_token",
+        "canApproveForSession": false
+      }
+    }
+  ],
+  "codexApi": [
+    {
+      "id": "cdx-api-01-login-status-quota",
+      "category": "login_status",
+      "method": "GET /api/codex/login/status",
+      "description": "Codex login status returns OAuth account metadata plus nested limits.rateLimits.{primary,secondary} decoded by ComposerQuotaCodec.",
+      "input": {
+        "email": "pro@openai.com",
+        "plan": "pro",
+        "activeModel": "gpt-5.4",
+        "rateLimitsNotification": {
+          "accountId": "acct_cdx_1",
+          "ordinaryUsageAllowed": true,
+          "rateLimits": {
+            "planType": "pro",
+            "primary": {
+              "usedPercent": 35,
+              "windowDurationMins": 300,
+              "resetsAt": 1799999999
+            },
+            "secondary": {
+              "usedPercent": 60,
+              "windowDurationMins": 10080,
+              "resetsAt": 1800500000
+            }
+          }
+        },
+        "responseSample": {
+          "ok": true,
+          "loggedIn": true,
+          "oauthLoggedIn": true,
+          "authMode": "chatgpt",
+          "email": "pro@openai.com",
+          "plan": "pro",
+          "accountLabel": "pro@openai.com (pro)",
+          "hasApiKey": false,
+          "limits": {
+            "accountId": "acct_cdx_1",
+            "ordinaryUsageAllowed": true,
+            "updatedAt": 1799990000000,
+            "rateLimits": {
+              "planType": "pro",
+              "primary": {
+                "usedPercent": 35,
+                "remainingPercent": 65,
+                "windowDurationMins": 300,
+                "durationLabel": "5h",
+                "resetsAt": 1799999999
+              },
+              "secondary": {
+                "usedPercent": 60,
+                "remainingPercent": 40,
+                "windowDurationMins": 10080,
+                "durationLabel": "7d",
+                "resetsAt": 1800500000
+              }
+            }
+          }
+        }
+      },
+      "expected": {
+        "loggedIn": true,
+        "oauthLoggedIn": true,
+        "primaryUsedPercent": 35,
+        "primaryRemainingPercent": 65,
+        "secondaryUsedPercent": 60,
+        "secondaryRemainingPercent": 40,
+        "maxPercent": 60,
+        "warning": false,
+        "bucketCount": 2,
+        "accountLabel": "pro@openai.com (pro)"
+      }
+    },
+    {
+      "id": "cdx-api-02-device-code-start-poll",
+      "category": "device_login",
+      "method": "POST /api/codex/login/device/start + GET /api/codex/login/device/poll",
+      "description": "Device-code start returns deviceAuthId/userCode/verificationUri and poll transitions pending -> succeeded; Android DeviceCodeState preserves countdown across background pause.",
+      "input": {
+        "rpcStartResponse": {
+          "loginId": "dev_auth_101",
+          "userCode": "ABCD-9876",
+          "verificationUrl": "https://auth.openai.com/codex/device",
+          "expiresInSec": 600
+        },
+        "accountEmail": "dev@openai.com",
+        "startResponseSample": {
+          "ok": true,
+          "deviceAuthId": "dev_auth_101",
+          "userCode": "ABCD-9876",
+          "verificationUri": "https://auth.openai.com/codex/device",
+          "verificationUriComplete": "https://auth.openai.com/codex/device",
+          "expiresInSec": 600,
+          "intervalSec": 5
+        },
+        "pollPendingSample": {
+          "status": "pending",
+          "intervalSec": 5,
+          "accountLabel": "",
+          "networkDegraded": false
+        },
+        "pollSucceededSample": {
+          "status": "succeeded",
+          "intervalSec": 5,
+          "accountLabel": "dev@openai.com",
+          "networkDegraded": false
+        }
+      },
+      "expected": {
+        "startOk": true,
+        "deviceAuthId": "dev_auth_101",
+        "userCode": "ABCD-9876",
+        "pendingStatus": "pending",
+        "succeededStatus": "succeeded",
+        "awaitingWithUserCode": true,
+        "remainingAfter120s": 480
+      }
+    },
+    {
+      "id": "cdx-api-03-browser-oauth-awaiting",
+      "category": "device_login",
+      "method": "POST /api/codex/login/oauth/start",
+      "description": "Browser OAuth start omits userCode while returning deviceAuthId + authUrl/verificationUri; Android DeviceCodeState.isAwaitingVerification() remains true without userCode.",
+      "input": {
+        "rpcStartResponse": {
+          "loginId": "oauth_flow_202",
+          "authUrl": "https://auth.openai.com/oauth/authorize?state=xyz",
+          "expiresInSec": 300
+        },
+        "startResponseSample": {
+          "ok": true,
+          "deviceAuthId": "oauth_flow_202",
+          "loginId": "oauth_flow_202",
+          "authUrl": "https://auth.openai.com/oauth/authorize?state=xyz",
+          "verificationUri": "https://auth.openai.com/oauth/authorize?state=xyz",
+          "expiresInSec": 300,
+          "intervalSec": 3
+        }
+      },
+      "expected": {
+        "startOk": true,
+        "deviceAuthId": "oauth_flow_202",
+        "intervalSec": 3,
+        "userCode": "",
+        "awaitingWithoutUserCode": true,
+        "preferredLaunchUri": "https://auth.openai.com/oauth/authorize?state=xyz"
+      }
+    },
+    {
+      "id": "cdx-api-04-provider-save-clear",
+      "category": "provider_save",
+      "method": "POST /api/codex/provider/save",
+      "description": "Codex provider save supports setting loopback relay, explicitly clearing baseUrl via \"\", and clearing API key via clearKey=true.",
+      "input": {
+        "providerId": "codex-custom",
+        "saveRelayRequest": {
+          "id": "codex-custom",
+          "baseUrl": "http://127.0.0.1:18080/v1",
+          "apiKey": "sk-proj-codexcontracttest1234567890",
+          "wireApi": "chat_completions"
+        },
+        "clearBaseUrlRequest": {
+          "id": "codex-custom",
+          "baseUrl": "",
+          "apiKey": "sk-proj-codexcontracttest1234567890",
+          "wireApi": "responses"
+        },
+        "clearKeyRequest": {
+          "id": "codex-custom",
+          "clearKey": true
+        },
+        "savedResponseSample": {
+          "ok": true,
+          "id": "codex-custom",
+          "message": "saved",
+          "wireApi": "chat_completions",
+          "baseUrl": "http://127.0.0.1:18080/v1",
+          "hasKey": true
+        },
+        "clearedBaseResponseSample": {
+          "ok": true,
+          "id": "codex-custom",
+          "message": "saved",
+          "wireApi": "responses",
+          "baseUrl": "",
+          "hasKey": true
+        },
+        "clearedKeyResponseSample": {
+          "ok": true,
+          "id": "codex-custom",
+          "message": "saved",
+          "wireApi": "responses",
+          "baseUrl": "",
+          "hasKey": false
+        }
+      },
+      "expected": {
+        "savedBaseUrl": "http://127.0.0.1:18080/v1",
+        "savedWireApi": "chat_completions",
+        "savedHasKey": true,
+        "clearedBaseUrl": "",
+        "clearedBaseWireApi": "responses",
+        "clearedKeyHasKey": false
+      }
+    },
+    {
+      "id": "cdx-api-05-trim-memory",
+      "category": "lifecycle_ops",
+      "method": "POST /api/codex/trim-memory",
+      "description": "Android onTrimMemory forwards semantic level + numeric androidLevel to Gateway poolPort().onTrimMemory and receives engineEpoch + trimmed shard list.",
+      "input": {
+        "request": {
+          "level": "background",
+          "androidLevel": 40
+        },
+        "responseSample": {
+          "ok": true,
+          "level": "background",
+          "androidLevel": 40,
+          "trimmed": [],
+          "engineEpoch": 2
+        }
+      },
+      "expected": {
+        "ok": true,
+        "level": "background",
+        "androidLevel": 40,
+        "minEngineEpoch": 1
+      }
+    },
+    {
+      "id": "cdx-api-06-network-reset",
+      "category": "lifecycle_ops",
+      "method": "POST /api/codex/network-reset",
+      "description": "Android ConnectivityManager network change forwards reason to Gateway proxyPort().resetPools and receives reset summary + engineEpoch.",
+      "input": {
+        "request": {
+          "reason": "network_change"
+        },
+        "responseSample": {
+          "ok": true,
+          "reason": "network_change",
+          "reset": {
+            "reason": "network_change",
+            "closedProxies": 0,
+            "closedTunnels": 0
+          },
+          "engineEpoch": 2
+        }
+      },
+      "expected": {
+        "ok": true,
+        "reason": "network_change",
+        "minEngineEpoch": 1
+      }
+    }
+  ]
+}

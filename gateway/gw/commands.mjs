@@ -1,0 +1,296 @@
+// ── 常用指令（自定义斜杠命令，0.4.20）──────────────────────────────────
+// 就是 Claude Code 官方的自定义命令：一条指令 = commands 目录里一个 <名字>.md，正文是发给 Claude 的提示，
+// 可以用 $ARGUMENTS（/名字 后面跟的话）、$1 $2…。头部 frontmatter 只管两项：description（列表里的说明）、argument-hint（参数提示）。
+// 两个范围：所有项目 ~/.claude/commands；本项目 <工作目录>/.claude/commands（进 git 就跟着仓库走）。
+// 文件是 claude 自己读的：终端里敲 claude 也能用，换设备拷文件就带走。-p 下 $ARGUMENTS 展开已实测（10-28）。
+// 只管顶层的 .md；子目录里的（官方当命名空间用）照样能用，这里不列也不改。
+import fs from "node:fs";
+import path from "node:path";
+import { CFG, log } from "./config.mjs";
+import { NEXT, readJsonObj, sendJson } from "./http.mjs";
+import { pathBlocked } from "./files.mjs";
+import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
+import { sealed } from "./edition.mjs";
+import { getEngineName } from "./engine-port.mjs";
+import { engineProfile } from "./engine-catalog.mjs";
+
+export const CMD_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+const MAX_BODY = 64 * 1024;
+// 文件比正文多出 frontmatter 和结尾换行：列表按这个上限读，保存时也按写出去的整份核，免得刚存的读不出来（#133）
+const MAX_FILE = MAX_BODY + 4096;
+
+function androidDataAliases(p) {
+  const norm = path.posix.normalize(String(p || "")).replace(/\/+$/, "");
+  const u = /^\/data\/user\/(\d+)\/([^/]+)(\/.*)?$/.exec(norm);
+  if (u) return u[1] === "0" ? [norm, `/data/data/${u[2]}${u[3] || ""}`] : [norm];
+  const d = /^\/data\/data\/([^/]+)(\/.*)?$/.exec(norm);
+  return d ? [norm, `/data/user/0/${d[1]}${d[2] || ""}`] : [norm];
+}
+
+function isRealLinkMismatch(p, rp) {
+  try { if (fs.lstatSync(p).isSymbolicLink()) return true; } catch { /* 路径尚不存在 */ }
+  if (!rp) return false;
+  const normP = path.resolve(p).replace(/\/+$/, "");
+  const normRp = path.resolve(rp).replace(/\/+$/, "");
+  if (normP === normRp) return false;
+  return !androidDataAliases(normP).includes(normRp);
+}
+
+function cmdDir(scope, dir) {
+  const prof = engineProfile(getEngineName());
+  if (scope === "user") {
+    // 用户级目录本身也不能是软链：指到哪儿就读写哪儿，等于把 commands 功能借给别人用（197-1.4）
+    let h = process.env.HOME || CFG.home;
+    try { h = fs.realpathSync(h); } catch { /* 主目录未建保留原值 */ }
+    const root = prof.isCodex ? path.resolve(process.env.CODEX_HOME || path.join(h, prof.cmdScopeSubdir)) : path.join(h, prof.cmdScopeSubdir);
+    const cd = path.join(root, prof.userCmdSubdir);
+    for (const p of [root, cd]) {
+      let rp = null; try { rp = fs.realpathSync(p); } catch { /* 目录未建无需校验 */ }
+      if (isRealLinkMismatch(p, rp)) throw new Error("user commands dir is a link: " + p);
+    }
+    return cd;
+  }
+  if (scope !== "project") throw new Error("bad scope");
+  const d = path.resolve(String(dir || CFG.workspace));
+  let ok = false, real = d; try { real = fs.realpathSync(d); ok = fs.statSync(real).isDirectory(); } catch { /* 目录不存在 */ }
+  if (!ok) throw new Error("project dir not found: " + d);
+  // 项目范围不许落在应用私有目录里（home、运行时；工作区除外）：往 home 里塞一条斜杠命令，等于给用户下套（11-03 审查 L-18，同文件面板的政策）
+  if (pathBlocked(real)) throw new Error("project dir is private: " + d);
+  // 配置目录或 commands 本身是软链、指到私有目录（或别处的 home 里）：校验过了目录、动作却顺着链走（0.6.9 审计 P2 R1）
+  const baseSub = prof.cmdScopeSubdir;
+  const cd = path.join(real, baseSub, "commands");
+  for (const p of [path.join(real, baseSub), cd]) {
+    let rp = null; try { rp = fs.realpathSync(p); } catch { /* 子目录未建无需校验 */ }
+    if ((rp && pathBlocked(rp)) || isRealLinkMismatch(p, rp)) throw new Error("project commands dir is a link or private: " + p);
+  }
+  return cd;
+}
+
+/** Codex 兼容副目录：用户级兼读 ~/.codex/commands，项目级兼读 <dir>/.codex/prompts（同样防软链逃逸） */
+function secondaryCodexCmdDir(scope, dir) {
+  const prof = engineProfile(getEngineName());
+  if (!prof.hasSecondaryCmdDir) return "";
+  if (scope === "user") {
+    let h = process.env.HOME || CFG.home;
+    try { h = fs.realpathSync(h); } catch { /* 主目录未建保留原值 */ }
+    const root = path.resolve(process.env.CODEX_HOME || path.join(h, prof.cmdScopeSubdir));
+    const cd = path.join(root, "commands");
+    for (const p of [root, cd]) {
+      let rp = null; try { rp = fs.realpathSync(p); } catch { /* 副目录未建跳过 */ }
+      if (isRealLinkMismatch(p, rp)) return "";
+    }
+    return cd;
+  }
+  if (scope !== "project") return "";
+  const d = path.resolve(String(dir || CFG.workspace));
+  let ok = false, real = d; try { real = fs.realpathSync(d); ok = fs.statSync(real).isDirectory(); } catch { /* 目录不存在 */ }
+  if (!ok || pathBlocked(real)) return "";
+  const cd = path.join(real, prof.cmdScopeSubdir, "prompts");
+  for (const p of [path.join(real, prof.cmdScopeSubdir), cd]) {
+    let rp = null; try { rp = fs.realpathSync(p); } catch { /* 副目录未建跳过 */ }
+    if ((rp && pathBlocked(rp)) || isRealLinkMismatch(p, rp)) return "";
+  }
+  return cd;
+}
+
+function cmdScalar(text) {
+  // 带引号的字段只认闭引号后面的注释。普通字段里的 C#、issue#1 都是文字。
+  if (/^["']/.test(text)) {
+    const quoted = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*')\s+(#.*)$/.exec(text);
+    return quoted ? [quoted[1], quoted[2]] : [text, ""];
+  }
+  const at = text.search(/(?:^|[ \t])#/);
+  return at < 0 ? [text, ""] : [text.slice(0, at).trimEnd(), text.slice(at).trimStart()];
+}
+
+/** 拆 frontmatter：description / argument-hint 读出来给界面改，其余项原样留着。
+ *  一项 = 顶格的 key: 行 + 后面缩进的续行。以前只认单行，description: | 这种多行写法被读成「|」、
+ *  续行留进 extra，保存后成了非法 YAML（审查 B22） */
+export function parseCmd(txt) {
+  const out = { description: "", hint: "", body: String(txt || ""), extra: "" };
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(out.body);
+  if (!m) return out;
+  out.body = out.body.slice(m[0].length);
+  const items = [];
+  for (const line of m[1].split(/\r?\n/)) {
+    if (items.length && (/^[ \t]/.test(line) || !line.trim())) items[items.length - 1].push(line);
+    else items.push([line]);
+  }
+  const keep = [];
+  for (const it of items) {
+    const kv = /^([A-Za-z-]+):\s*(.*)$/.exec(it[0]);
+    const key = kv && (kv[1] === "description" ? "description" : kv[1] === "argument-hint" ? "hint" : "");
+    if (!key) { while (it.length > 1 && !it[it.length - 1].trim()) it.pop(); if (it.some((l) => l.trim())) keep.push(it.join("\n")); continue; }
+    const head = kv[2].trim(), rest = it.slice(1).map((l) => l.trim()).filter(Boolean);
+    const block = /^([|>](?:[+-][1-9]?|[1-9][+-]?)?)(?:[ \t]+(#.*))?$/.exec(head);
+    let v, comment;
+    if (block) {
+      v = rest.join(head[0] === "|" ? "\n" : " ");   // 块里的 # 是正文，只有头部可以跟注释
+      comment = block[2];
+    } else {
+      // 引号里的要按 YAML 的规矩解开转义：只去掉外层引号，存一次多一层反斜杠，越存越多（#97 02-009）
+      const [raw, trailing] = cmdScalar([head, ...rest].filter(Boolean).join(" "));
+      comment = trailing;
+      if (/^"[\s\S]*"$/.test(raw)) { try { v = JSON.parse(raw); } catch { v = raw.slice(1, -1); } }
+      else if (/^'[\s\S]*'$/.test(raw)) v = raw.slice(1, -1).replace(/''/g, "'");
+      else v = raw;
+    }
+    out[key] = v;
+    if (comment) (out.comments ||= {})[key] = comment;
+  }
+  out.extra = keep.join("\n");
+  return out;
+}
+// 开头是 [ ] - . 或数字的裸写会被 YAML 读成数组 / 列表 / 数字：一律加引号（DeepSeek 复核 低-3）
+const yq = (s) => (/^[\w\s一-鿿，。、（）()<>\[\].-]*$/.test(s) && !/^\s|\s$/.test(s) && !/^[\[\]\-.\d]/.test(s)
+  && !/^(?:true|false|null|yes|no|on|off|y|n)$/i.test(s) ? s : JSON.stringify(s));
+export function formatCmd({ description, hint, body, extra, comments }) {
+  const fm = [];
+  for (const [key, label, value] of [["description", "description", description], ["hint", "argument-hint", hint]]) {
+    const comment = comments?.[key];
+    // 值被清空但注释还在：照旧写成 key 行（空值 + 注释），别让注释裸成一行——下次读会把它当 extra，位置漂移（11-19 复核）
+    if (value || comment) fm.push(label + ": " + yq(value || "") + (comment ? " " + comment : ""));
+  }
+  if (extra) fm.push(extra);
+  const b = String(body || "").replace(/\r\n/g, "\n").replace(/\s+$/, "") + "\n";
+  return fm.length ? `---\n${fm.join("\n")}\n---\n${b}` : b;
+}
+
+export function listCmds(scope, dir) {
+  let d; try { d = cmdDir(scope, dir); } catch (e) { return { scope, error: e.message, items: [] }; }
+  const items = [];
+  const seen = new Set();
+  const scanDir = (targetDir) => {
+    let names = []; try { names = fs.readdirSync(targetDir).filter((f) => f.endsWith(".md")).sort(); } catch {}
+    for (const f of names) {
+      const name = f.slice(0, -3);
+      if (seen.has(name)) continue;
+      // 只认普通文件：一个名为 xxx.md 的软链也能指向密钥文件，跟着读就把别处的内容当指令正文交出去（197-1.4）
+      let txt = ""; try { const p = path.join(targetDir, f), st = fs.lstatSync(p); if (!st.isFile() || st.size > MAX_FILE) continue; txt = fs.readFileSync(p, "utf8"); } catch { continue; }
+      const c = parseCmd(txt);
+      seen.add(name);
+      items.push({ name, description: c.description, hint: c.hint, body: c.body, extra: c.extra, editable: CMD_NAME_RE.test(name) });
+    }
+  };
+  scanDir(d);
+  const sec = secondaryCodexCmdDir(scope, dir);
+  if (sec && sec !== d) scanDir(sec);
+  items.sort((a, b) => a.name.localeCompare(b.name));
+  return { scope, dir: d, items };
+}
+
+/** 能力页 / 斜杠列表用：名字 → 说明（全局 + 工作目录的，后者覆盖前者，和 claude 的优先级一致） */
+export function cmdDescs(dir = "") {
+  const m = {};
+  for (const s of ["user", "project"]) {
+    for (const c of listCmds(s, s === "project" ? (dir || undefined) : undefined).items) {
+      m[c.name] = { desc: c.description, hint: c.hint, scope: s };
+    }
+  }
+  return m;
+}
+
+/**
+ * ACP 模式下展开用户/项目「常用指令」（/<name> [args] → commands/<name>.md 正文，替换 $ARGUMENTS / $1..$9）。
+ * 若不是用户自定义指令，原样返回 { expanded: false, text: message }。
+ */
+export function expandCustomCommand(message, cwd) {
+  const s = String(message || "");
+  const m = /^\/(?:user:)?([A-Za-z0-9][A-Za-z0-9_-]{0,39})(?:\s+([\s\S]*))?$/.exec(s.trim());
+  if (!m) return { expanded: false, text: s };
+  const name = m[1], argStr = (m[2] || "").trim();
+  const findIn = (scope, dir) => {
+    const res = listCmds(scope, dir);
+    return (res.items || []).find((c) => c.name === name) || null;
+  };
+  // 项目级优先于用户级
+  const hit = (cwd ? findIn("project", cwd) : null) || findIn("user");
+  if (!hit || !hit.body || !hit.body.trim()) return { expanded: false, text: s };
+  const parts = argStr ? argStr.split(/\s+/) : [];
+  let body = hit.body;
+  const hadPlaceholder = /\$ARGUMENTS\b|\$[1-9]\b/.test(body);
+  body = body.replace(/\$ARGUMENTS\b/g, () => argStr);
+  body = body.replace(/\$([1-9])\b/g, (_, n) => parts[Number(n) - 1] ?? "");
+  if (!hadPlaceholder && argStr) body = body.replace(/\s+$/, "") + "\n\n" + argStr;
+  return { expanded: true, name, text: body.trim() };
+}
+
+function saveCmd(b, builtin) {
+  const scope = b.scope === "project" ? "project" : "user";
+  const name = String(b.name || "").trim();
+  if (!CMD_NAME_RE.test(name)) return { ok: false, message: "名字只能用字母、数字、- 和 _，不超过 40 个字符" };
+  if (builtin.has(name)) return { ok: false, message: "和自带的命令重名了，换个名字" };
+  const body = String(b.body || "");
+  if (!body.trim()) return { ok: false, message: "指令内容不能是空的" };
+  if (Buffer.byteLength(body) > MAX_BODY) return { ok: false, message: "指令内容太长了（上限 64 KB）" };
+  const d = cmdDir(scope, b.dir), file = path.join(d, name + ".md");
+  const sec = secondaryCodexCmdDir(scope, b.dir);
+  const old = b.oldName && b.oldName !== name ? String(b.oldName) : "";
+  if (old && !CMD_NAME_RE.test(old)) return { ok: false, message: "bad name" };
+  if ((old || b.fresh) && (fs.existsSync(file) || (sec && sec !== d && fs.existsSync(path.join(sec, name + ".md"))))) return { ok: false, message: "已经有同名的指令了" };
+  const ucb = scope === "user" ? ucAppBegin() : null;
+  fs.mkdirSync(d, { recursive: true });
+  const desc = String(b.description || "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
+  const hint = String(b.hint || "").replace(/[\r\n]+/g, " ").trim().slice(0, 80);
+  // 改名 / 编辑时把我们不管的 frontmatter 项（allowed-tools 等）带过去
+  let prior = {};
+  for (const candDir of [d, ...(sec && sec !== d ? [sec] : [])]) {
+    try {
+      const p = path.join(candDir, (old || name) + ".md"), lst = fs.lstatSync(p);
+      if (lst.isFile()) { prior = parseCmd(fs.readFileSync(p, "utf8")); break; }   // 软链不跟（197-1.4）
+    } catch { /* 旧文件不存在忽略 */ }
+  }
+  const text = formatCmd({ description: desc, hint, body, extra: prior.extra, comments: prior.comments });
+  if (Buffer.byteLength(text) > MAX_FILE) return { ok: false, message: "指令内容太长了（上限 64 KB）" };
+  // 临时名带进程号 + 随机：固定 .tmp 被人先放一个软链就能顺着写到别处；wx 不覆盖，rename 也不跟目标软链
+  const tmp = file + ".tmp-" + process.pid + "-" + Math.random().toString(16).slice(2, 8);
+  try {
+    fs.writeFileSync(tmp, text, { flag: "wx", mode: 0o644 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* 清理临时文件失败忽略 */ }
+    throw e;
+  }
+  if (old) {
+    try { fs.unlinkSync(path.join(d, old + ".md")); } catch { /* 旧主文件已删除 */ }
+    if (sec && sec !== d) { try { fs.unlinkSync(path.join(sec, old + ".md")); } catch { /* 旧副文件不存在 */ } }
+  }
+  if (sec && sec !== d) { try { fs.unlinkSync(path.join(sec, name + ".md")); } catch { /* 同名副文件不存在 */ } }
+  if (scope === "user") ucAppWrote([d, ...(sec && sec !== d ? [sec] : [])], ucb);   // 用户在常用指令页自己存的：认下（见 userconf.mjs）
+  log(`[commands] 保存 /${name}（${scope}）${old ? "，原名 /" + old : ""}`);
+  return { ok: true, name, file };
+}
+
+// ── 路由：/api/commands（GET 两个范围的清单）/api/commands/save /api/commands/del ──
+export function commandRoutes(builtinNames) {
+  return async function routeCommands(req, res, u, p) {
+    if (!p.startsWith("/api/commands")) return NEXT;
+    if (req.method === "GET" && p === "/api/commands") {
+      const dir = u.searchParams.get("dir") || CFG.workspace;
+      // ACP 模式下自定义指令由网关直接展开 /<名字>，不再经旧 Claude 合成插件加 /user: 前缀（P1-37）
+      return sendJson(res, 200, { scopes: [listCmds("user"), listCmds("project", dir)], workspace: path.resolve(dir), sealed: false });
+    }
+    if (req.method !== "POST" || (p !== "/api/commands/save" && p !== "/api/commands/del")) return NEXT;
+    const b = await readJsonObj(req, res);
+    if (!b) return;
+    try {
+      if (p === "/api/commands/save") return sendJson(res, 200, saveCmd(b, new Set(builtinNames())));
+      if (p === "/api/commands/del") {
+        const name = String(b.name || "");
+        if (!CMD_NAME_RE.test(name)) return sendJson(res, 400, { ok: false, message: "bad name" });
+        const scope = b.scope === "project" ? "project" : "user";
+        const f = path.join(cmdDir(scope, b.dir), name + ".md");
+        const sec = secondaryCodexCmdDir(scope, b.dir);
+        const ucb = scope !== "project" ? ucAppBegin() : null;
+        try { fs.unlinkSync(f); } catch (e) { if (e.code !== "ENOENT") throw e; }
+        if (sec && sec !== path.dirname(f)) {
+          try { fs.unlinkSync(path.join(sec, name + ".md")); } catch (e) { if (e.code !== "ENOENT") throw e; }
+        }
+        if (scope !== "project") ucAppWrote([path.dirname(f), ...(sec && sec !== path.dirname(f) ? [sec] : [])], ucb);
+        log(`[commands] 删除 /${name}（${scope}）`);
+        return sendJson(res, 200, { ok: true });
+      }
+    } catch (e) { return sendJson(res, 200, { ok: false, message: e.message }); }
+    return NEXT;
+  };
+}

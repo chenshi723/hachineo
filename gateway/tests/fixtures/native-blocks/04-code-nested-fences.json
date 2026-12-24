@@ -1,0 +1,80 @@
+{
+  "name": "04-code-nested-fences",
+  "kind": "markdown",
+  "input": {
+    "msgId": "m4",
+    "role": "assistant",
+    "text": "示例说明：\n\n```js title=\"demo.js\"\nconst sample = \"```python\\nprint(1)\\n```\";\nfunction add(a, b) {\n  return a + b;\n}\n```\n\n围栏闭合后的正文。"
+  },
+  "expectedBlocks": [
+    {
+      "blockId": "m4:b0",
+      "msgId": "m4",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "示例说明：",
+      "spans": []
+    },
+    {
+      "blockId": "m4:b1",
+      "msgId": "m4",
+      "role": "assistant",
+      "type": "code",
+      "lang": "js",
+      "code": "const sample = \"```python\\nprint(1)\\n```\";\nfunction add(a, b) {\n  return a + b;\n}",
+      "tokens": [
+        {
+          "s": 0,
+          "e": 5,
+          "c": "keyword"
+        },
+        {
+          "s": 15,
+          "e": 41,
+          "c": "string"
+        },
+        {
+          "s": 43,
+          "e": 51,
+          "c": "keyword"
+        },
+        {
+          "s": 52,
+          "e": 55,
+          "c": "title"
+        },
+        {
+          "s": 56,
+          "e": 60,
+          "c": "variable"
+        },
+        {
+          "s": 66,
+          "e": 72,
+          "c": "keyword"
+        }
+      ],
+      "closed": true,
+      "lineCount": 4,
+      "truncated": false
+    },
+    {
+      "blockId": "m4:b2",
+      "msgId": "m4",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "围栏闭合后的正文。",
+      "spans": []
+    }
+  ]
+}

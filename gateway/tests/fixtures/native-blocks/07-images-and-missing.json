@@ -1,0 +1,129 @@
+{
+  "name": "07-images-and-missing",
+  "kind": "items",
+  "items": [
+    {
+      "role": "user",
+      "uuid": "u7",
+      "text": "帮我看这张图 @/workspace/shot.png"
+    },
+    {
+      "role": "assistant",
+      "uuid": "a7",
+      "text": "这是架构图：\n\n![arch](/workspace/arch.png)\n\n远程缺失图：\n\n/remote/only/missing.png"
+    }
+  ],
+  "expectedBlocks": [
+    {
+      "blockId": "u:u7:head",
+      "msgId": "u:u7",
+      "role": "user",
+      "type": "msg_header",
+      "label": "你",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "u:u7:b0",
+      "msgId": "u:u7",
+      "role": "user",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "帮我看这张图",
+      "spans": []
+    },
+    {
+      "blockId": "u:u7:b1",
+      "msgId": "u:u7",
+      "role": "user",
+      "type": "image",
+      "path": "/workspace/shot.png",
+      "url": "",
+      "alt": "/workspace/shot.png",
+      "width": 0,
+      "height": 0,
+      "missing": false
+    },
+    {
+      "blockId": "u:u7:foot",
+      "msgId": "u:u7",
+      "role": "user",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "帮我看这张图 @/workspace/shot.png",
+      "streaming": false
+    },
+    {
+      "blockId": "a:a7:head",
+      "msgId": "a:a7",
+      "role": "assistant",
+      "type": "msg_header",
+      "label": "Antigravity",
+      "badge": "",
+      "streaming": false
+    },
+    {
+      "blockId": "a:a7:b0",
+      "msgId": "a:a7",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "这是架构图：",
+      "spans": []
+    },
+    {
+      "blockId": "a:a7:b1",
+      "msgId": "a:a7",
+      "role": "assistant",
+      "type": "image",
+      "path": "/workspace/arch.png",
+      "url": "",
+      "alt": "arch",
+      "width": 1280,
+      "height": 720,
+      "missing": false
+    },
+    {
+      "blockId": "a:a7:b2",
+      "msgId": "a:a7",
+      "role": "assistant",
+      "type": "paragraph",
+      "variant": "body",
+      "level": 0,
+      "indent": 0,
+      "marker": "",
+      "checked": false,
+      "text": "远程缺失图：",
+      "spans": []
+    },
+    {
+      "blockId": "a:a7:b3",
+      "msgId": "a:a7",
+      "role": "assistant",
+      "type": "image",
+      "path": "/remote/only/missing.png",
+      "url": "",
+      "alt": "/remote/only/missing.png",
+      "width": 0,
+      "height": 0,
+      "missing": true
+    },
+    {
+      "blockId": "a:a7:foot",
+      "msgId": "a:a7",
+      "role": "assistant",
+      "type": "msg_footer",
+      "meta": "",
+      "copyText": "这是架构图：\n\n![arch](/workspace/arch.png)\n\n远程缺失图：\n\n/remote/only/missing.png",
+      "streaming": false
+    }
+  ]
+}

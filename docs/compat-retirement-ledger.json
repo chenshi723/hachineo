@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "policy": "Q2=A",
+  "policySummary": "Old client/data compatibility window: retain for at least 2 stable releases after first deprecation notice; unannounced items do not start the countdown; items with unknown out-of-repo consumers, no lossless migration for old data, or missing replacement confirmation chain MUST be retained. This ledger freezes inventory and regression checks only; batch deletion is forbidden.",
+  "minStableVersionsAfterNotice": 2,
+  "unannouncedStartsTimer": false,
+  "autoDeleteAllowed": false,
+  "requiredCategories": [
+    "legacy_exchange_rate",
+    "usage_meter",
+    "appfiles_list",
+    "plugin_install_and_csv",
+    "host_d07_d16",
+    "theme_font_compat",
+    "hidden_filter",
+    "tree_api",
+    "droidhand_legacy"
+  ],
+  "allowedDecisions": [
+    "retain",
+    "pending_notice",
+    "no_auto_delete"
+  ],
+  "entries": [
+    {
+      "id": "compat-01-legacy-fx",
+      "category": "legacy_exchange_rate",
+      "title": "旧汇率获取与调度 fx 兼容字段（legacy exchange rate）",
+      "sourceRef": "S1-15a",
+      "domain": "Gateway Core / Scheduling",
+      "codeLocations": [
+        { "path": "gateway/gw/providers.mjs", "symbols": ["fetchJson", "usdCny", "FX", "FX_FAIL", "FX_NEXT", "FX_FLY"] },
+        { "path": "gateway/gw/sched.mjs", "symbols": ["routeSched (GET /api/sched fx field)"] },
+        { "path": "android/java/ha/chi/neo/ui/model/SchedModels.java", "symbols": ["fx nullable field parsing"] }
+      ],
+      "owner": "gateway-core-maintainers",
+      "replacementPath": "纯 agy 模式下 GET /api/sched 稳定返回 fx: null（由共享向量 sched_fx 锁定），Android SchedModels 容忍 fx: null 且不依赖外部 open.er-api.com 汇率接口。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "gateway/tests/fixtures/settings-projects-vectors.json (sched_fx) + gateway/tests/providers-domain-regression.test.mjs + gateway/tests/compat-retirement-ledger.test.mjs",
+      "decision": "pending_notice",
+      "decisionNote": "未公告不计时；禁止自动删除，且删除前不得连带破坏 fetchText、isAgyOnlyMode 或 SchedModels.fx 容空解析。"
+    },
+    {
+      "id": "compat-02-usage-meter",
+      "category": "usage_meter",
+      "title": "旧实时用量计量器 usageMeter",
+      "sourceRef": "S2-19",
+      "domain": "Gateway Usage & Billing",
+      "codeLocations": [
+        { "path": "gateway/gw/usage.mjs", "symbols": ["usageMeter"] },
+        { "path": "gateway/tests/usage-meter.test.mjs", "symbols": ["usageMeter incremental & subagent tests"] }
+      ],
+      "owner": "gateway-usage-maintainers",
+      "replacementPath": "gateway/gw/usage-ledger.mjs（usageAdd 单写账本）+ gateway/gw/agy-usage.mjs（Brain transcript 增量巡检与 recordRpcFallbackUsage）+ gateway/gw/providers.mjs（noteTokenDelta）。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "gateway/tests/usage-meter.test.mjs + gateway/tests/compat-retirement-ledger.test.mjs (synthetic legacy stream read-back)",
+      "decision": "no_auto_delete",
+      "decisionNote": "须待中断、增量、子代理与重复消息用例全部迁移并确认无外部调用，且公告后满 2 个稳定版；严禁连带改动正式 usageAdd。"
+    },
+    {
+      "id": "compat-03-appfiles-list",
+      "category": "appfiles_list",
+      "title": "旧分段应用清单目录查询 appGuard().list",
+      "sourceRef": "S2-19",
+      "domain": "Gateway Packaging & Integrity",
+      "codeLocations": [
+        { "path": "gateway/gw/appfiles.mjs", "symbols": ["appGuard().list"] },
+        { "path": "gateway/tests/appfiles.test.mjs", "symbols": ["g.list(\"web/app/\")"] }
+      ],
+      "owner": "gateway-packaging-maintainers",
+      "replacementPath": "gateway/gw/appfiles.mjs 现役完整性入口 served / has / code / text / check（28 段 SPA 已退役，保留 list 兼容目录查询）。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "gateway/tests/appfiles.test.mjs + gateway/tests/compat-retirement-ledger.test.mjs (FILES manifest directory list read-back)",
+      "decision": "pending_notice",
+      "decisionNote": "未公告不计时；须确认无仓外脚本或诊断工具读取 appGuard().list() 后再按 Q2=A 走公告窗口。"
+    },
+    {
+      "id": "compat-04a-ext-plugins-install",
+      "category": "plugin_install_and_csv",
+      "title": "扩展插件安装路由 POST /api/ext/plugins/install",
+      "sourceRef": "S2-19 / FINAL-ROADMAP §2.1",
+      "domain": "Gateway Extensions",
+      "codeLocations": [
+        { "path": "gateway/gw/extensions.mjs", "symbols": ["POST /api/ext/plugins/install"] },
+        { "path": "gateway/gw/ext-cli.mjs", "symbols": ["pluginOp", "agyExtCmd (plugin install)"] },
+        { "path": "gateway/tests/gateway-route-contract.test.mjs", "symbols": ["NON_DIRECT_GATEWAY_EXCEPTIONS"] }
+      ],
+      "owner": "gateway-extensions-maintainers",
+      "replacementPath": "Android 端 NativeExtClient / ExtPageView 仅使用 enable/disable/uninstall；插件安装暂由外部 CLI 或本地工作流承担（保留组件安装与插件开关）。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "gateway/tests/gateway-route-contract.test.mjs + gateway/tests/compat-retirement-ledger.test.mjs (POST /api/ext/plugins/install handler liveness)",
+      "decision": "no_auto_delete",
+      "decisionNote": "仓外脚本或旧客户端消费者未排除；按 Q2=A 严禁自动删除，也不得顺带退役 /api/components/install 或插件开关。"
+    },
+    {
+      "id": "compat-04b-usage-csv",
+      "category": "plugin_install_and_csv",
+      "title": "用量导出动态路由 POST /api/usage/csv",
+      "sourceRef": "S2-19 / FINAL-ROADMAP §2.1",
+      "domain": "Gateway Usage & Android Pages",
+      "codeLocations": [
+        { "path": "gateway/gw/usage.mjs", "symbols": ["handleUsage (op === \"csv\")"] },
+        { "path": "android/java/ha/chi/neo/ui/pages/UsagePageView.java", "symbols": ["client-side CSV export"] }
+      ],
+      "owner": "gateway-usage-maintainers",
+      "replacementPath": "Android 端 UsagePageView.java 本地生成与导出 CSV；网关端继续保留 card 月报导出与 exports 原子写入路径。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "gateway/tests/compat-retirement-ledger.test.mjs (isolated POST /api/usage/csv BOM write & read-back)",
+      "decision": "pending_notice",
+      "decisionNote": "动态 op 分派分支存在旧客户端/外部调用可能；未公告不计时，禁止自动删除。"
+    },
+    {
+      "id": "compat-05a-host-d08-edge-insets",
+      "category": "host_d07_d16",
+      "title": "D08 宿主边到边安全区计算 computeEdgeInsets（含 API 28-29 挖孔特例）",
+      "sourceRef": "S3-07/D08",
+      "domain": "Android Host",
+      "codeLocations": [
+        { "path": "android/java/ha/chi/neo/MainActivity.java", "symbols": ["computeEdgeInsets"] }
+      ],
+      "owner": "android-host-maintainers",
+      "replacementPath": "R-92 已收缩旧 hasWeb/imeB 第五槽；现役 4 边返回与 API 28-29 DisplayCutout 兼容逻辑仍为首装/启动页唯一实现，无需替代删除。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "Retained permanently for minSdk 26 / API 28-29 support (Q2=A: no retirement planned)",
+      "rollbackSample": "android/tests/ha/chi/neo/Wave5AndroidTest.java (computeEdgeInsets API 28-29 & API 30+)",
+      "decision": "retain",
+      "decisionNote": "现役 minSdk 26 / targetSdk 28 兼容必须保留；已收口的 D07/D09/D15(2参)/D16(shouldAutoRetry形参) 见文档对照表。"
+    },
+    {
+      "id": "compat-05b-host-d10-d14-d16",
+      "category": "host_d07_d16",
+      "title": "D10–D14 & D16 宿主公开兼容门面与过渡分支（shareMimeFor / guardServiceWorkers / initializeDevProcess / devToolRequiresAsk / Mark.once-finish / ImageTranscode.isOversized* / bridgeOnly）",
+      "sourceRef": "S3-07/D10-D12, S3-10/D13, S3-11/D14, S3-18/D16",
+      "domain": "Android Host & WebView Boundary",
+      "codeLocations": [
+        { "path": "android/java/ha/chi/neo/NativeHostBridge.java", "symbols": ["bridgeOnly", "shareMimeFor", "guardServiceWorkers"] },
+        { "path": "android/java/ha/chi/neo/MainActivity.java", "symbols": ["guardServiceWorkers"] },
+        { "path": "android/java/ha/chi/neo/ui/web/ToolPanel.java", "symbols": ["initializeDevProcess"] },
+        { "path": "android/java/ha/chi/neo/Priv.java", "symbols": ["devToolRequiresAsk"] },
+        { "path": "android/java/ha/chi/neo/Mark.java", "symbols": ["once", "finish"] },
+        { "path": "android/java/ha/chi/neo/ImageTranscode.java", "symbols": ["isOversizedImage", "isOversizedFile"] },
+        { "path": "android/java/ha/chi/neo/ui/settings/UpdateSettingsPane.java", "symbols": ["NativeHostBridge.bridgeOnly() guards"] }
+      ],
+      "owner": "android-host-maintainers",
+      "replacementPath": "Share.java 真实 MIME 选择、ToolWebPane.ensureWebViewHardened() 懒初始化、Priv 主分派确认链、Mark 现役动画循环、ImageTranscode 解码像素上限及 P4 单 APK 无桥条件（注：D07/D09/D15 二参及 DevBridgeClient.shouldAutoRetry 的 bridgeOnly 形参已分别在 R-92/R-100 经行为测试替代收口）。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "android/tests/ha/chi/neo/ShareFlowRegressionTest.java + android/tests/ha/chi/neo/ui/web/LazyWebViewHardeningTest.java + android/tests/ha/chi/neo/Wave3SecurityTest.java + android/tests/ha/chi/neo/SmoothnessPerfRegressionTest.java",
+      "decision": "no_auto_delete",
+      "decisionNote": "RULES-NATIVE 明确保留 guardServiceWorkers 委托与桥接兼容期；真机/跨片确认前禁止自动删除，且绝不可误删现役 bridgeShellReceiver() 或 DevBridgeClient 本机传输。"
+    },
+    {
+      "id": "compat-06-theme-font",
+      "category": "theme_font_compat",
+      "title": "旧主题工厂 / 旧字体 DTO / 旧主题弹窗兼容链（theme & font compat）",
+      "sourceRef": "S5-29 / S4-03b",
+      "domain": "Android UI Theme, Models & Shell",
+      "codeLocations": [
+        { "path": "android/java/ha/chi/neo/ui/theme/NativeTheme.java", "symbols": ["create(Preset, boolean)"] },
+        { "path": "android/java/ha/chi/neo/ui/theme/ThemePalettes.java", "symbols": ["forLegacyPreset"] },
+        { "path": "android/java/ha/chi/neo/ui/model/SettingsGeneralModels.java", "symbols": ["FONT_MAX_BYTES", "FontsList", "UserFontItem", "parseFontsList"] },
+        { "path": "android/java/ha/chi/neo/ui/shell/NativeThemeDialog.java", "symbols": ["NativeThemeDialog", "skinKeys"] },
+        { "path": "android/java/ha/chi/neo/ui/shell/NativeThemeSegHelper.java", "symbols": ["NativeThemeSegHelper"] },
+        { "path": "android/java/ha/chi/neo/ui/theme/UiPaletteCompat.java", "symbols": ["legacy palette & preference migration"] }
+      ],
+      "owner": "android-theme-settings-maintainers",
+      "replacementPath": "外观统一由 NativeTheme.resolve(...) + SkinRules + GeneralSettingsPane（4 套现役皮肤含 qiusuo，深浅 8 套主题）承载；字体清单由 SettingsCoreClient -> SettingsDeviceModels.parseFonts(...) -> GeneralSettingsPane 承载；NativeThemeDialog.skinKeys() 仍供 ChaosStressStages 压测读取；旧偏好键迁移由 ThemePrefs / UiPaletteCompat 承接（ThemePrefs.syncAccentPrefs 已在 R-127 统一读色顺序时收口）。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; legacy pref migration retained until lossless upgrade verified)",
+      "rollbackSample": "android/tests/ha/chi/neo/SkinRulesRegressionTest.java + android/tests/ha/chi/neo/P1VisualFixesTest.java + android/tests/ha/chi/neo/ui/model/SettingsModelsWave4Test.java + android/tests/ha/chi/neo/ThemeContrastTest.java",
+      "decision": "no_auto_delete",
+      "decisionNote": "求索(qiusuo)为现役皮肤、旧偏好迁移无独立无损替代前续留；旧字体 DTO 与现役字段集不完全同构，未对齐且未公告满 2 版前禁止删除。"
+    },
+    {
+      "id": "compat-07-hidden-filter",
+      "category": "hidden_filter",
+      "title": "侧栏隐藏搜索筛选条与兼容状态口（hidden filter）",
+      "sourceRef": "S4-09a",
+      "domain": "Android UI Drawer",
+      "codeLocations": [
+        { "path": "android/java/ha/chi/neo/ui/drawer/DrawerChromeViews.java", "symbols": ["searchFilterBar", "isSearchFilterExpanded", "setSearchFilterExpanded"] },
+        { "path": "android/java/ha/chi/neo/ui/drawer/DrawerSearchFilterBar.java", "symbols": ["DrawerSearchFilterBar"] },
+        { "path": "android/java/ha/chi/neo/ui/drawer/SessionDrawerView.java", "symbols": ["isSearchFilterExpanded", "setSearchFilterExpanded"] }
+      ],
+      "owner": "android-drawer-shell-maintainers",
+      "replacementPath": "中栏整页 android/java/ha/chi/neo/ui/pages/SessionsPageView.java 承担会话搜索、筛选与项目分组；侧栏保留搜索结果跳转、书签和筛选回调契约。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "android/tests/ha/chi/neo/SkinRulesRegressionTest.java + android/tests/ha/chi/neo/QiusuoComposerDrawerTest.java",
+      "decision": "pending_notice",
+      "decisionNote": "产品尚未正式公告废弃侧栏搜索/筛选入口，须保留搜索跳转、书签和筛选契约，禁止自动删除。"
+    },
+    {
+      "id": "compat-08a-workspace-file-tree-api",
+      "category": "tree_api",
+      "title": "工作区文件树旧分支展开 API（WorkspaceFileTree.open/close/completed）",
+      "sourceRef": "S4-13a",
+      "domain": "Android UI Files",
+      "codeLocations": [
+        { "path": "android/java/ha/chi/neo/ui/files/WorkspaceFileTree.java", "symbols": ["open", "close", "completed"] },
+        { "path": "android/tests/ha/chi/neo/ui/files/WorkspaceFileTreeTest.java", "symbols": ["tree open/close/completed unit tests"] }
+      ],
+      "owner": "android-files-maintainers",
+      "replacementPath": "android/java/ha/chi/neo/ui/files/WorkspaceFilesController.java 现役目录导航 navigate(...)（同时保留 cancelLoads / reset / rows / findRow 与加载代次）。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after first deprecation notice; unannounced, timer not started)",
+      "rollbackSample": "android/tests/ha/chi/neo/ui/files/WorkspaceFileTreeTest.java",
+      "decision": "pending_notice",
+      "decisionNote": "未排除未来目录树展开交互需求与其他接收者，未公告不计时，禁止自动删除。"
+    },
+    {
+      "id": "compat-08b-droidhand-tree-api",
+      "category": "tree_api",
+      "title": "DroidHand 树 API 与主屏 uiautomator 降级树（/screen/tree & uia_tree / --fallback-uia）",
+      "sourceRef": "S6-16",
+      "domain": "DroidHand Subtree",
+      "codeLocations": [
+        { "path": "tools/droidhand/droidhand.py", "symbols": ["uia_tree", "cmd_tree"] },
+        { "path": "tools/droidhand/droidhand_lib/tree.py", "symbols": ["uia_tree", "cmd_tree"] },
+        { "path": "tools/droidhand/PROTOCOL-V3.md", "symbols": ["GET /screen/tree"] },
+        { "path": "tools/droidhand/tests/contracts/protocol-v3.json", "symbols": ["bridge GET /screen/tree"] }
+      ],
+      "owner": "droidhand-maintainers",
+      "replacementPath": "常规无障碍紧凑树 GET /screen/tree（TreeCapture + TreeWalker.walkCompact）；uia_tree 为主屏 <5 节点或 0 节点页面显式 --fallback-uia 兜底路径。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "Retained (no lossless replacement for 0-node main-screen fallback under Q2=A)",
+      "rollbackSample": "tools/droidhand/tests/test_vscreen_state.py (uia_tree fallback tests) + tools/droidhand/tests/contracts/protocol-v3.json",
+      "decision": "retain",
+      "decisionNote": "0 节点主屏兜底无等价替代，且独立 CLI / 技能存在显式选项，按 Q2=A 明确留用。"
+    },
+    {
+      "id": "compat-09-droidhand-legacy-entrypoints",
+      "category": "droidhand_legacy",
+      "title": "DroidHand 子树旧入口与旧端兼容链（app_memory.save_memory / not_found 轮询与盲输回退 / 桥 /ime/* / CLI 根再导出）",
+      "sourceRef": "S6-16",
+      "domain": "DroidHand Subtree",
+      "codeLocations": [
+        { "path": "tools/droidhand/app_memory.py", "symbols": ["save_memory"] },
+        { "path": "tools/droidhand/droidhand.py", "symbols": ["blind_input", "uia_tree", "main CLI compatibility facade"] },
+        { "path": "tools/droidhand/droidhand_lib/queries.py", "symbols": ["cmd_wait not_found legacy fallback"] },
+        { "path": "tools/droidhand/droidhand_lib/actions.py", "symbols": ["blind_input not_found/priv_required legacy fallback"] },
+        { "path": "tools/droidhand/app/src/main/java/com/local/droidhand/BridgeRoutes.java", "symbols": ["/ime/status", "/ime/restore"] },
+        { "path": "tools/droidhand/app/src/main/java/com/local/droidhand/CoreProtocol.java", "symbols": ["/ime/status", "/ime/restore"] }
+      ],
+      "owner": "droidhand-maintainers",
+      "replacementPath": "app_memory.py 原子合并接口（merge_and_save / stdin-stdout 窄口）、Protocol v3 服务端 /screen/wait 与 /screen/blind_input、MCP 四工具（dh_observe/dh_act/dh_batch/dh_manage）；核心 /ime/* 由 VscreenManager 实调，桥 /ime/* 供回环与 session 通用透传消费；版本分轨由 scripts/droidhand-mirror.json 锁定。",
+      "noticeStatus": "unannounced",
+      "targetStableVersion": "TBD (>= N+2 stable releases after version-support matrix notice; APK 1.3.3/11 vs Bridge 1.3.3 vs Protocol v3)",
+      "rollbackSample": "tools/droidhand/tests/contracts/protocol-v3.json + tools/droidhand/tests/test_protocol_v3.py + tools/droidhand/tests/test_vscreen_state.py + scripts/droidhand-mirror.json",
+      "decision": "no_auto_delete",
+      "decisionNote": "独立分发仓库外 Python 脚本与旧版辅助 APK 消费者不可见，按 Q2=A 禁止自动删除；本仓只记录台账，不动 tools/droidhand/ 子树。"
+    }
+  ],
+  "priorRetiredReferences": [
+    {
+      "sourceRef": "S3-07/D07",
+      "symbol": "MainActivity.uiPageDecision / UI_LOAD / UI_WAIT / UI_SQUAT",
+      "retiredIn": "R-92 (f754652)",
+      "replacementVerification": "android/tests/ha/chi/neo/Stab2LHostTest.java"
+    },
+    {
+      "sourceRef": "S3-07/D08 (web 5th slot only)",
+      "symbol": "MainActivity.computeEdgeInsets hasWeb/imeB web branch",
+      "retiredIn": "R-92 (f754652)",
+      "replacementVerification": "android/tests/ha/chi/neo/Wave5AndroidTest.java"
+    },
+    {
+      "sourceRef": "S3-07/D09",
+      "symbol": "NativeHostBridge.appPkg / resetGatewayBoot & Env.applyBridge",
+      "retiredIn": "R-100 (52e948c)",
+      "replacementVerification": "android/tests/ha/chi/neo/P0BridgeEnvTest.java & scripts/appconfig-parity.test.mjs"
+    },
+    {
+      "sourceRef": "S3-07/D15",
+      "symbol": "ToolWebPane.registerPreviewWorker (2-arg overload)",
+      "retiredIn": "R-100 (52e948c)",
+      "replacementVerification": "android/tests/ha/chi/neo/NativeGlueContractsTest.java"
+    },
+    {
+      "sourceRef": "S3-18/D16 (param only)",
+      "symbol": "DevBridgeClient.shouldAutoRetry(bridgeOnly) unused parameter",
+      "retiredIn": "R-100 (52e948c)",
+      "replacementVerification": "android/tests/ha/chi/neo/ReviewWave1RegressionTest.java"
+    },
+    {
+      "sourceRef": "S5-29 (accent helper only)",
+      "symbol": "ThemePrefs.syncAccentPrefs",
+      "retiredIn": "R-127 (267cfd1)",
+      "replacementVerification": "android/tests/ha/chi/neo/ThemeContrastTest.java"
+    },
+    {
+      "sourceRef": "S6-16 (unused import only)",
+      "symbol": "droidhand.py unused _app_memory import block",
+      "retiredIn": "R-143 (CLI package split)",
+      "replacementVerification": "tools/droidhand/tests/test_wave3_services.py"
+    }
+  ]
+}

@@ -14,4 +14,4 @@ contact_links:
     about: 安全问题别公开发，走私密报告。Please report security problems privately, not in a public issue.
   - name: 文档导航与常见问题 / Documentation & FAQ
     url: https://github.com/chenshi723/hachineo/blob/main/docs/README.md
-    about: 使用指南、权限说明、下载源校验与已知问题导航。Docs, permissions, download verification & known issues.
+    about: 使用指南、权限说明、已知问题与工程文档导航。Docs, permissions, known issues & engineering guides.

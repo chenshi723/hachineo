@@ -1,0 +1,4 @@
+#!/system/bin/sh
+# 只读工具用途与命令来源查询器包装脚本（不执行候选命令，不修改任何配置）
+SELF_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+exec node "$SELF_DIR/cc-tools.mjs" "$@"
