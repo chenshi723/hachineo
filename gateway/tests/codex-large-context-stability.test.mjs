@@ -4,6 +4,8 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import v8 from "node:v8";
+import vm from "node:vm";
 import zlib from "node:zlib";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
@@ -157,6 +159,17 @@ async function httpPost(url, bodyOrChunks, { token = "", headers = {}, timeoutMs
       req.end(bodyOrChunks);
     }
   });
+}
+
+let cachedGc = typeof globalThis.gc === "function" ? globalThis.gc : null;
+function forceGc() {
+  if (!cachedGc) {
+    try {
+      v8.setFlagsFromString("--expose_gc");
+      cachedGc = vm.runInNewContext("gc");
+    } catch { /* 运行时不支持动态触发 GC 时跳过 */ }
+  }
+  if (typeof cachedGc === "function") cachedGc();
 }
 
 function captureMem() {
@@ -989,7 +1002,8 @@ test("L18: 连续大载荷轮次峰值与请求后内存回落可测且无持续
     for (let i = 0; i < 3; i++) {
       const r = await httpPost(`${proxy.baseUrl}/responses`, bigTurn, { token: proxy.token });
       assert.equal(r.status, 200);
-      if (typeof globalThis.gc === "function") globalThis.gc();
+      await new Promise((resolve) => setImmediate(resolve));
+      forceGc();
       snaps.push(captureMem());
     }
     console.log("[L18_TELEMETRY]", JSON.stringify({ payloadBytes: bigTurn.length, snaps }));
