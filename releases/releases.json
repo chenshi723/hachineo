@@ -1,8 +1,27 @@
 {
  "v": 1,
  "repo": "chenshi723/hachineo",
- "updated": "2026-12-27T15:41:50.514Z",
+ "updated": "2026-12-27T19:25:51.721Z",
  "releases": [
+  {
+   "tag_name": "v0.4.8",
+   "draft": false,
+   "prerelease": false,
+   "assets": [
+    {
+     "name": "hachineo-36.apk",
+     "size": 12555264,
+     "digest": "sha256:e7c400c29aaad47b709d5fcbe0cc5f2168827a526e36af40f01bb185abed6be5",
+     "browser_download_url": "https://github.com/chenshi723/hachineo/releases/download/v0.4.8/hachineo-36.apk"
+    },
+    {
+     "name": "hachineo.apk",
+     "size": 12555260,
+     "digest": "sha256:032effe2771182c2069ceaee28e6481a831362ea1bbdec4cd88ba3e9aaaefb4f",
+     "browser_download_url": "https://github.com/chenshi723/hachineo/releases/download/v0.4.8/hachineo.apk"
+    }
+   ]
+  },
   {
    "tag_name": "v0.4.7",
    "draft": false,
