@@ -20,6 +20,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
 /** Native window chrome. A closed non-terminal panel always discards its content view. */
 public abstract class ToolPanel extends LinearLayout {
@@ -28,8 +29,6 @@ public abstract class ToolPanel extends LinearLayout {
     public static void setWebContentsDebuggingDesired(boolean desired) { ToolWebPane.setWebContentsDebuggingDesired(desired); }
     public static boolean isWebViewInitialized() { return ToolWebPane.isWebViewInitialized(); }
     public static boolean isWebContentsDebuggingDesired() { return ToolWebPane.isWebContentsDebuggingDesired(); }
-    /** Backwards-compatible alias for explicit WebView hardening; not called on pure-native cold start. */
-    public static void initializeDevProcess() { ToolWebPane.ensureWebViewHardened(); }
 
     // Match the web toolbar's compact actions and 20dp icon without shrinking the 44dp close hit area.
     private static final int HEADER_DP = 44;
@@ -64,7 +63,7 @@ public abstract class ToolPanel extends LinearLayout {
         int iconPadding = theme.dp((HEADER_DP - ICON_DP) / 2f);
         close.setPadding(iconPadding, iconPadding, iconPadding, iconPadding);
         close.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        clickTarget(close, NativeTheme.t("关闭"), onClose);
+        clickTarget(close, UiCopy.close(), onClose);
         header.addView(close, new LayoutParams(theme.dp(HEADER_DP), theme.dp(HEADER_DP)));
         headerLine = new View(context);
         addView(headerLine, new LayoutParams(LayoutParams.MATCH_PARENT, theme.borderPx(1)));
@@ -217,7 +216,7 @@ public abstract class ToolPanel extends LinearLayout {
                 styleIconAction(ib);
             }
         }
-        close.setContentDescription(NativeTheme.t("关闭"));
+        close.setContentDescription(UiCopy.close());
         close.setTooltipText(close.getContentDescription());
         ThemeIcons.applyTo(close, "ic_close", theme.fgSub);
         // Clear the platform ImageButton's default background in favor of the pane's own feedback.

@@ -13,6 +13,7 @@ public final class ThemeTokens {
     public final int bg4;
     public final int surface;
     public final int surfaceAlt;
+    public final int liftedBg;
     public final int userBubble;
     public final int userBorder;
     public final int border;
@@ -92,6 +93,7 @@ public final class ThemeTokens {
         this.bg4 = b.bg4;
         this.surface = b.surface;
         this.surfaceAlt = b.surfaceAlt;
+        this.liftedBg = b.liftedBg != 0 ? b.liftedBg : b.bg;
         this.userBubble = b.userBubble;
         this.userBorder = b.userBorder;
         this.border = b.border;
@@ -193,7 +195,7 @@ public final class ThemeTokens {
     public static Builder builder() { return new Builder(); }
 
     public static final class Builder {
-        private int bg, bg2, bg3, bg4, surface, surfaceAlt, userBubble, userBorder, border, borderSubtle, divider;
+        private int bg, bg2, bg3, bg4, surface, surfaceAlt, liftedBg, userBubble, userBorder, border, borderSubtle, divider;
         private int fg, fgSub, fg3Decor, fgMuted, accent, accentBtn, onAccent, accentSoft;
         private int pc, onPc, sc, onSc, navActiveBg, navActiveFg, selectionBg;
         private int inlineCodeBg, inlineCodeBorder, inlineCodeFg, codeBg, codeHeaderBg, codeBorder, codeLineNo;
@@ -218,6 +220,11 @@ public final class ThemeTokens {
             this.surface = surface; this.surfaceAlt = surfaceAlt;
             this.userBubble = userBubble; this.userBorder = userBorder;
             this.border = border; this.borderSubtle = borderSubtle; this.divider = divider;
+            return this;
+        }
+
+        public Builder liftedBg(int liftedBg) {
+            this.liftedBg = liftedBg;
             return this;
         }
 

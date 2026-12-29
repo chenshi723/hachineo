@@ -1,4 +1,4 @@
-// 回归契约测试：共享历史迁移、凭据单调新鲜度、MCP 三态与子表投影、审批降权与代号一致、分叉策略回显、项目祖先信任扫描
+// 回归契约测试：共享历史迁移、凭据单调新鲜度、MCP 三态与子表投影、审批降权与代号一致、策略回显校验、项目祖先信任扫描
 import "../gw/config.mjs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -174,55 +174,25 @@ describe("Approval downgrade atomicity, policyEpoch & serverRequest/resolved", (
   });
 });
 
-describe("Fork policy override echo & ancestor project trust scan", () => {
-  it("forkSession passes explicit policy overrides and fails closed on missing, mismatched, or wrong-sandbox/cwd echo", async (t) => {
-    if (typeof CODEX_ENGINE_PORTS.pool.forkSession !== "function") { t.skip("forkSession merged in Stage 1"); return; }
-    let archivedIds = [];
-    const fakePool = (makeReply) => ({
-      shards: new Map([["s1", {
-        key: "s1",
-        state: CODEX_SHARD_STATES.READY,
-        loadedThreads: new Set(),
-        client: {
-          isAlive: () => true,
-          async threadFork(p) {
-            assert.equal(p.approvalPolicy, "untrusted");
-            assert.equal(p.approvalsReviewer, "user");
-            assert.equal(p.sandbox, "danger-full-access");
-            return makeReply(p);
-          },
-          async threadArchive(p) { archivedIds.push(p.threadId); return { ok: true }; },
-        },
-      }]]),
-      sessions: new Map(),
-      isPinned: () => false,
-      pinRpc: () => {},
-      unpinRpc: () => {},
-    });
-
+describe("Codex policy override echo & ancestor project trust scan", () => {
+  it("verifyCodexPolicyEcho fails closed on missing, mismatched, or wrong-sandbox/cwd echo and forkSession port is removed", () => {
+    assert.equal(CODEX_ENGINE_PORTS.pool.forkSession, undefined, "forkSession port removed");
     const cwd = fs.realpathSync(os.tmpdir());
-    const ok = await CODEX_ENGINE_PORTS.pool.forkSession({
-      sessionId: "src_1",
+    assert.equal(verifyCodexPolicyEcho({
+      approvalPolicy: "untrusted",
+      approvalsReviewer: "user",
+      sandbox: "danger-full-access",
       cwd,
-      pool: fakePool((p) => ({ thread: { id: "forked_1" }, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: p.sandbox, cwd: p.cwd })),
-    });
-    assert.equal(ok.sessionId, "forked_1");
-
-    // 显式 never / 缺失回显 / 错 sandbox / 错 cwd 均必须 Fail-Closed 并归档清理孤儿线程
-    for (const badReply of [
-      (p) => ({ thread: { id: "bad_never" }, approvalPolicy: "never", approvalsReviewer: "user", sandbox: p.sandbox, cwd: p.cwd }),
-      () => ({ thread: { id: "bad_empty" } }),
-      (p) => ({ thread: { id: "bad_sandbox" }, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only", cwd: p.cwd }),
-      (p) => ({ thread: { id: "bad_cwd" }, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: p.sandbox, cwd: "/nonexistent/other" }),
+    }, cwd).ok, true);
+    for (const bad of [
+      {},
+      { approvalPolicy: "never", approvalsReviewer: "user", sandbox: "danger-full-access", cwd },
+      { approvalPolicy: "untrusted", approvalsReviewer: "auto", sandbox: "danger-full-access", cwd },
+      { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "read-only", cwd },
+      { approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "danger-full-access", cwd: "/nonexistent/other" },
     ]) {
-      archivedIds = [];
-      await assert.rejects(
-        () => CODEX_ENGINE_PORTS.pool.forkSession({ sessionId: "src_1", cwd, pool: fakePool(badReply) }),
-        /approvalPolicy|approvalsReviewer|sandbox|cwd|untrusted/i,
-      );
-      assert.equal(archivedIds.length, 1, "rejected fork must archive orphan forked thread");
+      assert.equal(verifyCodexPolicyEcho(bad, cwd).ok, false, `must reject ${JSON.stringify(bad)}`);
     }
-    assert.equal(verifyCodexPolicyEcho({}, cwd).ok, false);
   });
 
   it("scanProject detects ancestor GEMINI.md, .agents/, _agent/, .gemini/config/*, and worktree .git", () => {

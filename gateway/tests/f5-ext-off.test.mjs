@@ -1,5 +1,5 @@
-// F5（11-09）：扩展「停用 / 启用」——技能走 skillOverrides（发行版打包时跳过关掉的）、
-// 用户级 MCP 停用 = 定义存进名单再 claude mcp remove，启用 = add-json 加回；组件 / 模块只记名单
+// F5（11-09，2026-12 收口）：AGY 停用 / 启用 —— AGY 技能砍掉假 4 档 skillOverrides；
+// AGY 用户级 MCP 走原生 agy mcp disable / enable（兼容迁移旧 extOff.mcp）；组件 / 模块停用反映进 tool-snapshot.json
 import { PATHS, CFG } from "../gw/config.mjs";
 import "./fixtures/uc-baseline.mjs";
 import { test, after } from "node:test";
@@ -18,11 +18,10 @@ PATHS.agy = cli; PATHS.claude = process.execPath; PATHS.loader = cli;
 const { bindAgyEnginePorts } = await import("../gw/engine-agy-adapter.mjs");
 bindAgyEnginePorts();
 const { _extForTest, SKILLS_DIR } = await import("../gw/extensions.mjs");
-const { extOff, EXT_OFF_FILE } = await import("../gw/extoff.mjs");
+const { extOff, saveExtOff, EXT_OFF_FILE } = await import("../gw/extoff.mjs");
 const X = _extForTest;
 const H = (r) => path.join(CFG.home, r);
 const put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
-const settings = () => JSON.parse(fs.readFileSync(H(".claude/settings.json"), "utf8"));
 const lastArgv = () => { const a = fs.readFileSync(argLog, "utf8").split("\n"); const i = a.indexOf("mcp"); return a.slice(i).filter(Boolean); };
 after(() => {
   Object.assign(PATHS, prev); _setSealed(true);
@@ -30,53 +29,47 @@ after(() => {
   fs.rmSync(EXT_OFF_FILE, { force: true }); fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("技能模式：开发版四档写进 skillOverrides（键是目录名）、列表读回；开 = 删键；乱填拒绝", async () => {
+test("AGY 技能模式：拒绝假 4 档 skillOverrides，不碰 ~/.claude/settings.json，列表标 toggleable=false", async () => {
   _setSealed(false);
   put(path.join(SKILLS_DIR, "f5a/SKILL.md"), "---\nname: 显示名\ndescription: d\n---\nx\n");
   put(H(".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Read"] } }));
-  assert.equal((await X.setSkillMode("f5a", "name-only")).ok, true);
-  assert.deepEqual(settings().skillOverrides, { f5a: "name-only" });
-  assert.deepEqual(settings().permissions, { allow: ["Read"] }, "别的键原样留着");
-  assert.equal(X.listSkills().find((s) => s.dir === "f5a").mode, "name-only");
-  assert.equal((await X.setSkillMode("f5a", "on")).ok, true);
-  assert.equal(settings().skillOverrides, undefined, "全开了就不留空对象");
-  assert.equal((await X.setSkillMode("f5a", "weird")).ok, false);
+  const r1 = await X.setSkillMode("f5a", "name-only");
+  assert.equal(r1.ok, false);
+  assert.match(r1.message, /不支持切换技能模式/);
+  assert.equal(JSON.parse(fs.readFileSync(H(".claude/settings.json"), "utf8")).skillOverrides, undefined);
+  const item = X.listSkills().find((s) => s.dir === "f5a");
+  assert.equal(item.mode, "on");
+  assert.equal(item.toggleable, false);
+  assert.equal(item.deletable, true);
   assert.equal((await X.setSkillMode("../etc", "off")).ok, false);
 });
 
-test("发行版 / ACP：技能模式全档可用", async () => {
-  _setSealed(true);
-  put(path.join(SKILLS_DIR, "f5b/SKILL.md"), "---\nname: f5b\ndescription: d\n---\ny\n");
-  assert.equal((await X.setSkillMode("f5a", "name-only")).ok, true, "ACP 直读技能支持全部 4 档（P1-37）");
-  assert.equal((await X.setSkillMode("f5a", "off")).ok, true);
-  assert.equal(X.listSkills().find((s) => s.dir === "f5a").mode, "off");
-  await X.setSkillMode("f5a", "on");
-});
-
-test("MCP 停用：定义先进名单（0600）再 agy mcp remove；启用用 agy mcp add 加回、出名单；remove 失败名单退回", async () => {
+test("AGY MCP 原生停用 / 启用与旧 extOff.mcp 平滑迁移", async () => {
   _setSealed(false);
   const def = { command: "node", args: ["srv.mjs"], env: { K: "v" } };
   put(H(".claude.json"), JSON.stringify({ mcpServers: { f5m: def } }));
   exitCode = 0; writeCli();
   assert.equal((await X.disableMcp("f5m")).ok, true);
-  assert.deepEqual(lastArgv(), ["mcp", "remove", "f5m"]);
-  assert.deepEqual(extOff().mcp.f5m, def);
-  assert.equal(fs.statSync(EXT_OFF_FILE).mode & 0o777, 0o600);
-  // 名单里的条目在列表里出现成「已停用」（假 CLI 的 mcp list 什么也不输出）
-  const li = (await X.listMcp()).find((m) => m.name === "f5m");
-  assert.equal(li.disabled, true); assert.equal(li.target, "node srv.mjs [env: K]", "环境变量只亮名字，不亮值");
+  assert.deepEqual(lastArgv(), ["mcp", "disable", "f5m"]);
   assert.equal((await X.enableMcp("f5m")).ok, true);
-  assert.deepEqual(lastArgv(), ["mcp", "add", "--type", "stdio", "-e", "K=v", "f5m", "--", "node", "srv.mjs"]);
-  assert.equal(extOff().mcp.f5m, undefined);
-  // remove 失败：名单退回，不留「停了却没停」的条目
+  assert.deepEqual(lastArgv(), ["mcp", "enable", "f5m"]);
+  // 失败时原样透传失败
   exitCode = 1; writeCli();
   assert.equal((await X.disableMcp("f5m")).ok, false);
-  assert.equal(extOff().mcp.f5m, undefined);
-  // 不是用户级的（.claude.json 里没有）不给停；名字乱填拒绝
+  // 旧 extOff.mcp 遗留条目仍可见并能平滑启用恢复
+  exitCode = 0; writeCli();
+  saveExtOff({ comp: [], mod: [], mcp: { legacy_m: def } });
+  assert.equal(fs.statSync(EXT_OFF_FILE).mode & 0o777, 0o600);
+  const li = (await X.listMcp()).find((m) => m.name === "legacy_m");
+  assert.equal(li.disabled, true);
+  assert.equal(li.target, "node srv.mjs [env: K]", "环境变量只亮名字，不亮值");
+  assert.equal((await X.enableMcp("legacy_m")).ok, true);
+  assert.deepEqual(lastArgv(), ["mcp", "add", "--type", "stdio", "-e", "K=v", "legacy_m", "--", "node", "srv.mjs"]);
+  assert.equal(extOff().mcp.legacy_m, undefined);
+  // 不是用户级的不给停；名字乱填拒绝
   assert.equal((await X.disableMcp("nope")).ok, false);
   assert.equal((await X.disableMcp("-rf")).ok, false);
   assert.equal((await X.enableMcp("nope")).ok, false);
-  exitCode = 0; writeCli();
 });
 
 test("组件 / 模块：没装的组件、不认识的模块、乱填的 kind 都拒绝，名单不动", async () => {
@@ -87,8 +80,11 @@ test("组件 / 模块：没装的组件、不认识的模块、乱填的 kind �
   assert.deepEqual(extOff().comp, []); assert.deepEqual(extOff().mod, []);
 });
 
-test("系统提示：停用的组件不列进「已装组件」，停用的模块单独说一句", () => {
-  const src = fs.readFileSync(new URL("../gw/envfacts.mjs", import.meta.url), "utf8");
-  assert.ok(src.includes("!compOff.has(r.id)"));
-  assert.ok(src.includes("用户停用了这些模块"));
+test("工具快照：runtime-assets.mjs 按 extOff 标记停用模块与组件，不保留废弃 envFacts", () => {
+  const rtSrc = fs.readFileSync(new URL("../gw/runtime-assets.mjs", import.meta.url), "utf8");
+  assert.ok(rtSrc.includes("offComp.has("));
+  assert.ok(rtSrc.includes("offMod.has("));
+  const efSrc = fs.readFileSync(new URL("../gw/envfacts.mjs", import.meta.url), "utf8");
+  assert.ok(!efSrc.includes("export function envFacts("));
+  assert.ok(!efSrc.includes("export function compactDevkitFacts("));
 });

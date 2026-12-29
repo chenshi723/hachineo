@@ -15,6 +15,7 @@ import ha.chi.neo.ui.net.TerminalGatewayClient.Session;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeCompactDialog;
 import ha.chi.neo.ui.theme.ThemeDialogControls;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -194,7 +195,7 @@ public final class TerminalPane extends FrameLayout implements TerminalCanvas.Li
     }
 
     private void waitForPage() {
-        chrome.status(NativeTheme.t("加载中…"), false);
+        chrome.status(UiCopy.loading(), false);
         ui.removeCallbacks(loadingTimeout);
         ui.postDelayed(loadingTimeout, LOAD_TIMEOUT);
     }
@@ -273,7 +274,7 @@ public final class TerminalPane extends FrameLayout implements TerminalCanvas.Li
 
     private void showSelection() {
         updateControls();
-        chrome.status(selected.isEmpty() ? NativeTheme.t("没有打开的终端") : NativeTheme.t("加载中…"), false);
+        chrome.status(selected.isEmpty() ? NativeTheme.t("没有打开的终端") : UiCopy.loading(), false);
         Session cur = sessions.get(selected);
         if (readyNow()) canvas.show(cur, cur != null && cur.alive());
     }
@@ -405,7 +406,7 @@ public final class TerminalPane extends FrameLayout implements TerminalCanvas.Li
 
     private void beginWork() {
         busy = true;
-        chrome.status(NativeTheme.t("加载中…"), false);
+        chrome.status(UiCopy.loading(), false);
         updateControls();
     }
 

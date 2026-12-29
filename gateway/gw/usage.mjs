@@ -116,7 +116,7 @@ export function usageMeter(ctx) {
           pos = subPos.get(n) || (pos + got);
         }
       } catch { continue; }
-      finally { if (fd != null) try { fs.closeSync(fd); } catch {} }
+      finally { if (fd != null) try { fs.closeSync(fd); } catch { /* 读取会话文件头后释放句柄 */ } }
     }
   }
   let subScanning = false;
@@ -151,12 +151,12 @@ export function usageMeter(ctx) {
             }
             await new Promise((ok) => setImmediate(ok));
           }
-        } catch {}
-        finally { if (fh) await fh.close().catch(() => {}); }
+        } catch (e) { if (e?.code !== "ENOENT") log(`[usage] 扫描子代理用量文件失败：${e?.message || e}`); }
+        finally { if (fh) await fh.close().catch(() => { /* 子代理用量文件扫描后关闭句柄失败，待下次重扫 */ }); }
       }
     } finally { subScanning = false; }
   }
-  const timer = setInterval(() => { scanSubsAsync().catch(() => {}); }, 30000);
+  const timer = setInterval(() => { scanSubsAsync().catch((e) => log(`[usage] 子代理用量轮询失败：${e?.message || e}`)); }, 30000);
   timer.unref?.();
   return {
     feed(ev) {
@@ -231,7 +231,7 @@ function usageImport(extraOnly) {
     };
     let files = 0, prompts = 0;
     let dirs = [];
-    try { dirs = fs.readdirSync(PATHS.projects); } catch {}
+    try { dirs = fs.readdirSync(PATHS.projects); } catch (e) { if (e?.code !== "ENOENT") log(`[usage] 扫描项目目录汇总用量失败：${e?.message || e}`); }
     for (const d of dirs) {
       let list = [];
       try { list = fs.readdirSync(path.join(PATHS.projects, d)).filter((f) => f.endsWith(".jsonl")); } catch { continue; }
@@ -484,7 +484,13 @@ export async function routeUsage(req, res, u, p) {
       const file = path.join(dir, name);
       // 临时文件 + fsync + 换名：直接 O_TRUNC 写失败会把上一次的导出也毁掉（197-9.9）；权限 0600（199-3-02）。
       // 导出目录里有人放了同名软链接：不跟过去写（换名会替换链接本身，先挡下来）
-      try { if (fs.lstatSync(file).isSymbolicLink()) return sendJson(res, 400, { error: "bad target" }); } catch {}
+      try { if (fs.lstatSync(file).isSymbolicLink()) return sendJson(res, 400, { error: "bad target" }); }
+      catch (e) {
+        if (e?.code !== "ENOENT") {
+          log(`[usage] 检查导出目标失败（${name}）：${e?.message || e}`);
+          return sendJson(res, 500, { error: "write failed" });
+        }
+      }
       if (!writeAtomic(file, data, { mode: 0o600 })) return sendJson(res, 500, { error: "write failed" });
       return sendJson(res, 200, { ok: true, file });
     };

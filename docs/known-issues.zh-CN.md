@@ -113,6 +113,12 @@
 - **已修（[`Apk.java`](../android/java/ha/chi/neo/Apk.java)）**：签名校验现已同时传入 `GET_SIGNING_CERTIFICATES | GET_SIGNATURES`，并按 `getSigningCertificateHistory()` 末尾 → `getApkContentsSigners()[0]` → 旧接口 `signatures[0]` 逐级回退。
 - **仍碰到时**：请在 [GitHub Issues](https://github.com/chenshi723/hachineo/issues) 反馈机型与系统版本，并从 [GitHub Releases](https://github.com/chenshi723/hachineo/releases) 下载对应安装包直接覆盖安装，数据不受影响。
 
+### 10. 弱网或中途切换代理导致上游断流与会话恢复卡顿
+
+- **现象**：在移动弱网、Wi-Fi/蜂窝切换或代理节点切换瞬间，底层 `agy` 连接上游 Google 接口可能中途断流或长时间无响应；部分场景下冷启恢复会话（`session/resume` / `session/load`）会遇到超时或重试停顿，属于离线单测较难完整复现的真机网络边缘情况。
+- **已加固（[`acp-handshake.mjs`](../gateway/gw/acp-handshake.mjs)）**：当 `session/resume` 遭遇超时（`ETIMEDOUT`）、进程意外断开或用户主动停止时，网关不再在同一卡死的子进程上继续串联 90 秒 `session/load` 并长时间占住全局握手锁，而是立即快速失败并保留 `ETIMEDOUT` 超时标识与原会话号。
+- **处理**：若一轮长时间停在等待状态，可点击停止中止当前卡住的回合后再重发；切换代理节点后建议先在稳定网络下重试，必要时导出诊断包反馈。
+
 ---
 
 ## 给开发者：自动化测试动作本身会制造假问题

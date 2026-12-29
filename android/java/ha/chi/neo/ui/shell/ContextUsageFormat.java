@@ -3,6 +3,7 @@ package ha.chi.neo.ui.shell;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.ContextUsageState;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.Locale;
 
@@ -96,7 +97,7 @@ final class ContextUsageFormat {
             }
             base = qsb.toString();
         } else {
-            base = quota.shortLabel();
+            base = UiCopy.localizeQuotaSummary(quota.shortLabel());
         }
         return quota.stale() && !base.isEmpty() ? base + " · " + NativeTheme.t("缓存") : base;
     }

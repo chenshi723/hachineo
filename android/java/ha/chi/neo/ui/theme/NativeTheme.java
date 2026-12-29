@@ -7,7 +7,7 @@ import android.util.DisplayMetrics;
 import ha.chi.neo.NativeHostBridge;
 
 /**
- * 4 套 Web 同步外观（拾色/原生/求索/逐月）+ 兼容 Preset 令牌与字体缓存门面。
+ * 4 套 Web 同步外观（拾色/求索/逐月/素笺）+ 兼容 Preset 令牌与字体缓存门面。
  */
 public final class NativeTheme {
     public static final float UI_SIZE_ADJUST = 0.93f;
@@ -15,7 +15,7 @@ public final class NativeTheme {
     private static volatile String lastResolvedKey = "";
     private static volatile NativeTheme lastResolvedTheme;
 
-    public enum Preset { PAPER, MONET, MINIMAL }
+    public enum Preset { MONET, MINIMAL }
 
     public final ThemeTokens tokens;
     public final Preset preset;
@@ -122,30 +122,24 @@ public final class NativeTheme {
         this.hlDel = tokens.hlDel;
     }
 
-    public static NativeTheme create(Context ctx, Preset preset, boolean dark) {
-        Preset p = preset == null ? Preset.PAPER : preset;
-        DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-        ThemeTokens t = ThemePalettes.forLegacyPreset(p, dark);
-        return new NativeTheme(ctx, p, dark, dm.density, dm.scaledDensity, t,
-            ThemePrefs.migrateLegacyPreset(p.name()), dark ? "dark" : "light",
-            t.useSerif ? "serif" : "sans", "m", false);
-    }
-
-    /** 纯 JVM 运行态主题令牌解析核心（与 UiPaletteCompat 共用 ThemePrefs 皮肤迁移与强调色优先级）。 */
+    /** 纯 JVM 运行态主题令牌解析核心（与 UiPaletteCompat 共用 ThemePrefs 皮肤迁移、强调色优先级与底色微调）。 */
     public static ThemeTokens resolveTokens(
         java.util.Map<String, String> rawPrefs, ThemePrefs prefs, String wallHex,
         boolean dark, float scale, boolean serif
     ) {
         ThemePrefs p = prefs == null ? ThemePrefs.readFrom(rawPrefs) : prefs;
         String userAccent = ThemePrefs.readAccentOverride(rawPrefs, dark);
+        ThemeTokens resolved;
         if (ThemePrefs.SKIN_SHISE.equals(p.skin)) {
             String seed = !userAccent.isEmpty() ? userAccent : wallHex;
-            return OklchMonet.shiseScheme(seed, dark, scale, serif);
+            resolved = OklchMonet.shiseScheme(seed, dark, scale, serif);
+        } else {
+            ThemeTokens base = ThemePalettes.forWebSkin(p.skin, wallHex, dark, scale, serif);
+            resolved = !userAccent.isEmpty()
+                ? AccentAdjuster.applyCustomAccent(base, p.skin, dark, userAccent)
+                : base;
         }
-        ThemeTokens base = ThemePalettes.forWebSkin(p.skin, wallHex, dark, scale, serif);
-        return !userAccent.isEmpty()
-            ? AccentAdjuster.applyCustomAccent(base, p.skin, dark, userAccent)
-            : base;
+        return SurfaceToneAdjuster.apply(resolved, dark, SurfaceToneAdjuster.readFrom(rawPrefs, dark));
     }
 
     public static NativeTheme resolve(Context ctx, ThemePrefs prefs) {
@@ -158,26 +152,25 @@ public final class NativeTheme {
         boolean serif = ThemePrefs.useSerifForKey(p.readfont);
         String userAccentLight = ThemePrefs.readAccentOverride(raw, false);
         String userAccentDark = ThemePrefs.readAccentOverride(raw, true);
+        SurfaceToneAdjuster.ToneConfig tone = SurfaceToneAdjuster.readFrom(raw, dark);
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-        String cacheKey = p.skin + "|" + p.mode + "|" + dark + "|" + p.uifont + "|" + p.readfont + "|" + p.fs + "|"
-            + wallHex + "|" + userAccentLight + "|" + userAccentDark + "|"
-            + dm.density + "|" + dm.scaledDensity + "|" + UserFontStore.generation();
+        String cacheKey = resolveCacheKey(p, dark, wallHex, userAccentLight, userAccentDark,
+            tone, dm.density, dm.scaledDensity, UserFontStore.generation(), NativeHostBridge.lang());
         NativeTheme cached = lastResolvedTheme;
         if (cached != null && cacheKey.equals(lastResolvedKey)) return cached;
         ThemeTokens t;
         if (ThemePrefs.SKIN_SHISE.equals(p.skin)) {
-            ThemeTokens lightT = resolveTokens(raw, p, wallHex, false, scale, serif);
-            ThemeTokens darkT = resolveTokens(raw, p, wallHex, true, scale, serif);
+            ThemeTokens baseLight = OklchMonet.shiseScheme(!userAccentLight.isEmpty() ? userAccentLight : wallHex, false, scale, serif);
+            ThemeTokens baseDark = OklchMonet.shiseScheme(!userAccentDark.isEmpty() ? userAccentDark : wallHex, true, scale, serif);
             ThemePrefs.syncShisePalettes(ctx,
-                OklchMonet.pal8CommaString(lightT), OklchMonet.pal8CommaString(darkT));
+                OklchMonet.pal8CommaString(baseLight), OklchMonet.pal8CommaString(baseDark));
             ThemePrefs.syncShiseAccentPrefs(ctx,
-                ThemeTokens.toLowerHex(lightT.accent), ThemeTokens.toLowerHex(darkT.accent));
-            t = dark ? darkT : lightT;
+                ThemeTokens.toLowerHex(baseLight.accent), ThemeTokens.toLowerHex(baseDark.accent));
+            t = SurfaceToneAdjuster.apply(dark ? baseDark : baseLight, dark, tone);
         } else {
             t = resolveTokens(raw, p, wallHex, dark, scale, serif);
         }
         Preset compat = switch (p.skin) {
-            case ThemePrefs.SKIN_NATIVE -> Preset.PAPER;
             case ThemePrefs.SKIN_QIUSUO -> Preset.MINIMAL;
             default -> Preset.MONET;
         };
@@ -205,12 +198,22 @@ public final class NativeTheme {
     }
 
     public static boolean isDevBuild() {
-        return NativeHostBridge.bridgeOnly() || NativeHostBridge.withDevBridge();
+        return NativeHostBridge.withDevBridge();
+    }
+
+    static String resolveCacheKey(
+        ThemePrefs p, boolean dark, String wallHex, String userAccentLight, String userAccentDark,
+        SurfaceToneAdjuster.ToneConfig tone, float density, float scaledDensity, int fontGen, String lang
+    ) {
+        return p.skin + "|" + p.mode + "|" + dark + "|" + p.uifont + "|" + p.readfont + "|" + p.fs + "|"
+            + wallHex + "|" + userAccentLight + "|" + userAccentDark + "|" + tone.cachePart() + "|"
+            + density + "|" + scaledDensity + "|" + fontGen + "|" + (lang == null ? "" : lang);
     }
 
     public static String appEngine() { return NativeHostBridge.appEngine(); }
     public static boolean isCodex() { return NativeHostBridge.isCodex(); }
     public static String appLabel() { return NativeHostBridge.appLabel(); }
+    public static String lang() { return NativeHostBridge.lang(); }
 
     public static String t(String zh) {
         return NativeHostBridge.t(zh);
@@ -251,20 +254,6 @@ public final class NativeTheme {
     }
 
     public String presetLabel() {
-        if (webSkin) {
-            String key = switch (skin) {
-                case ThemePrefs.SKIN_NATIVE -> "原生";
-                case ThemePrefs.SKIN_QIUSUO -> "求索";
-                case ThemePrefs.SKIN_ZHUYUE -> "逐月";
-                default -> "拾色";
-            };
-            return NativeHostBridge.t(key) + " · " + NativeHostBridge.t(dark ? "深色" : "浅色");
-        }
-        String name = switch (preset) {
-            case PAPER -> "纸面";
-            case MONET -> "莫奈";
-            case MINIMAL -> "极简";
-        };
-        return name + (dark ? "·暗" : "·浅");
+        return NativeHostBridge.t(tokens.rules.displayNameKey()) + " · " + NativeHostBridge.t(dark ? "深色" : "浅色");
     }
 }

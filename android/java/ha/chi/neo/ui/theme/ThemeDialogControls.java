@@ -174,7 +174,7 @@ public final class ThemeDialogControls {
         applyCursorStyle(input, t);
         box.addView(input, new LinearLayout.LayoutParams(0, WC, 1f));
 
-        ImageView clearBtn = makeCircleIconButton(ctx, t, "ic_close", NativeTheme.t("清空"), t.fgMuted, 6, () -> {
+        ImageView clearBtn = makeCircleIconButton(ctx, t, "ic_close", UiCopy.clear(), t.fgMuted, 6, () -> {
             input.setText(""); input.requestFocus();
         });
         clearBtn.setVisibility(initial == null || initial.isEmpty() ? View.GONE : View.VISIBLE);

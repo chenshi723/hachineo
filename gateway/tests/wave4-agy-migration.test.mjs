@@ -165,7 +165,7 @@ if (argv[0] === "plugin" && argv[1] === "list") {
       const ml = await _extForTest.listMcp();
       assert.ok(ml.some((x) => x.name === "demo" && x.ok === true), JSON.stringify(ml));
 
-      // 5) mcp enable (add-json -> agy mcp add) & remove (去 -s user)
+      // 5) mcp disable / enable 走原生 agy mcp disable / enable；remove 去 -s user；旧 extOff.mcp 恢复走 add-json -> agy mcp add
       const agySettings = path.join(CFG.home, ".gemini", "antigravity-cli", "settings.json");
       fs.mkdirSync(path.dirname(agySettings), { recursive: true });
       fs.writeFileSync(agySettings, JSON.stringify({ mcpServers: { agy_srv: { command: "node", args: ["a.js"], env: { K: "1" } } } }));
@@ -173,7 +173,13 @@ if (argv[0] === "plugin" && argv[1] === "list") {
       assert.equal(dis.ok, true, JSON.stringify(dis));
       const en = await _extForTest.enableMcp("agy_srv");
       assert.equal(en.ok, true, JSON.stringify(en));
+      const rm = await _extForTest.forgetMcp("agy_srv");
+      assert.equal(rm.ok, true, JSON.stringify(rm));
       fs.rmSync(agySettings, { force: true });
+      const { saveExtOff } = await import("../gw/extoff.mjs");
+      saveExtOff({ comp: [], mod: [], mcp: { legacy_srv: { command: "node", args: ["b.js"], env: { K: "2" } } } });
+      const enLeg = await _extForTest.enableMcp("legacy_srv");
+      assert.equal(enLeg.ok, true, JSON.stringify(enLeg));
 
       const calls = fs.readFileSync(argLog, "utf8").trim().split("\n").map((l) => JSON.parse(l));
       const plugListCall = calls.find((c) => c[0] === "plugin" && c[1] === "list");
@@ -184,10 +190,11 @@ if (argv[0] === "plugin" && argv[1] === "list") {
       assert.ok(addCall.indexOf("--type") < addCall.indexOf("my_srv"), "--type 必须在 <name> 之前");
       assert.ok(addCall.indexOf("-e") < addCall.indexOf("my_srv"), "-e 必须在 <name> 之前");
       assert.ok(addCall.includes("node") && addCall.includes("srv.js"), "stdio 命令参数不得丢失");
-      const rmCall = calls.find((c) => c[0] === "mcp" && c[1] === "remove");
-      assert.deepEqual(rmCall, ["mcp", "remove", "agy_srv"]);
-      const enCall = calls.find((c) => c[0] === "mcp" && c[1] === "add" && c.includes("agy_srv"));
-      assert.ok(enCall && enCall.indexOf("--type") < enCall.indexOf("agy_srv") && enCall.indexOf("-e") < enCall.indexOf("agy_srv"));
+      assert.deepEqual(calls.find((c) => c[0] === "mcp" && c[1] === "disable"), ["mcp", "disable", "agy_srv"]);
+      assert.deepEqual(calls.find((c) => c[0] === "mcp" && c[1] === "enable"), ["mcp", "enable", "agy_srv"]);
+      assert.deepEqual(calls.find((c) => c[0] === "mcp" && c[1] === "remove"), ["mcp", "remove", "agy_srv"]);
+      const enLegCall = calls.find((c) => c[0] === "mcp" && c[1] === "add" && c.includes("legacy_srv"));
+      assert.ok(enLegCall && enLegCall.indexOf("--type") < enLegCall.indexOf("legacy_srv") && enLegCall.indexOf("-e") < enLegCall.indexOf("legacy_srv"));
     });
   } finally {
     srv.close();
@@ -196,7 +203,7 @@ if (argv[0] === "plugin" && argv[1] === "list") {
 
 // ── Bug 10.3: compHealSkills 双目录兼容 ──
 
-test("10.3: compHealSkills 兼容 usr/share/hachineo/components 与 usr/share/cccodroid/components", () => {
+test("10.3: compHealSkills 兼容 usr/share/hachineo/components 与 usr/share/cccodroid/components", async () => {
   const idNew = "w4-comp-HachiNeo", idOld = "w4-comp-legacy";
   madeComps.push(idNew, idOld);
   fs.mkdirSync(COMP_DIR, { recursive: true });
@@ -213,7 +220,7 @@ test("10.3: compHealSkills 兼容 usr/share/hachineo/components 与 usr/share/cc
   fs.writeFileSync(path.join(sOld, "SKILL.md"), "---\nname: w4-skill-legacy\ndescription: old\n---\nold\n");
   fs.writeFileSync(path.join(COMP_DIR, idOld + ".json"), JSON.stringify({ id: idOld, state: "ok", skill: "", files: [], shared: [] }));
 
-  compHealSkills();
+  await compHealSkills();
   assert.equal(compRecord(idNew).skill, "w4-skill-HachiNeo");
   assert.equal(compRecord(idOld).skill, "w4-skill-legacy");
   assert.ok(fs.existsSync(path.join(SKILLS_DIR, "w4-skill-HachiNeo", "SKILL.md")));

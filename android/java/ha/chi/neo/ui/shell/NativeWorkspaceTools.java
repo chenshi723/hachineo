@@ -17,6 +17,7 @@ import ha.chi.neo.ui.model.ToolDocument;
 import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.net.WorkspaceFileClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.web.BrowserToolPanel;
 import ha.chi.neo.ui.web.DocumentToolPanel;
 import ha.chi.neo.ui.web.PdfToolboxPanel;
@@ -51,6 +52,7 @@ public final class NativeWorkspaceTools {
     private Runnable pickSystemFileAction;
     private BiPredicate<String, String> saveAsHandler;
     private boolean disposed;
+    private long routeGen;
 
     NativeWorkspaceTools(Activity act, NativeTheme theme, WorkspaceColumns columns, WorkspaceFilesController files,
                          ComposerView composer, NativeChatView chatView, Supplier<ChatState> state,
@@ -129,12 +131,8 @@ public final class NativeWorkspaceTools {
     }
 
     private void showRightPane(Supplier<NativeRightToolAdapters.RightPane> paneFactory) {
-        runAfterDirtyCheck(() -> {
-            closeImmediate();
-            beforeOpen.run();
-            current = paneFactory.get();
-            columns.setTool(current.view());
-        });
+        routeGen++;
+        runAfterDirtyCheck(() -> { closeImmediate(); beforeOpen.run(); current = paneFactory.get(); columns.setTool(current.view()); });
     }
 
     private boolean openFileFromTree(String path) {
@@ -181,7 +179,12 @@ public final class NativeWorkspaceTools {
     boolean openLink(NativeChatView.LinkAction link) {
         if (link == null) return false;
         if (link.kind() == NativeChatView.LinkKind.LOCAL_IMAGE || link.kind() == NativeChatView.LinkKind.LOCAL_FILE) {
-            return !disposed && openResolvedTarget(resolveClassifiedLocal(link));
+            if (disposed) return false;
+            if (!link.exactPath().isEmpty()) return openResolvedTarget(PathTarget.ofExactPath(link.exactPath(), link.line()));
+            String t = link.target();
+            if (t == null || t.isEmpty()) return false;
+            return t.startsWith("/") ? resolveAndOpenAsync(() -> resolveClassifiedLocal(link))
+                : openResolvedTarget(PathTarget.parseClassifiedLocal(t, 0));
         }
         if (link.kind() != NativeChatView.LinkKind.EXTERNAL) return false;
         var url = ToolBrowserPolicy.webUrl(link.target());
@@ -191,60 +194,64 @@ public final class NativeWorkspaceTools {
     }
 
     boolean openPath(String rawPath, int explicitLine) {
-        return !disposed && openResolvedTarget(resolveOpenPath(rawPath, explicitLine));
+        if (disposed || rawPath == null || rawPath.isEmpty()) return false;
+        if (rawPath.startsWith("/") && explicitLine <= 0) return resolveAndOpenAsync(() -> resolveOpenPath(rawPath, 0));
+        return openResolvedTarget(resolveOpenPath(rawPath, explicitLine));
     }
 
     private boolean openResolvedTarget(PathTarget target) {
         if (target == null || target.path().isEmpty()) return false;
-        if (target.kind() == PathTarget.Kind.DIRECTORY) {
-            openDirectory(target.path());
+        if (target.kind() == PathTarget.Kind.DIRECTORY) { openDirectory(target.path()); return true; }
+        return resolveAndOpenAsync(() -> target);
+    }
+
+    private boolean resolveAndOpenAsync(Supplier<PathTarget> targetResolver) {
+        if (disposed || statIo.isShutdown()) return false;
+        final long gen = ++routeGen;
+        try {
+            statIo.execute(() -> {
+                PathTarget target = targetResolver.get();
+                if (target == null || target.path().isEmpty()) return;
+                if (target.kind() == PathTarget.Kind.DIRECTORY) { postIfRouteCurrent(gen, () -> openDirectory(target.path())); return; }
+                File local = new File(target.path());
+                boolean isDir = local.isDirectory(), exists = isDir || local.exists();
+                if (isDir) { postIfRouteCurrent(gen, () -> openDirectory(target.path())); return; }
+                if (!exists && target.kind() == PathTarget.Kind.TEXT_OR_CODE) {
+                    try {
+                        WorkspaceFileClient.Stat st = new WorkspaceFileClient(act).stat(target.path());
+                        postIfRouteCurrent(gen, () -> {
+                            if (st.dir()) openDirectory(st.path());
+                            else {
+                                PathTarget resolved = PathTarget.ofExactPath(st.path(), target.line());
+                                routeFileTarget(resolved != null ? resolved : target, st.size(), st.readonly());
+                            }
+                        });
+                    } catch (Exception e) {
+                        postIfRouteCurrent(gen, () -> {
+                            String msg = e.getMessage(), trimmed = msg == null ? "" : msg.trim();
+                            String notice = "not found".equalsIgnoreCase(trimmed)
+                                ? (NativeTheme.t("文件不存在：") + WorkspaceFiles.name(target.path()))
+                                : UiCopy.loadFailed(trimmed.isEmpty() ? UiCopy.readFailed() : trimmed);
+                            UiToast.show(act, theme, notice);
+                        });
+                    }
+                    return;
+                }
+                long len = local.isFile() ? local.length() : -1L;
+                postIfRouteCurrent(gen, () -> routeFileTarget(target, len, false));
+            });
             return true;
-        }
-        File local = new File(target.path());
-        if (local.isDirectory()) {
-            openDirectory(target.path());
-            return true;
-        }
-        if (!local.exists() && target.kind() == PathTarget.Kind.TEXT_OR_CODE) {
-            statAndRoute(target);
-            return true;
-        }
-        return routeFileTarget(target, local.isFile() ? local.length() : -1L, false);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) { /* 销毁阶段忽略 */ return false; }
+    }
+
+    private void postIfRouteCurrent(long gen, Runnable action) {
+        act.runOnUiThread(() -> { if (!disposed && gen == routeGen && !act.isFinishing() && !act.isDestroyed()) action.run(); });
     }
 
     void openDirectory(String path) {
         if (disposed || path == null || path.isEmpty()) return;
-        runAfterDirtyCheck(() -> {
-            closeImmediate();
-            showFiles.run();
-            files.browseFolder(path);
-        });
-    }
-
-    private void statAndRoute(PathTarget target) {
-        statIo.execute(() -> {
-            try {
-                WorkspaceFileClient.Stat st = new WorkspaceFileClient(act).stat(target.path());
-                act.runOnUiThread(() -> {
-                    if (disposed) return;
-                    if (st.dir()) openDirectory(st.path());
-                    else {
-                        PathTarget resolved = PathTarget.ofExactPath(st.path(), target.line());
-                        routeFileTarget(resolved != null ? resolved : target, st.size(), st.readonly());
-                    }
-                });
-            } catch (Exception e) {
-                act.runOnUiThread(() -> {
-                    if (disposed) return;
-                    String msg = e.getMessage();
-                    String trimmed = msg == null ? "" : msg.trim();
-                    String notice = "not found".equalsIgnoreCase(trimmed)
-                        ? (NativeTheme.t("文件不存在：") + WorkspaceFiles.name(target.path()))
-                        : NativeTheme.f("加载失败：{0}", trimmed.isEmpty() ? NativeTheme.t("读取失败") : trimmed);
-                    UiToast.show(act, theme, notice);
-                });
-            }
-        });
+        routeGen++;
+        runAfterDirtyCheck(() -> { closeImmediate(); showFiles.run(); files.browseFolder(path); });
     }
 
     private boolean routeFileTarget(PathTarget target, long knownSize, boolean readonly) {
@@ -273,25 +280,18 @@ public final class NativeWorkspaceTools {
 
     boolean openArchive(String path) {
         if (disposed || path == null || path.isEmpty()) return false;
-        if (PathTarget.isApkPath(path)) {
-            NativePathRouteHelper.installApk(act, path);
-            return true;
-        }
+        if (PathTarget.isApkPath(path)) { NativePathRouteHelper.installApk(act, path); return true; }
         String parent = WorkspaceFiles.parent(path);
-        showRightPane(() -> NativeRightToolAdapters.wrapArchivePanel(
-            act, theme, path, parent == null ? currentWorkspace() : parent,
-            this::openDirectory, this::openArchiveEntryPreview, files::reloadVisible, this::close
-        ));
+        showRightPane(() -> NativeRightToolAdapters.wrapArchivePanel(act, theme, path,
+            parent == null ? currentWorkspace() : parent, this::openDirectory, this::openArchiveEntryPreview, files::reloadVisible, this::close));
         return true;
     }
 
     void openArchiveFolder(String dir) {
         if (disposed) return;
         String target = (dir == null || dir.isEmpty()) ? currentWorkspace() : dir;
-        showRightPane(() -> NativeRightToolAdapters.wrapArchivePanel(
-            act, theme, "", target,
-            this::openDirectory, this::openArchiveEntryPreview, files::reloadVisible, this::close
-        ));
+        showRightPane(() -> NativeRightToolAdapters.wrapArchivePanel(act, theme, "", target,
+            this::openDirectory, this::openArchiveEntryPreview, files::reloadVisible, this::close));
     }
 
     private void openArchiveEntryPreview(String tempPath, String archivePath, String entryName) {
@@ -301,25 +301,17 @@ public final class NativeWorkspaceTools {
         PathTarget pt = PathTarget.ofExactPath(probe, 0);
         ToolDocument doc = ToolDocument.of(probe);
         if (pt != null && (pt.kind() == PathTarget.Kind.IMAGE || pt.kind() == PathTarget.Kind.MEDIA || pt.kind() == PathTarget.Kind.APK)) {
-            openPath(tempPath, 0);
-            return;
+            openPath(tempPath, 0); return;
         }
-        if (doc != null && doc.kind() != ToolDocument.Kind.HTML) {
-            openFile(tempPath);
-            return;
-        }
+        if (doc != null && doc.kind() != ToolDocument.Kind.HTML) { openFile(tempPath); return; }
         if (current != null && current.openArchivePreviewInViewer(tempPath, archivePath, entryName)) return;
-        showRightPane(() -> NativeRightToolAdapters.wrapViewerPanel(
-            act, theme, tempPath, 0, archivePath, entryName, viewerCallbacks()
-        ));
+        showRightPane(() -> NativeRightToolAdapters.wrapViewerPanel(act, theme, tempPath, 0, archivePath, entryName, viewerCallbacks()));
     }
 
     boolean openFileViewer(String path, int line) {
         if (disposed || path == null || path.isEmpty()) return false;
         if (current != null && current.openInViewer(path, line)) return true;
-        showRightPane(() -> NativeRightToolAdapters.wrapViewerPanel(
-            act, theme, path, line, "", "", viewerCallbacks()
-        ));
+        showRightPane(() -> NativeRightToolAdapters.wrapViewerPanel(act, theme, path, line, "", "", viewerCallbacks()));
         return true;
     }
 
@@ -390,18 +382,18 @@ public final class NativeWorkspaceTools {
             var active = state.get();
             if (disposed) return;
             if (owner.viewGen() != active.viewGen() || !owner.sessionId().equals(active.sessionId())) {
-                toast("会话已切换，未插入草稿");
+                toast(NativeTheme.t("会话已切换，未插入草稿"));
                 throw new IllegalStateException("Draft owner changed");
             }
             if (!composer.appendToolDraft(owner.sessionId(), text)) {
-                toast("未能插入草稿");
+                toast(NativeTheme.t("未能插入草稿"));
                 throw new IllegalStateException("Draft rejected");
             }
-            toast("已插入草稿，尚未发送");
+            toast(NativeTheme.t("已插入草稿，尚未发送"));
         };
     }
 
-    private void toast(String message) { UiToast.show(act, theme, NativeTheme.t(message)); }
+    private void toast(String message) { UiToast.show(act, theme, message); }
 
     boolean back() {
         if (current == null) return false;
@@ -436,6 +428,7 @@ public final class NativeWorkspaceTools {
     }
 
     private boolean closeImmediate() {
+        routeGen++;
         if (current == null) return false;
         pdfFiles.close();
         var panel = current;
@@ -445,5 +438,5 @@ public final class NativeWorkspaceTools {
         return true;
     }
 
-    void destroy() { disposed = true; closeImmediate(); pdfFiles.close(); statIo.shutdownNow(); }
+    void destroy() { disposed = true; routeGen++; closeImmediate(); pdfFiles.close(); statIo.shutdownNow(); }
 }

@@ -11,6 +11,7 @@ import ha.chi.neo.ui.model.ToolEntry;
 import ha.chi.neo.ui.model.ToolStepPreview;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -264,9 +265,9 @@ public final class ToolStepContentFormatter {
         if ("interrupted".equals(status)) return NativeTheme.t("中断");
         if ("unknown".equals(status)) return NativeTheme.t("状态未知");
         if ("stopped".equals(status)) return NativeTheme.t("已停止");
-        if ("error".equals(status) || "failed".equals(status)) return NativeTheme.t("失败");
-        if ("done".equals(status) || "completed".equals(status)) return NativeTheme.t("完成");
-        if ("cancelled".equals(status)) return NativeTheme.t("已取消");
+        if ("error".equals(status) || "failed".equals(status)) return UiCopy.failed();
+        if ("done".equals(status) || "completed".equals(status)) return UiCopy.done();
+        if ("cancelled".equals(status)) return UiCopy.cancelled();
         return "";
     }
 
@@ -390,7 +391,7 @@ public final class ToolStepContentFormatter {
     ) {
         if (!canCacheStepHead(entry)) return null;
         return entry.isThinking() + "|" + entry.name() + "|" + entry.summary() + "|" + cwd
-            + "|" + (skin == null ? "" : skin) + "|" + toolColor + "|" + fg3Decor + "|" + dark;
+            + "|" + (skin == null ? "" : skin) + "|" + toolColor + "|" + fg3Decor + "|" + dark + "|" + NativeTheme.lang();
     }
 
     /** 纯 JVM 解析步骤头最终展示的参数文案（统一走 ToolStepPreview.resolveSummaryArg + 路径缩短/中间省略）。 */

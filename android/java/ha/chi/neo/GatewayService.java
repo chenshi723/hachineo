@@ -27,8 +27,6 @@ public class GatewayService extends Service {
     static final String GW_PID_FILE = ".gateway.pid";
     static final String ACTION_STOP = AppConfig.APP_PKG + ".STOP";
     static final String ACTION_BOOT = AppConfig.APP_PKG + ".BOOT";
-    /** 系统闹钟叫醒（SchedAlarm）：跑完到点的任务就自己退，不常驻（0.6.9 审计 13-01） */
-    static final String ACTION_ALARM = AppConfig.APP_PKG + ".ALARM";
 
     /** 替换工具包期间停住网关（引用计数：多个并发暂停方都放开才恢复，且 pause(true) 递增 lifeGen 阻断在途 spawnGateway） */
     private static final Object PAUSE_LOCK = new Object();
@@ -81,9 +79,9 @@ public class GatewayService extends Service {
     private AutoCloseable codexNetWatch;
     private volatile boolean stopping;
     private volatile boolean restartRequested;
-    /** 界面被划掉时还有任务在跑：跑完再停（重新打开界面就作罢）。闹钟 / 粘性重建拉起的也用它（0.6.9 审计 13-01） */
+    /** 界面被划掉时还有任务在跑：跑完再停（重新打开界面就作罢）。粘性重建拉起的也用它（0.6.9 审计 13-01） */
     private volatile boolean closeWhenIdle;
-    /** 空闲退出的宽限拍数：刚被闹钟叫醒时网关还没起来、任务还没进队列，先别数空闲（watchFreeze 每 2 秒减一） */
+    /** 空闲退出的宽限拍数：网关还没起来、任务还没进队列时先别数空闲（watchFreeze 每 2 秒减一） */
     private volatile int idleGrace;
     private Thread supervisor;
     private Thread freezeWatcher;
@@ -142,12 +140,6 @@ public class GatewayService extends Service {
         if (s == null) { if (c != null) start(c); return; }
         synchronized (s.life) { s.restartRequested = true; s.lifeGen++; }
         s.killGatewayAsync();
-    }
-
-    /** 系统闹钟叫醒：和界面明确打开的启动不同，干完活要能自己退（见 onStartCommand 的 closeWhenIdle）
-     *  @return 系统收没接受启动请求：targetSdk 31+ 后台会被拒，调用方得告诉用户（0.6.9 审计 13-05） */
-    static boolean startAlarm(Context c) {
-        return start(c, new Intent(c, GatewayService.class).setAction(ACTION_ALARM));
     }
 
     private static boolean start(Context c, Intent i) {
@@ -283,13 +275,12 @@ public class GatewayService extends Service {
         if (i != null && ACTION_STOP.equals(i.getAction()) && mine) { shutdownAsync(); return START_NOT_STICKY; }
         // 系统把被杀的服务带空 intent 重建：没任务在跑就不起了。用户在最近任务里划掉、ROM 只杀进程不强停时，
         // 粘性重建出来的服务紧接着又被冻住，通知卡在「正在启动…」（红魔，11-03 用户反馈）。
-        // 定时任务不靠这个：到点由系统闹钟（SchedAlarm）拉起；下次打开界面也会拉起
         if (i == null && !busy()) { Log.i(TAG, "粘性重建时没有任务在跑，不再拉起"); shutdownAsync(); return START_NOT_STICKY; }
-        // 有人明确要服务（打开界面、闹钟、开机）：划掉时记的「跑完就停」作罢。口令对不上的 STOP 不算（服务是导出的，审查 0601b）
+        // 有人明确要服务（打开界面、开机）：划掉时记的「跑完就停」作罢。口令对不上的 STOP 不算（服务是导出的，审查 0601b）
         if (i != null && !ACTION_STOP.equals(i.getAction())) closeWhenIdle = false;
-        // 系统闹钟叫醒的、系统粘性重建的，都不是用户在盯着界面：跑到点该跑的任务就自己退，不常驻、不占着 WakeLock。
+        // 系统粘性重建的，不是用户在盯着界面：跑完手头的任务就自己退，不常驻、不占着 WakeLock。
         // 给约 60 秒宽限，等网关起来、任务进队列（.run-active 落盘）再开始数空闲（0.6.9 审计 13-01）
-        if (i == null || ACTION_ALARM.equals(i.getAction())) { closeWhenIdle = true; idleGrace = 30; }
+        if (i == null) { closeWhenIdle = true; idleGrace = 30; }
         // 上一次 shutdownIfIdle 可能还在锁外等 killGateway（最多 5 秒）或尚未 onDestroy：
         // 系统复用同一个 Service 实例回调 onStartCommand，必须在同一把 life 锁里复位 stopping 并确保看护线程在线，
         // 避免旧线程刚跳出 while (!stopping) 但尚未完全结束（isAlive() 仍为 true）导致漏起新线程、服务永久卡死在「等待网关…」

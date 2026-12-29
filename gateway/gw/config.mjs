@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
@@ -20,6 +21,10 @@ export const CFG = {
   upstream: process.env.CCAPP_UPSTREAM || (_isCodexBoot ? "https://api.openai.com/v1" : "https://generativelanguage.googleapis.com"),
   model: process.env.CCAPP_MODEL || (_isCodexBoot ? "gpt-5.4" : "gemini-3.8-flash"),
 };
+/** 唯一 CFG.upstream 写入口（供 providers.mjs 切换生效上游时调用） */
+export function setUpstream(url) {
+  if (typeof url === "string" && url) CFG.upstream = url;
+}
 // 会话号合法性正则放在叶子模块 config.mjs，避免 sessions ↔ sessionops ↔ queue 成环求值期触发 TDZ。
 // 只当单个目录名用：不许全是点（「.」「..」拼进路径就跳出了所在目录），也不许是 __proto__ 等原型键。
 export const SID_RE = /^(?!\.+$)(?!(__proto__|constructor|prototype)$)[A-Za-z0-9._-]{1,200}$/;
@@ -58,8 +63,14 @@ export function glibcEnv(env = process.env) {
 export const LIVE = process.env.CCAPP_TEST !== "1";
 
 // ── 工具函数 ──────────────────────────────────────────────────────────
+const sysTz = () => { try { return execFileSync("getprop", ["persist.sys.timezone"], { encoding: "utf8", timeout: 2000 }).trim(); } catch { return ""; } };
+let TZ_FROM_PROP = false;
+{
+  const z = sysTz();
+  if (z) { if (!process.env.TZ) process.env.TZ = z; TZ_FROM_PROP = true; }
+}
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// 日志时间带日期、用设备本地时区（sched.mjs 启动时按 persist.sys.timezone 设 TZ）：只有时分秒的话，
+// 日志时间带日期、用设备本地时区（config.mjs 启动时按 persist.sys.timezone 设 TZ）：只有时分秒的话，
 // 诊断包跨天/跨时区就分不清先后（FIND-047）。本地时间比 ISO 的 UTC 更贴近用户看到的时刻。
 const pad2 = (n) => String(n).padStart(2, "0");
 export const logTime = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
@@ -93,7 +104,7 @@ export const log = (...a) => {
     if (logSize > LOG_MAX) { fs.renameSync(LOG_FILE, LOG_FILE + ".1"); logSize = 0; }
     fs.appendFileSync(LOG_FILE, line + "\n");
     logSize += Buffer.byteLength(line) + 1;
-  } catch {}
+  } catch { /* 日志写入失败时不可递归调 log，避免打断主流程 */ }
 };
 
 // ── 提示语的多语言 ────────────────────────────────────────────────────
@@ -132,7 +143,9 @@ function langDict(code) {
         vm.runInNewContext(buf.toString("utf8"), sb, { timeout: 2000 });
         d = (sb.window.I18N_DICT || {})[code] || null;
       }
-    } catch {}
+    } catch (e) {
+      if (e?.code !== "ENOENT") log(`[i18n] 加载语言词典 ${rel} 失败：${e?.message || e}`);
+    }
     LANG_DICTS.set(code, d);
   }
   return LANG_DICTS.get(code);
@@ -167,7 +180,7 @@ export function tr(lang, msg, depth = 0) {
     if (!d || !Object.hasOwn(d, hit[0])) continue;
     const x = d[hit[0]];
     if (x === undefined || x === null) continue;
-    try { return typeof x === "function" ? String(x(vars || {})) : tzFill(String(x), vars); } catch {}
+    try { return typeof x === "function" ? String(x(vars || {})) : tzFill(String(x), vars); } catch { /* 词条模板执行异常时回退下一个候选文案 */ }
   }
   return msg;
 }

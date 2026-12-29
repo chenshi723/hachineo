@@ -212,6 +212,55 @@ final class FirstRunChooserHelper {
         chooser.addView(proxyCard.root, lp);
     }
 
+    static void populateCodexSourceChooser(
+        Activity act, LinearLayout chooser, LinearLayout chooserFoot,
+        long resumableBytes, String lastSrc, boolean dark,
+        BooleanSupplier isDetached, Runnable hideChooser, Consumer<String> onSelected
+    ) {
+        int fg = ha.chi.neo.ui.theme.UiPaletteCompat.pal(act, dark, "fg");
+        int dim = ha.chi.neo.ui.theme.UiPaletteCompat.pal(act, dark, "dim");
+        int line = ha.chi.neo.ui.theme.UiPaletteCompat.pal(act, dark, "line");
+        int accent = ha.chi.neo.ui.theme.UiPaletteCompat.pal(act, dark, "accent");
+
+        chooser.removeAllViews();
+        chooserFoot.removeAllViews();
+        TextView q = new TextView(act);
+        q.setTextColor(fg);
+        q.setTextSize(14);
+        q.setPadding(0, dp(act, 4), 0, dp(act, 8));
+        String txt = Tr.t("Codex CLI 约 85 MB，从哪里装？");
+        if (resumableBytes >= (1L << 20)) {
+            txt += "\n" + Tr.f("已经下了 {0} MB，选在线下载会接着续传。", String.valueOf(resumableBytes >> 20));
+        }
+        q.setText(txt);
+        chooser.addView(q);
+
+        final boolean[] picked = { false };
+        boolean localHint = "local-hint".equals(lastSrc);
+        String[][] opts = {
+            { "github", Tr.t("从 GitHub 下载"), Tr.t("海外网络一般最快；下载不顺可改用本地离线包") },
+            { "local", Tr.t("选择本地文件…"), Tr.t("已经下好的 Codex 离线包（.zip）；装之前会核验官方签名与校验和") },
+        };
+        for (String[] o : opts) {
+            boolean hl = o[0].equals(lastSrc) || (localHint && "local".equals(o[0]));
+            String suffix = o[0].equals(lastSrc) ? "  · " + Tr.t("上次选的")
+                : (localHint && "local".equals(o[0]) ? "  · " + Tr.t("推荐") : "");
+            LinearLayout card = makeOptionCard(act, o[1] + suffix, o[2], fg, dim, hl ? accent : line);
+            card.setOnClickListener(v -> {
+                if (isDetached.getAsBoolean() || picked[0]) return;
+                picked[0] = true;
+                hideChooser.run();
+                if (onSelected != null) onSelected.accept(o[0]);
+            });
+            addWithBottomMargin(act, chooser, card, 8);
+        }
+        GhProxyCard proxyCard = buildGhProxyCard(act, act.getFilesDir(), dark);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(act, 4);
+        lp.bottomMargin = dp(act, 8);
+        chooser.addView(proxyCard.root, lp);
+    }
+
     static void populateModuleChooser(
         Activity act, LinearLayout chooser, LinearLayout chooserFoot,
         org.json.JSONObject mj, Set<String> initialSelected, boolean dark,

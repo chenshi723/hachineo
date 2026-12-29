@@ -1,10 +1,10 @@
 package ha.chi.neo.ui.model;
 
 /**
- * 纯 JVM Markdown 等价行级判定规则（R-131，零 Android / org.json 依赖）：
- * 仅提取 WhatsNewDoc 与 NativeMarkdownListHelper 同样本下完全一致的行级判定
+ * 纯 JVM Markdown 等价行级判定规则（零 Android / org.json 依赖）：
+ * 为 NativeMarkdownListHelper 与 MarkdownInlineParser 提供统一的行级判定
  * （BOM/分行、CJK 续行拼接、围栏代码、水平分割线、ATX 标题、引用前缀、基础有序/无序列表项与基础续行），
- * 不统一两者的富文本渲染器，也不改变 GFM 表格/任务复选框/Callout/details/24KiB 分块或更新说明版本分组语义。
+ * 不改变 GFM 表格/任务复选框/Callout/details/24KiB 分块语义。
  */
 public final class MarkdownLineRules {
     private MarkdownLineRules() {}

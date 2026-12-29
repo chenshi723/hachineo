@@ -19,6 +19,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiColorTokens;
 import ha.chi.neo.ui.theme.UiMotion;
 
 /**
@@ -119,14 +120,14 @@ public final class ChatScrollbarOverlay extends View {
     }
 
     public static int resolveIdleThumbColor(ThemeTokens tokens, boolean dark) {
-        if (tokens == null) return dark ? 0x48FFFFFF : 0x42000000;
+        if (tokens == null) return dark ? UiColorTokens.FALLBACK_SCROLL_DARK : UiColorTokens.FALLBACK_SCROLL_LIGHT;
         if (dark) return ThemeTokens.withAlpha(tokens.fg, 0x48);
         boolean crisp = tokens.rules != null && tokens.rules.isCrispMono();
         return ThemeTokens.withAlpha(crisp ? tokens.fg : tokens.fgMuted, crisp ? 0x3D : 0x52);
     }
 
     public static int resolveDragThumbColor(ThemeTokens tokens, boolean dark) {
-        if (tokens == null) return 0xCC2B80F7;
+        if (tokens == null) return UiColorTokens.FALLBACK_SCROLL_DRAG;
         boolean crisp = tokens.rules != null && tokens.rules.isCrispMono();
         int accent = crisp ? tokens.zyBlue : tokens.accent;
         return ThemeTokens.withAlpha(accent, dark ? 0xE6 : 0xCC);

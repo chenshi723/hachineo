@@ -28,7 +28,7 @@ export function keepBad(file, why) {
     const dir = path.dirname(file), base = path.basename(file) + ".bad-";
     const olds = fs.readdirSync(dir).filter((n) => n.startsWith(base)).sort();
     for (const n of olds.slice(0, Math.max(0, olds.length - BAD_KEEP))) fs.rmSync(path.join(dir, n), { force: true });
-  } catch {}
+  } catch (e) { log(`[statefile] 裁剪旧 .bad 备份失败：${e?.message || e}`); }
   return dst;
 }
 
@@ -82,8 +82,8 @@ export function writeAtomic(file, data, { mode = 0o600 } = {}) {
     fs.renameSync(tmp, file);
     return true;
   } catch (e) {
-    if (fd != null) { try { fs.closeSync(fd); } catch {} }
-    try { fs.rmSync(tmp, { force: true }); } catch {}
+    if (fd != null) { try { fs.closeSync(fd); } catch { /* 原子写回滚阶段句柄已关闭 */ } }
+    try { fs.rmSync(tmp, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[statefile] 清理临时写入文件失败：${rmErr?.message || rmErr}`); }
     log(`⚠️ 写 ${path.basename(file)} 失败：${e.code || e.message}`);
     return false;
   }
@@ -105,7 +105,7 @@ export function sweepTemps(dirs, { ageMs = 3600e3 } = {}) {
       try {
         const st = fs.lstatSync(p);
         if (st.isFile() && now - st.mtimeMs >= ageMs) { fs.rmSync(p, { force: true }); n++; }
-      } catch {}
+      } catch (e) { if (e?.code !== "ENOENT") log(`[statefile] 清理过期临时文件失败 (${name})：${e?.message || e}`); }
     }
   }
   return n;

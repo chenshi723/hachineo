@@ -142,23 +142,15 @@ cp "$SRC/server.mjs" "$A/assets/app/"
 cp "$SRC/boot.mjs" "$A/assets/app/"      # 网关引导：应用从安装包里读出来经 -e 交给 node（安全 5，见 gateway/boot.mjs）
 mkdir -p "$A/assets/app/gw"; cp "$SRC/gw/"*.mjs "$SRC/gw/"*.js "$A/assets/app/gw/"     # 网关的各功能模块（含 ui-blocks.js 经典脚本）
 mkdir -p "$A/assets/app/guard"; cp "$SRC/guard/"* "$A/assets/app/guard/"       # 敏感操作再确认的钩子（见 gw/claude.mjs guardHooks）
-# 仅白名单打入 D 类按需 WebView 引擎、网关运行期高亮/词典与原生帮助/日志数据源（不再重复打入 8.8 MB fonts/、langs.js 与已退役 SPA）
+# 仅白名单打入 D 类按需 WebView 引擎与网关运行期高亮/词典（不再重复打入 8.8 MB fonts/、langs.js 与已退役 SPA）
 for item in pdfjs office vendor xterm.js xterm.css xterm-addon-fit.js; do
   [ -e "$SRC/web/$item" ] && cp -R "$SRC/web/$item" "$A/assets/app/web/"
 done
-if [ "$APP_ENGINE" = "codex" ]; then
-  [ -d "$SRC/web/help-codex" ] && cp -R "$SRC/web/help-codex" "$A/assets/app/web/help"
-  [ -d "$SRC/web/changelog-codex" ] && cp -R "$SRC/web/changelog-codex" "$A/assets/app/web/changelog"
-else
-  for item in help changelog qq-group.jpg; do
-    [ -e "$SRC/web/$item" ] && cp -R "$SRC/web/$item" "$A/assets/app/web/"
-  done
-fi
 rm -f "$A/assets/app/web/vendor/hljs/hljs-worker.js"
 cp "$SRC/web/"lang-*.js "$A/assets/app/web/"
 rm -rf "$A/assets/native-fonts"
 node "$ROOT/scripts/extract-native-fonts.mjs" "$SRC/web/fonts" "$A/assets/native-fonts" || exit 1
-[ -f "$A/assets/native-fonts/hei-400.otf" ] && [ -f "$A/assets/native-fonts/song-400.otf" ] && [ -f "$A/assets/native-fonts/ccmono.ttf" ] || { echo "✗ 缺少解码后的原生字体"; exit 1; }
+[ -f "$A/assets/native-fonts/inter-400.otf" ] && [ -f "$A/assets/native-fonts/spectral-400.otf" ] && [ -f "$A/assets/native-fonts/ccmono.ttf" ] || { echo "✗ 缺少解码后的原生字体"; exit 1; }
 cp "$A/assets/scripts/"* "$A/assets/app/scripts/"
 cp "$A/assets/bin/"* "$A/assets/app/bin/"
 if [ "$APP_ENGINE" = "agy" ]; then
@@ -478,42 +470,16 @@ else
   $AAPT2 compile --dir "$A/res" -o "$A/build/res-compiled/zz-app.zip"
 fi
 EXTRA_PKGS="androidx.recyclerview:androidx.core:androidx.core.ktx:androidx.customview.poolingcontainer:androidx.annotation.experimental:androidx.lifecycle.runtime:androidx.arch.core"
-# 仅向 APK 暂存运行时真实读取的 assets（排除已拷入 app/ 的外层 bin/pre/scripts/TOOLS.md 重复副本，且 whatsnew 仅保留最新 3 版）
+# 仅向 APK 暂存运行时真实读取的 assets（排除已拷入 app/ 的外层 bin/pre/scripts/TOOLS.md 重复副本）
 APK_ASSETS="$A/build/apk-assets"
 rm -rf "$APK_ASSETS"
-mkdir -p "$APK_ASSETS/whatsnew"
+mkdir -p "$APK_ASSETS"
 for dir in app i18n native-browser native-documents native-fonts native-terminal; do
   [ -d "$A/assets/$dir" ] && cp -R "$A/assets/$dir" "$APK_ASSETS/"
 done
 for f in devkit-sources.txt devkit-pin.json gwpin.json; do
   [ -f "$A/assets/$f" ] && cp "$A/assets/$f" "$APK_ASSETS/"
 done
-WHATSNEW_SRC="$A/assets/whatsnew"
-[ "$APP_ENGINE" = "codex" ] && [ -d "$A/assets/whatsnew-codex" ] && WHATSNEW_SRC="$A/assets/whatsnew-codex"
-node --input-type=module -e '
-import fs from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-const [versionOrderPath, manifestPath, srcDir, dstDir] = process.argv.slice(1);
-const { cmpVer, baseOf } = await import(pathToFileURL(versionOrderPath).href);
-const curVer = (fs.readFileSync(manifestPath, "utf8").match(/android:versionName="([^"]*)"/) || [])[1] || "";
-const files = fs.existsSync(srcDir) ? fs.readdirSync(srcDir).filter((f) => /^v.+\.md$/.test(f)) : [];
-const byVer = new Map(), stables = new Set();
-for (const f of files) {
-  const v = f.slice(1, -3).replace(/\.(zh|en)$/, "");
-  if (!byVer.has(v)) byVer.set(v, []);
-  byVer.get(v).push(f);
-  if (!v.includes("-")) stables.add(v);
-}
-const cur = curVer && curVer.includes("-") && ![...byVer.keys()].some((v) => v.includes("-") && baseOf(v) === baseOf(curVer))
-  ? baseOf(curVer) : curVer;
-const keep = [...byVer.keys()]
-  .filter((v) => !cur || cmpVer(v, cur) <= 0)
-  .filter((v) => !(v.includes("-") && stables.has(baseOf(v)) && (!cur || cmpVer(baseOf(v), cur) <= 0)))
-  .sort((a, b) => cmpVer(b, a))
-  .slice(0, 3);
-for (const v of keep) for (const f of byVer.get(v)) fs.copyFileSync(path.join(srcDir, f), path.join(dstDir, f));
-' "$ROOT/scripts/version-order.mjs" "$MANIFEST" "$WHATSNEW_SRC" "$APK_ASSETS/whatsnew" || exit 1
 if [ "$APP_PKG" != "ha.chi.neo" ]; then
   $AAPT2 link -o "$A/build/unsigned.apk" -I "$AJAR" \
     --manifest "$MANIFEST" -A "$APK_ASSETS" -0 otf -0 ttf \

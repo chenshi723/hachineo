@@ -14,6 +14,7 @@ export const COMP_RUN_DIR = PREFIX ? path.join(COMP_DIR, ".runs") : "";
 export const RETIRED_COMPONENTS = new Set(["openai-bridge"]);
 export const SKILL_NAME_RE = /^(?!\.)[A-Za-z0-9._-]{1,64}$/;
 export const PKG_LIST = /^var\/lib\/dpkg\/info\/(.+)\.list$/;
+export const MAX_COMP_RECORD_BYTES = 8 << 20;
 
 const SMALL_FILE = 1 << 20;
 let lastBreath = 0;
@@ -84,6 +85,12 @@ export function unlinkNoFollow(f) {
     if (e.code === "ENOENT") return false;
     throw e;
   }
+}
+
+/** 静默强制清理单文件（忽略 ENOENT，其他异常记日志），供安装/恢复/运行标记管理复用 */
+export function rmForceQuiet(fp, label, action = "清理") {
+  try { fs.rmSync(fp, { force: true }); }
+  catch (err) { if (err?.code !== "ENOENT") log(`[comp] ${action}${label}失败（${fp}）：${err?.code || err?.message}`); }
 }
 
 /** 读普通文件（lstat + O_NOFOLLOW|O_NONBLOCK）：FIFO/设备文件直接当读不到，别把网关事件循环卡死 */
@@ -401,7 +408,7 @@ export function createCompStore() {
     } else {
       COMP_REC_CACHE.delete(id);
     }
-    const t = readSmall(f, 8 << 20);
+    const t = readSmall(f, MAX_COMP_RECORD_BYTES);
     if (t == null) { const info = { rec: null, missing: false, bad: true }; if (cacheable) COMP_REC_CACHE.set(id, { sig, info }); return info; }
     try {
       const j = JSON.parse(t);
@@ -503,4 +510,83 @@ export function createCompStore() {
     compUsers,
     compOrphans,
   };
+}
+
+/** 严格读取单个组件记录 JSON（与 comp-store 共享 8 MiB 上限与非软链普通文件校验，供 runtime-assets 快照复用） */
+export function readCompRecordFileStrict(filePath) {
+  let st;
+  try { st = fs.lstatSync(filePath); }
+  catch (e) { return { ok: false, missing: e?.code === "ENOENT", bad: e?.code !== "ENOENT", reason: e?.code || "stat_failed", rec: null }; }
+  if (st.isSymbolicLink() || !st.isFile()) return { ok: false, missing: false, bad: true, reason: st.isSymbolicLink() ? "symlink" : "not_file", rec: null };
+  if (st.size > MAX_COMP_RECORD_BYTES) return { ok: false, missing: false, bad: true, reason: "oversized", rec: null };
+  const raw = readSmall(filePath, MAX_COMP_RECORD_BYTES);
+  if (raw == null) return { ok: false, missing: false, bad: true, reason: "read_failed", rec: null };
+  try {
+    const j = JSON.parse(raw);
+    if (!j || typeof j !== "object" || Array.isArray(j)) return { ok: false, missing: false, bad: true, reason: "invalid_json_shape", rec: null };
+    return { ok: true, missing: false, bad: false, reason: "", rec: j };
+  } catch {
+    return { ok: false, missing: false, bad: true, reason: "invalid_json", rec: null };
+  }
+}
+
+const eqCmdPath = (a, b) => {
+  const sa = String(a || "").trim(), sb = String(b || "").trim();
+  if (!sa || !sb) return false;
+  return sa === sb || (path.isAbsolute(sa) && path.isAbsolute(sb) && path.resolve(sa) === path.resolve(sb));
+};
+
+/** 从组件安装记录派生受管 MCP 可执行目标路径集合（严格优先级：mcpTarget > mcpBin > mcpOwnedTargets > files/bin） */
+export function deriveComponentMcpTargets(rec, prefix = PREFIX) {
+  if (!rec || typeof rec !== "object") return [];
+  if (typeof rec.mcpTarget === "string" && rec.mcpTarget.trim()) return [rec.mcpTarget.trim()];
+  if (typeof rec.mcpBin === "string" && rec.mcpBin.trim() && prefix) return [path.join(prefix, "bin", rec.mcpBin.trim())];
+  const saved = Array.isArray(rec.mcpOwnedTargets) ? rec.mcpOwnedTargets.filter((t) => typeof t === "string" && t.trim()) : [];
+  if (saved.length) return [...new Set(saved.map((t) => t.trim()))];
+  const out = new Set();
+  if (prefix) {
+    for (const rel of Array.isArray(rec.files) ? rec.files : []) if (typeof rel === "string" && /(?:^|\/)bin\//.test(rel)) out.add(path.join(prefix, rel));
+    for (const b of Array.isArray(rec.bin) ? rec.bin : []) if (typeof b === "string" && b.trim()) out.add(path.join(prefix, "bin", b.trim()));
+  }
+  return [...out];
+}
+
+/** 核验某条 MCP 配置是否确实归属指定组件（绝不按名称盲猜：组件 MCP 必为受管 stdio 命令） */
+export function matchesComponentMcpDef(rec, def, prefix = PREFIX) {
+  if (!rec || typeof rec !== "object" || !def || typeof def !== "object") return false;
+  if (def.url || def.serverUrl || def.type === "http" || def.type === "sse") return false;
+  const cmd = String(def.command || "").trim();
+  if (!cmd) return false;
+  const targets = deriveComponentMcpTargets(rec, prefix);
+  // 兼容旧版未记录 mcpTarget/mcpBin/bin 的存量记录：仅当仍为 stdio 定义时放行（HTTP/SSE 已被上方拦截）
+  return targets.length ? targets.some((t) => eqCmdPath(cmd, t)) : true;
+}
+
+/** MCP 编辑或改名后同步受管组件记录：仍指向组件目标则联动新名，已被用户替换为其他定义则解除归属 */
+export function syncCompMcpRecordsOnEdit(oldName, newName, nextDef, prevDef, prefix = PREFIX) {
+  const compDir = prefix ? path.join(path.dirname(prefix), "components") : COMP_DIR;
+  if (!compDir || !oldName) return 0;
+  let ents = [];
+  try { ents = fs.readdirSync(compDir); } catch { /* 组件目录未就绪时跳过 */ return 0; }
+  let updated = 0;
+  for (const name of ents) {
+    if (!name.endsWith(".json") || name.startsWith(".")) continue;
+    const fp = path.join(compDir, name);
+    const rd = readCompRecordFileStrict(fp);
+    if (!rd.ok || !rd.rec || rd.rec.mcp !== oldName) continue;
+    if (!matchesComponentMcpDef(rd.rec, prevDef, prefix)) continue;
+    const nextRec = { ...rd.rec };
+    const sameCmd = !prevDef?.command || eqCmdPath(prevDef.command, nextDef?.command);
+    if (sameCmd && matchesComponentMcpDef(rd.rec, nextDef, prefix)) {
+      if (newName === oldName && nextRec.mcpTarget) continue;
+      nextRec.mcp = newName;
+      if (!nextRec.mcpTarget && prevDef?.command) nextRec.mcpTarget = String(prevDef.command).trim();
+    } else {
+      delete nextRec.mcp;
+      delete nextRec.mcpTarget;
+      delete nextRec.mcpBin;
+    }
+    if (writeAtomic(fp, JSON.stringify(nextRec, null, 1))) updated++;
+  }
+  return updated;
 }

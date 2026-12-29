@@ -98,12 +98,12 @@ export async function fontNameAsync(buf, fmt) {
     if (fmt === "ttf" || fmt === "otf") return sfntName(buf);
     if (fmt === "woff") return await woffNameAsync(buf);
     if (fmt === "woff2") return await woff2NameAsync(buf);
-  } catch {}
+  } catch (e) { log(`[fonts] 解析字体名称表失败 (${fmt})，回退文件名：${e?.message || e}`); }
   return "";
 }
 
 function load() {
-  try { const j = JSON.parse(fs.readFileSync(LIST, "utf8")); if (Array.isArray(j)) return j.filter((f) => f && ID_RE.test(f.id) && MIME[f.fmt]); } catch {}
+  try { const j = JSON.parse(fs.readFileSync(LIST, "utf8")); if (Array.isArray(j)) return j.filter((f) => f && ID_RE.test(f.id) && MIME[f.fmt]); } catch (e) { if (e?.code !== "ENOENT") log(`[fonts] 读取字体清单失败：${e?.message || e}`); }
   return [];
 }
 function save(list) {
@@ -141,11 +141,11 @@ export async function routeFonts(req, res, u, p) {
     // 满 10 个时重传已有字体就会把它自己的文件删掉，记录还留着却打不开了。
     const dup = list.find((f) => f.sha === sha);
     if (dup) return sendJson(res, 200, { ok: true, font: pub(dup), dup: true });
-    if (list.length >= FONT_COUNT) { try { fs.unlinkSync(target); } catch {} return sendJson(res, 400, { error: "too many", message: "最多导入 10 个字体，先删掉一个再导入" }); }
+    if (list.length >= FONT_COUNT) { try { fs.unlinkSync(target); } catch (e) { if (e?.code !== "ENOENT") log(`[fonts] 清理超限字体文件失败：${e?.message || e}`); } return sendJson(res, 400, { error: "too many", message: "最多导入 10 个字体，先删掉一个再导入" }); }
     const f = { id, name: parsedName, file: raw || `${stem}.${fmt}`, fmt, size: buf.length, sha, at: Date.now() };
     list.push(f);
     try { save(list); }
-    catch (e) { try { fs.unlinkSync(target); } catch {} throw e; }
+    catch (e) { try { fs.unlinkSync(target); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[fonts] 回滚清理字体文件失败：${rmErr?.message || rmErr}`); } throw e; }
     log(`[fonts] 导入 ${f.file}（${f.name}，${fmt}，${buf.length}B）→ ${f.id}`);
     return sendJson(res, 200, { ok: true, font: pub(f) });
   }
@@ -158,7 +158,7 @@ export async function routeFonts(req, res, u, p) {
     const [f] = list.splice(i, 1);
     try { save(list); }
     catch (e) { return sendJson(res, 500, { ok: false, error: "write_failed", message: e.message }); }
-    try { fs.unlinkSync(fileOf(f)); } catch {}
+    try { fs.unlinkSync(fileOf(f)); } catch (e) { if (e?.code !== "ENOENT") log(`[fonts] 删除字体磁盘文件失败 (${f.id})：${e?.message || e}`); }
     log(`[fonts] 删除 ${f.file}（${f.id}）`);
     return sendJson(res, 200, { ok: true });
   }
@@ -172,7 +172,7 @@ export async function routeFonts(req, res, u, p) {
     // 内容按哈希定了 id，可以放心长缓存；换字体就是换 id；流式下发避免 40 MB 同步读盘阻塞事件循环
     res.writeHead(200, { "content-type": MIME[f.fmt], "content-length": st.size, "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
     const rs = fs.createReadStream(fp);
-    rs.on("error", () => { try { res.destroy(); } catch {} });
+    rs.on("error", () => { try { res.destroy(); } catch { /* 字体读流出错时客户端连接可能已提前关闭 */ } });
     res.on("close", () => rs.destroy());
     rs.pipe(res);
     return;

@@ -15,7 +15,7 @@ import {
   listAcpChildren, readProcCpuTicks,
 } from "./acp-proc.mjs";
 import {
-  closeAcpSession, isAcpClientDead, isAcpPoolEntryCurrent, pruneExpiredBgTasks, removeBgTaskAndDependents,
+  closeAcpSession, hasAcpEntryBgWork, isAcpClientDead, isAcpPoolEntryCurrent, pruneExpiredBgTasks, removeBgTaskAndDependents,
 } from "./acp-pool.mjs";
 import { discoverSubagentBindings, reconcileFinishedSubagents, statBgTaskLogs } from "./acp-subagents.mjs";
 
@@ -120,6 +120,14 @@ export function createAcpIdleWatcher({
     }
   };
 
+  const tryEvictQuiet = () => {
+    if (stopped || !entry?.evictWhenQuiet || entry.evicted || hasActiveIdleBurst() || hasAcpEntryBgWork(entry)) return false;
+    if (!isCurrentMount()) return false;
+    stop();
+    closeSession(sessionId, { expectedEntry: entry, expectedClient: entry.client });
+    return true;
+  };
+
   /** 一次性统一解绑：永久停掉全部三类观察器，后续任何晚到回调或 arm 调用均绝不复挂定时器 */
   const stop = () => {
     if (stopped) return false;
@@ -151,6 +159,7 @@ export function createAcpIdleWatcher({
     const pollMs = Math.max(20, Number(bgPollMs) || ACP_BG_POLL_MS);
     const graceMs = Math.max(0, Number(bgGraceMs) >= 0 ? Number(bgGraceMs) : ACP_BG_GRACE_MS);
     const reapShells = (doneShells) => {
+      const shouldWake = allowBgWake && !stopped && isCurrentOpenMount();
       for (const t of doneShells) {
         shellGoneMap.delete(t.id);
         entry.nudgedBgTasks?.add(t.id);
@@ -160,11 +169,13 @@ export function createAcpIdleWatcher({
       }
       trimNudgedHistory();
       emitPoolBg?.();
-      if (allowBgWake && !stopped) {
+      // H04：先完成补唤醒交接，再检查是否可以静默关池，避免 emitPoolBg 提前 stop() 吞掉唤醒
+      if (shouldWake && !stopped) {
         const ids = doneShells.map((t) => String(t.id || "").split("/").pop()).filter(Boolean).join(", ");
         log(`[agy-acp idle] 后台 shell 任务已结束且静默超过 ${Math.round(graceMs / 100) / 10}s，自动补唤醒一次（${sessionId.slice(0, 8)}，${ids}）`);
         try { onBgWake?.({ sessionId, tasks: doneShells }); } catch (e) { log(`[agy-acp idle] 补唤醒回调异常: ${e.message}`); }
       }
+      tryEvictQuiet();
     };
     const timer = setIntervalFn(() => {
       if (!isCurrentOpenMount()) {
@@ -295,6 +306,7 @@ export function createAcpIdleWatcher({
       if (!entry.bgTasks?.size && !runningAgents) {
         clearPoolBgWatch();
         if (changed || poolBgDirty) { poolBgDirty = false; emitPoolBg?.(); }
+        tryEvictQuiet();
         return;
       }
       if ((runningAgents || entry.bgTasks?.size > 0) && discoverBindings({
@@ -343,7 +355,10 @@ export function createAcpIdleWatcher({
       }
       if (stopped) return;
       const stillRunningAgents = [...(entry.acpAgents?.values() || [])].some((r) => r && r.status === "running");
-      if (!entry.bgTasks?.size && !stillRunningAgents) clearPoolBgWatch();
+      if (!entry.bgTasks?.size && !stillRunningAgents) {
+        clearPoolBgWatch();
+        tryEvictQuiet();
+      }
     }, pollMs);
     timer?.unref?.();
     poolBgWatchTimer = timer;
@@ -395,6 +410,7 @@ export function createAcpIdleWatcher({
         stop();
         return;
       }
+      if (tryEvictQuiet()) return;
       // 查常驻 agy acp 进程的真实活跃度（CPU 滴答或 acp-server-*-<pid>.log 近期写入），不能被 lastUsed 替代
       const actNow = nowFn();
       const act = readChildActive(entry.client?.child?.pid, entry.lastCpuTicks, actNow);

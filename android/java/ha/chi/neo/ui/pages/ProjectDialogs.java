@@ -21,6 +21,7 @@ import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -125,7 +126,7 @@ public final class ProjectDialogs {
 
         boolean[] busy = { false };
         TextView[] okBtn = new TextView[1];
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         okBtn[0] = dlg.addFooterButton(NativeTheme.t("创建"), "primary", () -> {
             if (busy[0]) return;
             String name = textOf(nameEt).trim();
@@ -198,7 +199,7 @@ public final class ProjectDialogs {
             list.addRow(row);
         }
         dlg.body().addView(list, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("关闭"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.close(), "ghost", dlg::dismiss);
         return dlg;
     }
 
@@ -238,8 +239,8 @@ public final class ProjectDialogs {
                     }
                 });
         };
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
-        delBtn[0] = dlg.addFooterButton(NativeTheme.t("删除"), "danger", () -> {
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
+        delBtn[0] = dlg.addFooterButton(UiCopy.delete(), "danger", () -> {
             if (busy[0]) return;
             if (!"dir".equals(how[0])) { exec.run(); return; }
             FormControlsKit.GoldenDialog cf = FormControlsKit.GoldenDialog.compact(ctx, t, NativeTheme.t("确认删除"), 420);
@@ -247,8 +248,8 @@ public final class ProjectDialogs {
             msg.setText(NativeTheme.f("目录 {0} 会被直接删掉，不能恢复。确定？", p.path()));
             msg.setLineSpacing(t.dpF(2f), 1f);
             cf.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-            cf.addFooterButton(NativeTheme.t("取消"), "ghost", cf::dismiss);
-            cf.addFooterButton(NativeTheme.t("删除"), "danger", () -> { cf.dismiss(); exec.run(); });
+            cf.addFooterButton(UiCopy.cancel(), "ghost", cf::dismiss);
+            cf.addFooterButton(UiCopy.delete(), "danger", () -> { cf.dismiss(); exec.run(); });
             if (onTrackNested != null) onTrackNested.accept(cf);
             cf.show();
         });
@@ -354,7 +355,6 @@ public final class ProjectDialogs {
     }
 
     static String formatRelTime(long ms) { return ProjectDialogsHelper.formatRelTime(ms); }
-    static String formatFreqText(ProjectModels.SchedFreq f) { return ProjectDialogsHelper.formatFreqText(f); }
 
     static TextView tv(Context c, NativeTheme t, float sp, boolean bold, int col) {
         TextView v = new TextView(c);

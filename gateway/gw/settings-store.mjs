@@ -88,7 +88,7 @@ function loadSettings() {
   const had = !st.missing && !st.bad;
   if (had) {
     Object.assign(SETTINGS, st.data);
-    try { DISK_H = hashOf(readSmallFile(PATHS.settings, 4 << 20)); } catch {}
+    try { DISK_H = hashOf(readSmallFile(PATHS.settings, 4 << 20)); } catch (e) { log(`[settings] 计算初始配置文件哈希失败：${e?.message || e}`); }
   }
   // 旧版没限过：已经存进去的超长列表在这里截住，别让它每一轮把 claude 的命令行撑爆（审查 v0513b 低-3）
   // 条数、每条长度之外还要管总长：64×4096 加上工具名单能超过 ARG_MAX（128 KB），每轮 spawn 都 E2BIG（10-31 复核）
@@ -194,4 +194,94 @@ export function setGhProxyPreference(want, { syncMarker = true } = {}) {
     return { ok: false, error: "save settings failed" };
   }
   return { ok: true, ghProxy: next };
+}
+
+/** 唯一 SETTINGS 权限模式写入口：更新全局 permissionMode 并按需原子落盘 */
+export function setPermissionModeSetting(mode, { persist = true } = {}) {
+  if (!PERM_MODES.includes(mode)) return { ok: false, changed: false, prev: SETTINGS.permissionMode, saved: undefined };
+  const prev = SETTINGS.permissionMode;
+  const changed = prev !== mode;
+  SETTINGS.permissionMode = mode;
+  const saved = persist ? saveSettings() !== false : undefined;
+  return { ok: true, changed, prev, saved };
+}
+
+/** 唯一 SETTINGS 模型裁剪写入口：清理已不在厂商允许清单中的全局 model / titleModel 并落盘 */
+export function pruneDisallowedModelSettings(allowedModels) {
+  const allowed = Array.isArray(allowedModels) ? allowedModels : [];
+  let dirty = false;
+  if (SETTINGS.model && !allowed.includes(String(SETTINGS.model).trim())) {
+    SETTINGS.model = null;
+    dirty = true;
+  }
+  if (SETTINGS.titleModel && SETTINGS.titleModel !== "off" && !allowed.includes(String(SETTINGS.titleModel).trim())) {
+    SETTINGS.titleModel = null;
+    dirty = true;
+  }
+  if (!dirty) return { dirty: false, saved: true };
+  try {
+    return { dirty: true, saved: saveSettings() !== false };
+  } catch (e) {
+    log(`[settings] 清理失效模型设置失败：${e?.message || e}`);
+    return { dirty: true, saved: false, error: e };
+  }
+}
+
+/** 唯一 SETTINGS 全局模型/思考强度写入口（含落盘失败回滚选项） */
+export function updateGlobalModelSettings(patch = {}, { rollbackOnFail = true } = {}) {
+  const prevModel = SETTINGS.model, prevEffort = SETTINGS.effort;
+  if (patch.model !== undefined) SETTINGS.model = patch.model || null;
+  if (patch.effort !== undefined) SETTINGS.effort = patch.effort || null;
+  const saved = saveSettings() !== false;
+  if (!saved && rollbackOnFail) {
+    SETTINGS.model = prevModel;
+    SETTINGS.effort = prevEffort;
+  }
+  return { ok: saved, saved };
+}
+
+/** 唯一 SETTINGS 自动压缩线写入口 */
+export function setAutoCompactWindowSetting(n) {
+  const prev = SETTINGS.autoCompactWindow;
+  SETTINGS.autoCompactWindow = n;
+  const saved = saveSettings() !== false;
+  return { prev, next: SETTINGS.autoCompactWindow, changed: SETTINGS.autoCompactWindow !== prev, saved };
+}
+
+/** 唯一 SETTINGS 删除厂商引用清理入口 */
+export function clearProviderReferencesInSettings(id) {
+  let dirty = false;
+  if (SETTINGS.provider === id) { SETTINGS.provider = null; SETTINGS.model = null; dirty = true; }
+  if (Array.isArray(SETTINGS.hiddenProviders) && SETTINGS.hiddenProviders.includes(id)) {
+    SETTINGS.hiddenProviders = SETTINGS.hiddenProviders.filter((x) => x !== id);
+    dirty = true;
+  }
+  if (!dirty) return { dirty: false, saved: true };
+  try { return { dirty: true, saved: saveSettings() !== false }; }
+  catch (e) { log(`[provider] 清理已删接口设置失败：${e.message}`); return { dirty: true, saved: false, error: e }; }
+}
+
+/** 唯一 SETTINGS 退役旧厂商迁移重置入口 */
+export function resetRetiredProviderSettings() {
+  SETTINGS.provider = null;
+  SETTINGS.model = null;
+  SETTINGS.effort = null;
+  SETTINGS.titleModel = null;
+  try { return saveSettings() !== false; }
+  catch (e) { log(`[厂商] 清掉旧 provider 设置失败：${e.message}`); return false; }
+}
+
+/** 唯一 SETTINGS 批量事务写入口：在隔离副本上构造变更、统一落盘，写盘失败自动回滚 */
+export function commitSettingsMutation(mutator) {
+  const prev = structuredClone(SETTINGS);
+  const draft = structuredClone(SETTINGS);
+  mutator(draft);
+  for (const k of Object.keys(SETTINGS)) delete SETTINGS[k];
+  Object.assign(SETTINGS, draft);
+  if (!saveSettings()) {
+    for (const k of Object.keys(SETTINGS)) delete SETTINGS[k];
+    Object.assign(SETTINGS, prev);
+    return { ok: false, prev };
+  }
+  return { ok: true, prev };
 }

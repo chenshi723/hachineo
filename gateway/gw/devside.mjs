@@ -385,8 +385,11 @@ export async function routeDevside(req, res, u, p) {
 /** 把应用界面叫回前台。HachiNeo 由 App 进程做（Shizuku 或通知）；开发端直接 priv am start */
 export function toFront(text) {
   if (PREFIX) return privCall({ op: "to_front", text }, 8000);
-  const pkg = process.env.CCAPP_PKG || "ha.chi.neo";
-  return new Promise((ok) => execFile("priv", [`am start --activity-reorder-to-front -n ${pkg}/ha.chi.neo.MainActivity`],
+  const rawPkg = String(process.env.CCAPP_PKG || "ha.chi.neo").trim();
+  const pkg = /^[A-Za-z][A-Za-z0-9_.]*$/.test(rawPkg) ? rawPkg : "ha.chi.neo";
+  const bundledPriv = path.join(HERE, "bin", "priv");
+  const privBin = fs.existsSync(bundledPriv) ? bundledPriv : "priv";
+  return new Promise((ok) => execFile(privBin, [`am start --activity-reorder-to-front -n ${pkg}/ha.chi.neo.MainActivity`],
     { timeout: 8000, env: process.env }, (e) => ok(e ? { message: e.message.slice(0, 120) } : { via: "priv" })));
 }
 

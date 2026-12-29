@@ -5,8 +5,11 @@ import android.view.View;
 import android.widget.LinearLayout;
 
 import ha.chi.neo.ui.model.ExtCoreModels;
+import ha.chi.neo.ui.model.ExtLifecyclePolicy;
 import ha.chi.neo.ui.net.NativeExtClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiColorTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.ArrayList;
@@ -25,17 +28,18 @@ final class ExtModulesComponentsSection {
     private final PageShellKit.SectionHeader modHeader, compHeader;
     private final PageShellKit.CardList modList;
     private final PageShellKit.FilterChipStrip compFilterStrip;
-    private final PageShellKit.BannerView compWarnBanner;
+    private final PageShellKit.BannerView modOffBanner, compWarnBanner;
     private final ExtModulesCompHelper.GhAuthController ghCtrl;
     private final Set<String> modExpanded = new HashSet<>(), compExpanded = new HashSet<>();
     private final Set<String> modBusy = new HashSet<>(), compBusy = new HashSet<>(), compRemoving = new HashSet<>();
     private ExtCoreModels.ModulesResponse modData = ExtCoreModels.ModulesResponse.UNSUPPORTED;
     private ExtCoreModels.ComponentsResponse compData = ExtCoreModels.ComponentsResponse.UNSUPPORTED;
-    private Set<String> modOff = Set.of(), compOff = Set.of();
+    private final ExtLifecyclePolicy.OffListState modOffState = new ExtLifecyclePolicy.OffListState();
+    private final ExtLifecyclePolicy.OffListState compOffState = new ExtLifecyclePolicy.OffListState();
     private List<PageShellKit.FilterChipStrip.ChipSpec> lastCompChips = List.of();
     private String compFilter = "";
     private int modSeq, compSeq, renderEpoch;
-    private boolean modHasItems, modMoving, modTouched, compHasItems, compMoving;
+    private boolean modHasItems, modMoving, modTouched, compHasItems, compMoving, compTouched;
     private List<Object> lastModKey, lastCompKey;
 
     ExtModulesComponentsSection(Context ctx, NativeTheme t, ExtPageView page) {
@@ -43,13 +47,16 @@ final class ExtModulesComponentsSection {
         modRoot = ExtPageHelper.vBox(ctx);
         modRoot.setVisibility(View.GONE);
         modHeader = new PageShellKit.SectionHeader(ctx, t, "ic_layers", t.accent, "", "");
+        modOffBanner = new PageShellKit.BannerView(ctx, t, "warn", "");
+        modOffBanner.setVisibility(View.GONE);
         modList = new PageShellKit.CardList(ctx, t);
         modRoot.addView(modHeader);
+        modRoot.addView(modOffBanner, ExtPageHelper.llp(MP, WC, 0, 0, 0, t.dp(8)));
         modRoot.addView(modList, new LinearLayout.LayoutParams(MP, WC));
 
         compRoot = ExtPageHelper.vBox(ctx);
         compRoot.setVisibility(View.GONE);
-        compHeader = new PageShellKit.SectionHeader(ctx, t, "ic_cube", 0xFF2F6AA8, "", "");
+        compHeader = new PageShellKit.SectionHeader(ctx, t, "ic_cube", UiColorTokens.CAT_BLUE, "", "");
         compWarnBanner = new PageShellKit.BannerView(ctx, t, "err", "");
         compWarnBanner.setVisibility(View.GONE);
         compFilterStrip = new PageShellKit.FilterChipStrip(ctx, t);
@@ -98,8 +105,8 @@ final class ExtModulesComponentsSection {
 
     void applyTheme(NativeTheme t) {
         renderEpoch++;
-        modHeader.setIcon("ic_layers", t.accent); modHeader.applyTheme(t); modList.applyTheme(t);
-        compHeader.setIcon("ic_cube", 0xFF2F6AA8); compHeader.applyTheme(t);
+        modHeader.setIcon("ic_layers", t.accent); modHeader.applyTheme(t); modOffBanner.applyTheme(t); modList.applyTheme(t);
+        compHeader.setIcon("ic_cube", UiColorTokens.CAT_BLUE); compHeader.applyTheme(t);
         compWarnBanner.applyTheme(t); compFilterStrip.applyTheme(t);
         ghCtrl.applyTheme(t);
         renderModules(); renderComponents();
@@ -125,7 +132,8 @@ final class ExtModulesComponentsSection {
                     if (modHasItems && modMoving) page.schedulePoll("mod", ExtCoreModels.MOD_POLL_MS, this::loadModules);
                     return;
                 }
-                modOff = r.off().mod();
+                if (r.offOk()) modOffState.onSuccess(r.off().mod());
+                else modOffState.onFailure(r.offError());
                 modData = r.data();
                 if (!modData.active()) {
                     modHasItems = false; modMoving = false; lastModKey = null;
@@ -137,12 +145,8 @@ final class ExtModulesComponentsSection {
                 modRoot.setVisibility(View.VISIBLE);
                 renderModules();
                 page.syncSummaryAndChrome();
-                if (modMoving) {
-                    page.schedulePoll("mod", ExtCoreModels.MOD_POLL_MS, this::loadModules);
-                } else if (modTouched) {
-                    modTouched = false;
-                    loadComponents(0, false);
-                }
+        if (modMoving) page.schedulePoll("mod", ExtCoreModels.MOD_POLL_MS, this::loadModules);
+        else if (modTouched) { modTouched = false; loadComponents(0, false); }
             });
         }, null);
     }
@@ -150,17 +154,19 @@ final class ExtModulesComponentsSection {
     private List<Object> modKey() {
         return List.of(
             modData.active(), modData.snapshot(), modData.items(),
-            modOff, Set.copyOf(modBusy), Set.copyOf(modExpanded), renderEpoch);
+            modOffState.offIds(), modOffState.canToggle(), modOffState.stale(), Set.copyOf(modBusy), Set.copyOf(modExpanded), renderEpoch);
     }
 
     private void renderModules() {
-        if (!modData.active()) { modList.clearRows(); lastModKey = null; modMoving = false; return; }
+        if (!modData.active()) { modList.clearRows(); modOffBanner.setVisibility(View.GONE); lastModKey = null; modMoving = false; return; }
         List<ExtCoreModels.ModuleItem> all = modData.items();
         modMoving = false;
         for (ExtCoreModels.ModuleItem m : all) if (m.isBusy()) { modMoving = true; break; }
         List<Object> key = modKey();
         if (key.equals(lastModKey)) return;
         lastModKey = key;
+        if (modOffState.stale()) { modOffBanner.setBanner("warn", NativeTheme.t("停用状态读取失败，已暂禁启停开关（保留上次状态）")); modOffBanner.setAction(UiCopy.retry(), this::loadModules); modOffBanner.setVisibility(View.VISIBLE); }
+        else modOffBanner.setVisibility(View.GONE);
         modList.clearRows();
         NativeTheme t = page.theme;
         Context ctx = page.getContext();
@@ -181,7 +187,7 @@ final class ExtModulesComponentsSection {
         };
         for (ExtCoreModels.ModuleItem m : all) {
             modList.addRow(ExtModulesCompViews.buildModRow(
-                ctx, t, m, all, byId, modData.snapshot(), modOff, modBusy, modExpanded, zh, actions));
+                ctx, t, m, all, byId, modData.snapshot(), modOffState.offIds(), modOffState.canToggle(), modBusy, modExpanded, zh, actions));
         }
     }
 
@@ -189,9 +195,9 @@ final class ExtModulesComponentsSection {
         if (chain.size() > 1) {
             List<String> names = new ArrayList<>(chain.size());
             for (ExtCoreModels.ModuleItem it : chain) names.add(it.displayLabel(zh));
-            page.showConfirm(NativeTheme.t("安装"),
+            page.showConfirm(UiCopy.install(),
                 NativeTheme.f("会一起装上：{0}。继续？", ExtPageHelper.joinList(names)),
-                NativeTheme.t("安装"), "primary", () -> runModAction(m.id(), "install"));
+                UiCopy.install(), "primary", () -> runModAction(m.id(), "install"));
         } else {
             runModAction(m.id(), "install");
         }
@@ -200,15 +206,15 @@ final class ExtModulesComponentsSection {
     private void onModRemove(ExtCoreModels.ModuleItem m, List<ExtCoreModels.ModuleItem> all, boolean zh) {
         List<String> used = ExtCoreModels.resolveModUsedByLabels(m, all, zh);
         if (!used.isEmpty()) { page.toast(NativeTheme.f("{0} 要用它，先卸载那些", ExtPageHelper.joinList(used))); return; }
-        page.showConfirm(NativeTheme.t("卸载"),
+        page.showConfirm(UiCopy.uninstall(),
             NativeTheme.t("卸载这个模块？它的命令会从工具包里删掉，别的模块和组件还在用的文件会留下。以后可以随时再装。"),
-            NativeTheme.t("卸载"), "danger", () -> runModAction(m.id(), "remove"));
+            UiCopy.uninstall(), "danger", () -> runModAction(m.id(), "remove"));
     }
 
     private void runModAction(String id, String action) {
         if (!modBusy.add(id)) return;
         renderModules();
-        page.runIo(() -> {
+        page.runActionIo(() -> {
             NativeExtClient.OpResult r = NativeExtClient.moduleAction(page.appCtx, action, id);
             page.postUi(() -> {
                 modBusy.remove(id);
@@ -238,7 +244,8 @@ final class ExtModulesComponentsSection {
                 compData = netErr
                     ? new ExtCoreModels.ComponentsResponse(true, "", r.error(), false, false, List.of())
                     : r.data();
-                compOff = r.off().comp();
+                if (r.offOk()) compOffState.onSuccess(r.off().comp());
+                else compOffState.onFailure(r.offError());
                 if (!compData.supported()) {
                     compHasItems = false; compMoving = false; ghCtrl.clearInlineBox(); lastCompKey = null;
                     compRoot.setVisibility(View.GONE);
@@ -251,7 +258,12 @@ final class ExtModulesComponentsSection {
                 if (!compData.items().isEmpty()) compHasItems = true;
                 else if (compData.indexError().isEmpty()) compHasItems = false;
                 boolean hadGh = ghCtrl.hasInlineBox();
+                boolean wasMoving = compMoving;
                 renderComponents();
+                if ((wasMoving || compTouched) && !compMoving) {
+                    compTouched = false;
+                    page.onRelatedMutated("comp_install_done");
+                }
                 page.syncSummaryAndChrome();
                 if (ghCtrl.hasInlineBox() && (refreshParam == 1 || (hadGh && !ghCtrl.isPolling()))) {
                     ghCtrl.loadAuth(refreshParam == 1);
@@ -270,7 +282,7 @@ final class ExtModulesComponentsSection {
     private List<Object> compKey() {
         return List.of(
             compData.supported(), compData.allowUnsigned(), compData.indexError(), compData.items(),
-            compOff, Set.copyOf(compBusy), Set.copyOf(compRemoving), compFilter, Set.copyOf(compExpanded), renderEpoch);
+            compOffState.offIds(), compOffState.canToggle(), compOffState.stale(), Set.copyOf(compBusy), Set.copyOf(compRemoving), compFilter, Set.copyOf(compExpanded), renderEpoch);
     }
 
     private void renderComponents() {
@@ -285,16 +297,17 @@ final class ExtModulesComponentsSection {
         NativeTheme t = page.theme;
         Context ctx = page.getContext();
         boolean zh = page.isZh();
-        if (compData.allowUnsigned() || !compData.indexError().isEmpty()) {
-            String msg = compData.allowUnsigned()
-                ? NativeTheme.t("组件签名检查已关闭（网关带了测试开关启动）")
-                : (all.isEmpty() ? NativeTheme.f("组件清单取不到：{0}", compData.indexError())
-                    : NativeTheme.f("部分组件清单取不到：{0}", compData.indexError()));
-            compWarnBanner.setBanner("err", msg);
+        boolean showBanner = compData.allowUnsigned() || !compData.indexError().isEmpty() || compOffState.stale();
+        if (showBanner) {
+            List<String> lines = new ArrayList<>(3);
+            if (compData.allowUnsigned()) lines.add(NativeTheme.t("组件签名检查已关闭（网关带了测试开关启动）"));
+            if (!compData.indexError().isEmpty()) lines.add(all.isEmpty() ? NativeTheme.f("组件清单取不到：{0}", compData.indexError()) : NativeTheme.f("部分组件清单取不到：{0}", compData.indexError()));
+            if (compOffState.stale()) lines.add(NativeTheme.t("停用状态读取失败，已暂禁启停开关（保留上次状态）"));
+            boolean hasErr = compData.allowUnsigned() || !compData.indexError().isEmpty();
+            compWarnBanner.setBanner(hasErr ? "err" : "warn", String.join("\n", lines));
             compWarnBanner.setVisibility(View.VISIBLE);
-            compWarnBanner.setAction(
-                compData.indexError().isEmpty() ? null : NativeTheme.t("重试"),
-                compData.indexError().isEmpty() ? null : () -> loadComponents(1, false));
+            boolean canRetry = !compData.indexError().isEmpty() || compOffState.stale();
+            compWarnBanner.setAction(canRetry ? UiCopy.retry() : null, canRetry ? () -> loadComponents(compData.indexError().isEmpty() ? 0 : 1, false) : null);
         } else {
             compWarnBanner.setVisibility(View.GONE);
         }
@@ -322,7 +335,7 @@ final class ExtModulesComponentsSection {
             String st = compRemoving.contains(c.id()) ? "removing" : c.state();
             if (!ExtModulesCompHelper.matchesCompFilter(compFilter, c, st)) continue;
             View card = ExtModulesCompViews.buildCompCard(
-                ctx, t, c, st, compOff, compBusy, compRemoving, compExpanded, zh, actions);
+                ctx, t, c, st, compOffState.offIds(), compOffState.canToggle(), compBusy, compRemoving, compExpanded, zh, actions);
             compListBox.addView(card, ExtPageHelper.llp(MP, WC, 0, shown++ == 0 ? 0 : t.dp(10), 0, 0));
         }
         if (shown == 0 && compData.indexError().isEmpty()) {
@@ -334,7 +347,7 @@ final class ExtModulesComponentsSection {
 
     private void onCompInstall(ExtCoreModels.ComponentItem c, String name) {
         if (!c.verified()) {
-            page.showConfirm(NativeTheme.t("安装"),
+            page.showConfirm(UiCopy.install(),
                 NativeTheme.f("{0} 还没人在真机上验证过，可能装不上或用不了。仍然安装？", name),
                 NativeTheme.t("仍然安装"), "primary", () -> runCompAction(c.id(), "install"));
         } else {
@@ -345,12 +358,12 @@ final class ExtModulesComponentsSection {
     private void runCompAction(String id, String action) {
         if (!compBusy.add(id)) return;
         renderComponents();
-        page.runIo(() -> {
+        page.runActionIo(() -> {
             NativeExtClient.OpResult r = NativeExtClient.componentAction(page.appCtx, action, id);
             page.postUi(() -> {
                 compBusy.remove(id);
-                if (!r.ok()) page.toast(NativeTheme.f("失败：{0}", r.message()));
-                else page.onMutated("/api/components/" + action);
+                if (!r.ok()) page.toast(UiCopy.failed(r.message()));
+                else { if ("install".equals(action)) compTouched = true; page.onMutated("/api/components/" + action); }
                 loadComponents(0, false);
             });
         }, () -> { compBusy.remove(id); renderComponents(); });
@@ -363,23 +376,24 @@ final class ExtModulesComponentsSection {
             page.toast(NativeTheme.f("{0} 要用它，先卸载那些组件", ExtPageHelper.joinList(us)));
             return;
         }
-        page.showConfirm(NativeTheme.t("卸载"),
+        page.showConfirm(UiCopy.uninstall(),
             NativeTheme.f("卸载组件 {0}？（你自己的文件不受影响）", name),
-            NativeTheme.t("卸载"), "danger", () -> execCompRemove(c.id(), name));
+            UiCopy.uninstall(), "danger", () -> execCompRemove(c.id(), name));
     }
 
     private void execCompRemove(String id, String name) {
         if (!compRemoving.add(id)) return;
         renderComponents();
-        page.runIo(() -> {
+        page.runActionIo(() -> {
             NativeExtClient.CompRemoveResult r = NativeExtClient.removeComponent(page.appCtx, id);
             page.postUi(() -> {
                 compRemoving.remove(id);
                 if (!r.ok()) {
-                    page.toast(NativeTheme.f("失败：{0}", r.error()));
+                    page.toast(UiCopy.failed(r.error()));
                 } else {
                     page.toast(NativeTheme.t("已卸载"));
                     page.onMutated("/api/components/remove");
+                    page.onRelatedMutated("comp_remove");
                     ExtCoreModels.PurgeInfo pi = r.purgeInfo();
                     if (page.visible && !page.destroyed && !page.paused && pi != null && pi.bytes() > 0L) {
                         page.showConfirm(NativeTheme.t("立即清理"),
@@ -393,35 +407,32 @@ final class ExtModulesComponentsSection {
     }
 
     private void runPurgeComponent(String id) {
-        page.runIo(() -> {
+        page.runActionIo(() -> {
             NativeExtClient.OpResult p = NativeExtClient.purgeComponent(page.appCtx, id);
             page.postUi(() -> {
-                page.toast(p.ok() ? NativeTheme.t("运行数据已删除") : NativeTheme.f("失败：{0}", p.message()));
+                page.toast(p.ok() ? NativeTheme.t("运行数据已删除") : UiCopy.failed(p.message()));
                 if (p.ok()) { page.syncSummaryAndChrome(); loadModules(); }
             });
         }, null);
     }
 
     private void toggleOff(String kind, String id, boolean on) {
+        ExtLifecyclePolicy.OffListState offSt = "mod".equals(kind) ? modOffState : compOffState;
+        if (!offSt.canToggle()) return;
         Set<String> busySet = "mod".equals(kind) ? modBusy : compBusy;
         if (!busySet.add(id)) return;
         if ("mod".equals(kind)) renderModules();
         else renderComponents();
-        page.runIo(() -> {
+        page.runActionIo(() -> {
             NativeExtClient.OpResult r = NativeExtClient.toggleExtOff(page.appCtx, kind, id, on);
             page.postUi(() -> {
                 busySet.remove(id);
                 page.toast(r.ok()
                     ? (on ? NativeTheme.t("已启用") : (NativeTheme.t("已停用") + " · " + ExtPageHelper.offTip()))
-                    : NativeTheme.f("失败：{0}", r.message()));
-                if (r.ok()) page.onMutated("/api/ext/off");
-                if ("comp".equals(kind)) { page.loadSkills(); loadComponents(0, false); }
-                else loadModules();
+                    : UiCopy.failed(r.message()));
+                if (r.ok()) { page.onMutated("/api/ext/off"); if ("comp".equals(kind)) page.onRelatedMutated("comp_toggle"); }
+                if ("comp".equals(kind)) loadComponents(0, false); else loadModules();
             });
-        }, () -> {
-            busySet.remove(id);
-            if ("mod".equals(kind)) renderModules();
-            else renderComponents();
-        });
+        }, () -> { busySet.remove(id); if ("mod".equals(kind)) renderModules(); else renderComponents(); });
     }
 }

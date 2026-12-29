@@ -29,14 +29,8 @@ public interface DrawerCallbacks {
     default void onOpenSessionsPage() {}
     default void onOpenBookmarksPage() {}
     default void onOpenProjects() {}
-    default void onOpenScheduledTasks() {}
     default void onOpenExtensions() {}
-    default void onOpenCapabilities() {}
     default void onOpenUsage() {}
-    default void onOpenHelp() {}
-    default void onOpenChangelog() {}
-    default void onCustomizePins() {}
-    default void onNavPinsChanged(List<String> pins) {}
     default void onToggleBookmarks() {}
     default void onToggleTrash() {}
     default void onToggleSearch() {}
@@ -46,22 +40,8 @@ public interface DrawerCallbacks {
     static DrawerCallbacks withNavHandlers(
         DrawerCallbacks base,
         Runnable onProjects,
-        Runnable onScheduledTasks,
-        Runnable onExtensions
-    ) {
-        return withNavHandlers(base, onProjects, onScheduledTasks, onExtensions, null, null, null, null, null);
-    }
-
-    static DrawerCallbacks withNavHandlers(
-        DrawerCallbacks base,
-        Runnable onProjects,
-        Runnable onScheduledTasks,
         Runnable onExtensions,
-        Runnable onCapabilities,
-        Runnable onUsage,
-        Runnable onHelp,
-        Runnable onChangelog,
-        Runnable onCustomizePins
+        Runnable onUsage
     ) {
         return new DrawerCallbacks() {
             @Override public void onNewChat() { if (base != null) base.onNewChat(); }
@@ -83,29 +63,11 @@ public interface DrawerCallbacks {
             @Override public void onDeleteBookmark(String id) { if (base != null) base.onDeleteBookmark(id); }
             @Override public void onOpenSessionsPage() { if (base != null) base.onOpenSessionsPage(); }
             @Override public void onOpenBookmarksPage() { if (base != null) base.onOpenBookmarksPage(); }
-            @Override public void onNavPinsChanged(List<String> pins) { if (base != null) base.onNavPinsChanged(pins); }
             @Override public void onOpenProjects() { if (onProjects != null) onProjects.run(); }
-            @Override public void onOpenScheduledTasks() { if (onScheduledTasks != null) onScheduledTasks.run(); }
             @Override public void onOpenExtensions() { if (onExtensions != null) onExtensions.run(); }
-            @Override public void onOpenCapabilities() {
-                if (onCapabilities != null) onCapabilities.run();
-                else if (base != null) base.onOpenCapabilities();
-            }
             @Override public void onOpenUsage() {
                 if (onUsage != null) onUsage.run();
                 else if (base != null) base.onOpenUsage();
-            }
-            @Override public void onOpenHelp() {
-                if (onHelp != null) onHelp.run();
-                else if (base != null) base.onOpenHelp();
-            }
-            @Override public void onOpenChangelog() {
-                if (onChangelog != null) onChangelog.run();
-                else if (base != null) base.onOpenChangelog();
-            }
-            @Override public void onCustomizePins() {
-                if (onCustomizePins != null) onCustomizePins.run();
-                else if (base != null) base.onCustomizePins();
             }
             @Override public void onToggleBookmarks() { if (base != null) base.onToggleBookmarks(); }
             @Override public void onToggleTrash() { if (base != null) base.onToggleTrash(); }

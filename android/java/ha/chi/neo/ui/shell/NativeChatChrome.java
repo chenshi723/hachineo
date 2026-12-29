@@ -21,6 +21,8 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SpinRingDrawable;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.UiMotion;
+import ha.chi.neo.ui.theme.UiSessionTitles;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.IsolatedTextView;
 import ha.chi.neo.ui.widgets.LivenessDotsView;
 
@@ -35,6 +37,8 @@ import java.util.function.Consumer;
  * - 悬浮顶部胶囊、40×40dp 回底圆钮与 selectionBar。
  */
 public final class NativeChatChrome {
+    public static final int SUBTITLE_TOP_GAP_DP = 2;
+    public static final float SUBTITLE_LINE_HEIGHT_MULT = 1.4f;
     private static final Map<View, NativeChatChrome> BY_ROOT =
         Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -106,12 +110,12 @@ public final class NativeChatChrome {
 
         titleView = makeHeaderLine(theme.uiSp(15f));
         titleView.setTypeface(theme.uiBoldTypeface);
-        titleCol.addView(titleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, singleLineHeightPx(titleView)));
+        titleCol.addView(titleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, singleLineHeightPx(titleView, 1f)));
         LinearLayout subRow = new LinearLayout(act);
         subRow.setOrientation(LinearLayout.HORIZONTAL);
         subRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srLp.topMargin = theme.dp(1);
+        srLp.topMargin = theme.dp(SUBTITLE_TOP_GAP_DP);
         titleCol.addView(subRow, srLp);
         subDotBg.setShape(GradientDrawable.OVAL);
         subDot = new View(act);
@@ -121,8 +125,8 @@ public final class NativeChatChrome {
         dotLp.rightMargin = theme.dp(5);
         subRow.addView(subDot, dotLp);
         subtitleView = makeHeaderLine(theme.uiSp(11.5f));
-        subtitleView.setTypeface(theme.uiTypeface);
-        subRow.addView(subtitleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, singleLineHeightPx(subtitleView)));
+        subtitleView.setIncludeFontPadding(true); subtitleView.setLineSpacing(0f, SUBTITLE_LINE_HEIGHT_MULT); subtitleView.setTypeface(theme.uiTypeface);
+        subRow.addView(subtitleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, singleLineHeightPx(subtitleView, SUBTITLE_LINE_HEIGHT_MULT)));
 
         topbarMenu = new ChatTopbarMenu(
             act, theme, topBar, onNewChat, onOpenThemePicker, onOpenContextUsage, onOpenSessionInfo, onReload);
@@ -145,9 +149,9 @@ public final class NativeChatChrome {
         selectionBar.setVisibility(View.GONE);
         selectionBar.setBackground(selBg);
 
-        selCopyBtn = ChatTopbarMenu.makeIconBtn(act, theme, "ic_copy", NativeTheme.t("复制"), 36, 36, 8, onCopySelection);
+        selCopyBtn = ChatTopbarMenu.makeIconBtn(act, theme, "ic_copy", UiCopy.copy(), 36, 36, 8, onCopySelection);
         selQuoteBtn = ChatTopbarMenu.makeIconBtn(act, theme, "ic_tool_msg", NativeTheme.t("引用"), 36, 36, 8, () -> { if (onQuoteSelection != null) onQuoteSelection.run(); });
-        selClearBtn = ChatTopbarMenu.makeIconBtn(act, theme, "ic_close", NativeTheme.t("取消"), 36, 36, 8, onClearSelection);
+        selClearBtn = ChatTopbarMenu.makeIconBtn(act, theme, "ic_close", UiCopy.cancel(), 36, 36, 8, onClearSelection);
         LinearLayout.LayoutParams sclp = new LinearLayout.LayoutParams(theme.dp(36), theme.dp(36));
         sclp.leftMargin = theme.dp(6);
         selectionBar.addView(selCopyBtn); selectionBar.addView(selQuoteBtn, sclp); selectionBar.addView(selClearBtn, sclp);
@@ -236,14 +240,16 @@ public final class NativeChatChrome {
         return tv;
     }
 
-    private static int singleLineHeightPx(IsolatedTextView tv) {
-        Paint.FontMetricsInt fm = tv.getPaint().getFontMetricsInt();
-        return Math.max(1, Math.max(fm.bottom - fm.top, (int) Math.ceil(tv.getPaint().getFontSpacing())) + 2);
+    public static int computeLockedLineHeightPx(int fmHeightPx, float fontSpacingPx, float textSizePx, float minLineMult) {
+        int metric = Math.max(fmHeightPx, (int) Math.ceil(fontSpacingPx)), target = (int) Math.ceil(Math.max(0f, textSizePx) * Math.max(1f, minLineMult));
+        return Math.max(1, Math.max(metric, target) + 2);
     }
-
-    private static void syncLockedLineHeight(IsolatedTextView tv) {
-        ViewGroup.LayoutParams lp = tv.getLayoutParams();
-        int h = singleLineHeightPx(tv);
+    private static int singleLineHeightPx(IsolatedTextView tv, float minLineMult) {
+        Paint.FontMetricsInt fm = tv.getPaint().getFontMetricsInt();
+        return computeLockedLineHeightPx(fm.bottom - fm.top, tv.getPaint().getFontSpacing(), tv.getTextSize(), minLineMult);
+    }
+    private static void syncLockedLineHeight(IsolatedTextView tv, float minLineMult) {
+        ViewGroup.LayoutParams lp = tv.getLayoutParams(); int h = singleLineHeightPx(tv, minLineMult);
         if (lp != null && lp.height != h) { lp.height = h; tv.setLayoutParams(lp); }
     }
 
@@ -293,11 +299,8 @@ public final class NativeChatChrome {
     public static int resolveRawBannerMode(
         boolean hasError, boolean loadingOlder, boolean loadingInitial, boolean blocksEmpty, boolean closedSession
     ) {
-        if (hasError) return BannerDebounce.MODE_ERROR;
-        if (closedSession) return BannerDebounce.MODE_GONE;
-        if (loadingOlder) return BannerDebounce.MODE_LOADING_OLDER;
-        if (!loadingInitial && blocksEmpty) return BannerDebounce.MODE_EMPTY;
-        return BannerDebounce.MODE_GONE;
+        return ChatTopbarMenu.BannerHelper.resolveRawBannerMode(
+            hasError, loadingOlder, loadingInitial, blocksEmpty, closedSession);
     }
 
     void setHasPendingPerm(boolean pending) { setLiveStatus(pending, liveSnapshot, trackedRunId); }
@@ -323,11 +326,9 @@ public final class NativeChatChrome {
 
         if (pageOverrideId.isEmpty()) {
             boolean closedSession = s.sessionId().isEmpty() && s.title().isEmpty();
-            String nextTitle = closedSession ? "" : (s.title().isEmpty() ? NativeTheme.t("(无标题)") : s.title());
-            if (!nextTitle.equals(lastTitle)) {
-                lastTitle = nextTitle;
-                titleView.setText(nextTitle);
-            }
+            String cleaned = closedSession ? "" : UiSessionTitles.displayTitle(s.title());
+            String nextTitle = closedSession ? "" : (cleaned.isEmpty() ? NativeTheme.t("(无标题)") : cleaned);
+            if (!nextTitle.equals(lastTitle)) { lastTitle = nextTitle; titleView.setText(nextTitle); }
             syncSubtitle(s);
             contextBarView.render(s.contextUsage(), theme, s.liveStreaming());
         }
@@ -371,8 +372,8 @@ public final class NativeChatChrome {
         lastChromeState = null;
     }
 
-    void configureWelcome(Runnable onSetup, Consumer<String> onUrl, Runnable onOpenCommunity) {
-        if (welcomeHelper != null) welcomeHelper.configure(onSetup, onUrl, onOpenCommunity);
+    void configureWelcome(Runnable onSetup, Consumer<String> onUrl) {
+        if (welcomeHelper != null) welcomeHelper.configure(onSetup, onUrl);
     }
     void onRunLifecycleEnded(String kind, boolean aborted, String runId) {
         if (welcomeHelper != null) welcomeHelper.onRunLifecycleEnded(kind, aborted, runId, hasPendingPerm);
@@ -392,11 +393,10 @@ public final class NativeChatChrome {
     void setJumpBottomVisible(boolean v) { jumpBottom.setVisible(v); }
     void setSelectionBarVisible(boolean v) { int n = v ? View.VISIBLE : View.GONE; if (selectionBar.getVisibility() != n) selectionBar.setVisibility(n); }
     void setOnQuoteSelection(Runnable r) { this.onQuoteSelection = r; }
-
+    boolean collapseTopbarMenu() { return topbarMenu.collapse(); }
     void setFilesAction(Runnable a) { topbarMenu.setFileAction(a); }
     void setTerminalAction(Runnable a) { topbarMenu.setTerminalAction(a); }
     void setBrowserAction(Runnable a) { topbarMenu.setBrowserAction(a); }
-    void setPaletteAction(Runnable a) { topbarMenu.setPaletteAction(a); }
     void setFilesOpen(boolean o) { topbarMenu.setFilesOpen(o); }
     void applyTopbarConfig(java.util.List<String> o, java.util.List<String> p, java.util.List<String> f) { topbarMenu.applyConfig(o, p, f); }
     LinearLayout topBar() { return topBar; }
@@ -404,14 +404,8 @@ public final class NativeChatChrome {
     View jumpBottomBtn() { return jumpBottom.button; }
     LinearLayout selectionBar() { return selectionBar; }
     void setWelcomeImeTranslationY(float ty) { if (welcomeHelper != null) welcomeHelper.setImeTranslationY(ty); }
-
-    public static boolean shouldSyncChatSubtitle(String pageOverrideId, boolean hasChromeState) {
-        return hasChromeState && (pageOverrideId == null || pageOverrideId.isEmpty());
-    }
-    void refreshContextBar(ChatState s) {
-        if (destroyed || s == null || !pageOverrideId.isEmpty()) return;
-        contextBarView.render(s.contextUsage(), theme, s.liveStreaming());
-    }
+    public static boolean shouldSyncChatSubtitle(String pageOverrideId, boolean hasChromeState) { return hasChromeState && (pageOverrideId == null || pageOverrideId.isEmpty()); }
+    void refreshContextBar(ChatState s) { if (!destroyed && s != null && pageOverrideId.isEmpty()) contextBarView.render(s.contextUsage(), theme, s.liveStreaming()); }
     void applyChromeTheme(NativeTheme nextTheme) {
         this.theme = nextTheme;
         applyTopbarBackground();
@@ -421,13 +415,14 @@ public final class NativeChatChrome {
         titleView.setTextColor(theme.fg);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(15f));
         titleView.setTypeface(theme.uiBoldTypeface);
-        syncLockedLineHeight(titleView);
+        syncLockedLineHeight(titleView, 1f);
         subDotBg.setColor(theme.okColor);
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(11.5f));
         subtitleView.setTypeface(theme.uiTypeface);
-        syncLockedLineHeight(subtitleView);
-        if (shouldSyncChatSubtitle(pageOverrideId, lastChromeState != null)) syncSubtitle(lastChromeState);
-        else { lastSubColor = !pageOverrideId.isEmpty() ? theme.fgMuted : theme.fgSub; subtitleView.setTextColor(lastSubColor); }
+        syncLockedLineHeight(subtitleView, SUBTITLE_LINE_HEIGHT_MULT);
+        if (shouldSyncChatSubtitle(pageOverrideId, lastChromeState != null)) {
+            renderChrome(lastChromeState);
+        } else { lastSubColor = !pageOverrideId.isEmpty() ? theme.fgMuted : theme.fgSub; subtitleView.setTextColor(lastSubColor); }
 
         syncMenuBtnVisual();
         topbarMenu.applyTheme(nextTheme);
@@ -442,6 +437,9 @@ public final class NativeChatChrome {
         selBg.setColor(theme.tokens.bg3);
         selBg.setCornerRadius(theme.dpF(22f));
         selBg.setStroke(cardStroke, strokeColor);
+        selCopyBtn.setContentDescription(UiCopy.copy());
+        selQuoteBtn.setContentDescription(NativeTheme.t("引用"));
+        selClearBtn.setContentDescription(UiCopy.cancel());
         ThemeIcons.applyTo(selCopyBtn, "ic_copy", theme.accent);
         ThemeIcons.applyTo(selQuoteBtn, "ic_tool_msg", theme.accent);
         ThemeIcons.applyTo(selClearBtn, "ic_close", theme.fgSub);

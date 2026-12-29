@@ -10,6 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.function.Function;
 
@@ -298,9 +299,9 @@ public final class PageDialogs {
                 tv.setText(bodyText == null ? "" : bodyText);
                 dlg.body().addView(tv, new LinearLayout.LayoutParams(MP, WC));
                 if (okLabel == null || okLabel.isEmpty()) {
-                    dlg.addFooterButton(NativeTheme.t("关闭"), "primary", session::cancel);
+                    dlg.addFooterButton(UiCopy.close(), "primary", session::cancel);
                 } else {
-                    dlg.addFooterButton(NativeTheme.t("取消"), "ghost", session::cancel);
+                    dlg.addFooterButton(UiCopy.cancel(), "ghost", session::cancel);
                     dlg.addFooterButton(okLabel, okVariant(danger), session::confirm);
                 }
                 return wrap(dlg);

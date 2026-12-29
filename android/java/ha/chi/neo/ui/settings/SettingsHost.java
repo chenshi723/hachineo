@@ -29,9 +29,6 @@ public interface SettingsHost {
     /** 用系统外部浏览器 / Intent 打开链接（OAuth / GitHub Issue / 外部帮助）。 */
     void openExternalUrl(String url);
 
-    /** 关闭设置并进入左栏常驻导航项编辑模式。 */
-    void editNavPins();
-
     /** 皮肤、深浅模式、强调色、字号或字体变动后立即刷新全局主题。 */
     void onThemePreferenceChanged();
 
@@ -52,6 +49,9 @@ public interface SettingsHost {
 
     /** 启动本地工具包导入选择器（委托 NativeHostBridge.requestPickDevkit）。 */
     void requestPickDevkit();
+
+    /** 启动本地 Codex CLI 离线包导入选择器（委托 NativeHostBridge.requestPickCodex）。 */
+    default void requestPickCodex() {}
 
     /** 请求卸载应用/组件（委托 NativeHostBridge.requestUninstall）。 */
     void requestUninstall(String item);

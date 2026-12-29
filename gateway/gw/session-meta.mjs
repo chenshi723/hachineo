@@ -169,6 +169,81 @@ function sessionKindRecord({ file, size, mtime, ino }) {
   return { size, mtime, ino, kind };
 }
 
+// ── 附件路径标题去噪与最近消息摘要（零额外依赖） ──────────────────────
+const IMG_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|heic|heif|avif|svg|ico)$/i;
+const VID_EXT_RE = /\.(?:mp4|mov|mkv|webm|avi|m4v|3gp)$/i;
+const AUD_EXT_RE = /\.(?:mp3|wav|m4a|aac|ogg|opus|flac)$/i;
+const UPLOAD_STAMP_RE = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})-(.+)$/;
+const GENERIC_MEDIA_STEM_RE = /^(?:img|vid|pxl|dsc|screenshot|screenrecording|screen_recording|photo|image|video|audio|recording|mmexport|wx_camera|file|clip|capture|tmp|temp|attachment|upload|media)[_\-\s0-9a-f]*$|^[0-9a-f\-]{8,}$/i;
+const SINGLE_PATH_WITH_EXT_RE = /^@(\/[^\r\n@]+\.[A-Za-z0-9]{1,8})$/;
+const INLINE_ATTACH_RE = /(?:^|(?<=\s))@(\/[^\s]+)/g;
+
+function stripUploadStamp(name) {
+  const m = UPLOAD_STAMP_RE.exec(name);
+  if (!m) return name;
+  const mo = +m[2], da = +m[3], hh = +m[4], mi = +m[5], ss = +m[6], rest = m[7];
+  if (mo < 1 || mo > 12 || da < 1 || da > 31 || hh > 23 || mi > 59 || ss > 59) return name;
+  if (!rest || !rest.trim() || rest === "." || rest === ".." || rest.startsWith(".")) return name;
+  return rest;
+}
+
+function classifyAttachPath(p) {
+  const trimmed = String(p || "").replace(/[\\/]+$/, "");
+  const slash = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const rawBase = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
+  const base = stripUploadStamp(rawBase);
+  const kind = IMG_EXT_RE.test(base) ? "image" : VID_EXT_RE.test(base) ? "video" : AUD_EXT_RE.test(base) ? "audio" : "file";
+  const dot = base.lastIndexOf(".");
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const generic = !base || GENERIC_MEDIA_STEM_RE.test(stem);
+  return { base, kind, generic };
+}
+
+function parseAttachText(raw) {
+  const s = String(raw || "").trim();
+  if (!s.includes("@/")) return { attaches: [], rest: s };
+  const single = SINGLE_PATH_WITH_EXT_RE.exec(s);
+  if (single) return { attaches: [classifyAttachPath(single[1])], rest: "" };
+  const attaches = [];
+  const rest = s.replace(INLINE_ATTACH_RE, (_, p) => {
+    attaches.push(classifyAttachPath(p));
+    return " ";
+  }).replace(/\s+/g, " ").trim();
+  return { attaches, rest };
+}
+
+function attachKindsSummary(attaches) {
+  if (!attaches.length) return "";
+  const seen = new Set(), labels = [];
+  const map = { image: "图片", video: "视频", audio: "音频", file: "文件" };
+  for (const a of attaches) {
+    if (!seen.has(a.kind)) { seen.add(a.kind); labels.push(map[a.kind]); }
+  }
+  return labels.join(" · ");
+}
+
+export function extractAttachmentSummary(raw) {
+  const { attaches } = parseAttachText(raw);
+  return attachKindsSummary(attaches);
+}
+
+export function denoiseAttachmentTitle(raw) {
+  const flat = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!flat) return "";
+  if (!flat.includes("@/")) return flat.slice(0, 90);
+  const { attaches, rest } = parseAttachText(flat);
+  if (!attaches.length) return flat.slice(0, 90);
+  if (rest) return rest.slice(0, 90);
+  if (attaches.length === 1) {
+    const a = attaches[0];
+    if (!a.generic && a.base) return a.base.slice(0, 90);
+    const singleMap = { image: "图片附件", video: "视频附件", audio: "音频附件", file: "文件附件" };
+    return singleMap[a.kind] || "文件附件";
+  }
+  const kinds = attachKindsSummary(attaches);
+  return kinds ? (kinds.includes("·") ? kinds : `${kinds}附件`) : "文件附件";
+}
+
 /** st：调用方已经 stat 过就传进来。缓存带上 size/mtime/inode：同尺寸原地改写、删消息重写也能察觉（200-15-08） */
 export function peekSession(file, st = null) {
   let cur = st;
@@ -213,7 +288,7 @@ function peekSessionRaw(file) {
     // read 抛错（比如路径是目录 → EISDIR）时也要关 fd；以前关闭在 try 里，列表每刷一次漏一个
     if (fd != null) try { fs.closeSync(fd); } catch { /* 关闭句柄失败时忽略，避免掩盖主流程 */ }
   }
-  title = firstMsg.replace(/\s+/g, " ").trim().slice(0, 90);
+  title = denoiseAttachmentTitle(firstMsg);
   return { title: title || "(无标题)", cwd, created, entrypoint };
 }
 
@@ -287,11 +362,11 @@ export function listSessions(limit = 150) {
   const seenIds = new Set(found.map((s) => s.id));
   const liveExtra = [];
   for (const r of runList()) {
-    if (!r || r.ended || r.sched || !r.sessionId || seenIds.has(r.sessionId)) continue;
+    if (!r || r.ended || !r.sessionId || seenIds.has(r.sessionId)) continue;
     seenIds.add(r.sessionId);
     const cwd = r.cwd || CFG.workspace;
     const ts = r.startedAt || Date.now();
-    const fallbackTitle = String(r.text || "").replace(/\s+/g, " ").trim().slice(0, 90) || "(无标题)";
+    const fallbackTitle = denoiseAttachmentTitle(r.text) || "(无标题)";
     liveExtra.push({
       id: r.sessionId,
       misc: false,
@@ -331,6 +406,30 @@ export function findSessionFile(id, cwd) {
     if (fs.existsSync(full)) return { file: full, project: d.name };
   }
   return null;
+}
+
+/** 检测会话文件在项目目录中的可见状态（present / missing / unreadable）：
+ *  与 existsSync 不同，项目子目录权限异常或 IO 报错返回 unreadable，绝不把读错当已删（R3-M01）。 */
+export function sessionFilePresence(id) {
+  if (typeof id !== "string" || !SID_RE.test(id)) return "missing";
+  let dirs;
+  try { dirs = fs.readdirSync(PATHS.projects, { withFileTypes: true }); }
+  catch { return "unreadable"; }
+  let result = "missing";
+  for (const dir of dirs) {
+    if (!dir.isDirectory()) continue;
+    const file = path.join(PATHS.projects, dir.name, id + ".jsonl");
+    try {
+      const st = fs.statSync(file, { throwIfNoEntry: false });
+      if (!st) continue;
+      if (!st.isFile()) { result = "unreadable"; continue; }
+      fs.accessSync(file, fs.constants.R_OK);
+      return "present";
+    } catch (e) {
+      if (e.code !== "ENOENT") result = "unreadable";
+    }
+  }
+  return result;
 }
 
 // ── 彻底删除联动清理同步端口（由组装端 server.mjs 注入书签与会话模型清理回调，切掉 sessionops -> bookmarks/sessmodel 动态回边） ──

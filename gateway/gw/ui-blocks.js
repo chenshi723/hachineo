@@ -1578,6 +1578,10 @@ function itemsToBlocks(items, opts) {
   var cwd = String(o.cwd || ""), live = !!o.live;
   var assistantName = (typeof o.assistantName === "string" && o.assistantName.trim()) ? o.assistantName.trim() : ((typeof o.appName === "string" && o.appName.trim()) ? o.appName.trim() : "");
   var agentsList = Array.isArray(o.agents) ? o.agents : [], bgList = Array.isArray(o.bgList) ? o.bgList : [], list = Array.isArray(items) ? items : [];
+  var orphanMap = null;
+  if (o.orphanHeads && typeof o.orphanHeads.forEach === "function") {
+    o.orphanHeads.forEach(function (v) { if (v) { if (!orphanMap) orphanMap = Object.create(null); orphanMap[String(v)] = true; } });
+  }
 
   // 第一遍收集本页内的 tool_result 与 ag_mark，同时记录跨页孤儿结果供前页回填
   var pageResults = {}, usedToolIds = {}, pageAgMarks = [];
@@ -1648,61 +1652,56 @@ function itemsToBlocks(items, opts) {
   }
 
   var blocks = [], msgSeq = 0, curMsgId = null, curRole = null, curHeaderBlock = null;
-  var curBodyIdx = 0, curCopyParts = [], curMsgInterrupted = false, pendingTools = [], toolGroupSeq = 0;
+  var curBodyIdx = 0, curCopyParts = [], curMsgInterrupted = false, pendingTools = [], toolGroupSeq = 0, curEvUuid = "";
   var wroteMap = Object.create(null);
-
-  function applyItemDuration(it) {
-    if (curHeaderBlock && curHeaderBlock.role === "assistant" && typeof it.durationMs === "number" && Number.isFinite(it.durationMs) && it.durationMs > 0) {
-      curHeaderBlock.badge = "用时 " + fmtDur(it.durationMs, true);
-    }
-  }
-
-  function applyItemInterrupted(it) {
-    if (it && it.interrupted) curMsgInterrupted = true;
-  }
-
+  function itemEvUuid(it) { return (it && (it.eventUuid || it.uuid)) ? String(it.eventUuid || it.uuid) : ""; }
+  function applyItemDuration(it) { if (curHeaderBlock && curHeaderBlock.role === "assistant" && typeof it.durationMs === "number" && Number.isFinite(it.durationMs) && it.durationMs > 0) curHeaderBlock.badge = "用时 " + fmtDur(it.durationMs, true); }
+  function applyItemInterrupted(it) { if (it && it.interrupted) curMsgInterrupted = true; }
   function flushTools() {
     if (!pendingTools.length) return;
-    var firstId = pendingTools[0].id || ("g" + (toolGroupSeq++));
-    blocks.push(makeToolGroupBlock(curMsgId + ":tg:" + firstId, curMsgId, curRole || "assistant", pendingTools, null));
+    blocks.push(makeToolGroupBlock(curMsgId + ":tg:" + (pendingTools[0].id || ("g" + (toolGroupSeq++))), curMsgId, curRole || "assistant", pendingTools, null));
     pendingTools = [];
   }
-
   function closeMessage() {
     if (!curMsgId) return;
     flushTools();
-    if (curMsgInterrupted) {
-      blocks.push(makeNoteBlock(curMsgId + ":incomplete", curMsgId, "note", "incomplete", "incomplete", "已中断"));
-    }
+    if (curMsgInterrupted) blocks.push(makeNoteBlock(curMsgId + ":incomplete", curMsgId, "note", "incomplete", "incomplete", "已中断"));
     blocks.push(makeMsgFooterBlock(curMsgId, curRole, curCopyParts.join("\n\n")));
-    curMsgId = null;
-    curRole = null;
-    curHeaderBlock = null;
-    curBodyIdx = 0;
-    curCopyParts = [];
-    curMsgInterrupted = false;
+    curMsgId = null; curRole = null; curHeaderBlock = null; curBodyIdx = 0; curCopyParts = []; curMsgInterrupted = false; curEvUuid = "";
   }
-
-  function openMessage(role, uuid) {
-    if (curRole === role && curMsgId && role === "assistant") return;
-    closeMessage();
-    msgSeq++;
-    curRole = role;
-    curMsgId = uuid ? (role.charAt(0) + ":" + uuid) : (pageKey + ":m" + msgSeq);
-    curBodyIdx = 0;
-    curCopyParts = [];
-    curMsgInterrupted = false;
-    var hdr = makeMsgHeaderBlock(curMsgId, role, "", false, assistantName);
-    curHeaderBlock = hdr;
-    blocks.push(hdr);
+  function findTurnAssistantUuid(startIdx) {
+    var startUid = itemEvUuid(list[startIdx]);
+    for (var j = startIdx; j < list.length; j++) {
+      var it = list[j];
+      if (!it || typeof it !== "object") continue;
+      if (it.role === "user" || it.role === "system" || it.role === "note") break;
+      var jUid = itemEvUuid(it);
+      if (j > startIdx && (it.orphanHead || (orphanMap && jUid && orphanMap[jUid] && jUid !== startUid))) break;
+      if (it.role !== "assistant") continue;
+      if (it.compact || (!it.interrupted && /^上下文已压缩[：（]/.test(String(it.text || "").trim()))) break;
+      if (it.uuid) return it.uuid;
+    }
+    return null;
+  }
+  function openMessage(role, uuid, startIdx) {
+    var itemAt = typeof startIdx === "number" ? list[startIdx] : null;
+    var evUid = itemAt ? itemEvUuid(itemAt) : (uuid ? String(uuid) : "");
+    var orphanSplit = role === "assistant" && (Boolean(itemAt && itemAt.orphanHead) || Boolean(orphanMap && evUid && orphanMap[evUid] && evUid !== curEvUuid));
+    if (curRole === role && curMsgId && role === "assistant" && !orphanSplit) { if (evUid) curEvUuid = evUid; return; }
+    closeMessage(); msgSeq++; curRole = role; curEvUuid = evUid;
+    var resolvedUuid = uuid || (role === "assistant" && typeof startIdx === "number" ? findTurnAssistantUuid(startIdx) : null);
+    curMsgId = resolvedUuid ? (role.charAt(0) + ":" + resolvedUuid) : (pageKey + ":m" + msgSeq);
+    curBodyIdx = 0; curCopyParts = []; curMsgInterrupted = false;
+    blocks.push(curHeaderBlock = makeMsgHeaderBlock(curMsgId, role, "", false, assistantName));
   }
 
   for (var idx = 0; idx < list.length; idx++) {
     var item = list[idx];
     if (!item || typeof item !== "object") continue;
-
-    if (item.role === "tool_result") continue;
-
+    if (item.role === "tool_result") {
+      if (item.orphanHead || (orphanMap && itemEvUuid(item) && orphanMap[itemEvUuid(item)])) closeMessage();
+      continue;
+    }
     if (item.role === "note") {
       closeMessage();
       var noteId = pageKey + ":n" + idx;
@@ -1712,7 +1711,7 @@ function itemsToBlocks(items, opts) {
     }
 
     if (item.role === "hookctx") {
-      openMessage("assistant", item.uuid || null);
+      openMessage("assistant", item.uuid || null, idx);
       flushTools();
       applyItemDuration(item);
       applyItemInterrupted(item);
@@ -1736,7 +1735,7 @@ function itemsToBlocks(items, opts) {
 
     if (item.role === "thinking") {
       if (!String(item.text || "").length) continue;
-      openMessage("assistant", item.uuid || null);
+      openMessage("assistant", item.uuid || null, idx);
       applyItemDuration(item);
       applyItemInterrupted(item);
       pendingTools.push(makeThinkingEntry("think_" + idx, item.text, "done", 1600));
@@ -1745,7 +1744,7 @@ function itemsToBlocks(items, opts) {
 
     if (item.role === "tool_use") {
       noteWrote(wroteMap, item.name, item.input);
-      openMessage("assistant", item.uuid || null);
+      openMessage("assistant", item.uuid || null, idx);
       applyItemDuration(item);
       applyItemInterrupted(item);
       var tid = String(item.id || ("t_" + idx));
@@ -1763,7 +1762,7 @@ function itemsToBlocks(items, opts) {
     }
 
     if (item.role === "ag_mark") {
-      openMessage("assistant", item.uuid || null);
+      openMessage("assistant", item.uuid || null, idx);
       flushTools();
       applyItemDuration(item);
       applyItemInterrupted(item);
@@ -1787,7 +1786,7 @@ function itemsToBlocks(items, opts) {
         blocks.push(makeNoteBlock(cmpNoteId, cmpNoteId, "note", "compact", "compact", aText.trim()));
         continue;
       }
-      openMessage("assistant", item.uuid || null);
+      openMessage("assistant", item.uuid || null, idx);
       flushTools();
       applyItemDuration(item);
       applyItemInterrupted(item);

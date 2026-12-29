@@ -305,7 +305,12 @@ public final class PageShellKit {
             Item(String id, TextView v) { this.id = id; this.view = v; }
         }
         public FilterChipStrip(Context ctx, NativeTheme t) { super(ctx); applyTheme(t); }
-        public void setChips(List<ChipSpec> chips) { row.removeAllViews(); items.clear(); if (chips != null) for (ChipSpec cs : chips) addChip(cs.id(), cs.label(), cs.count()); syncAll(); }
+        public void setChips(List<ChipSpec> chips) {
+            row.removeAllViews();
+            items.clear();
+            if (chips != null) for (ChipSpec cs : chips) addChip(cs.id(), cs.label(), cs.count());
+            syncAll();
+        }
         public void addChip(String id, String label, int count) {
             if (theme == null) return;
             TextView tv = uiTv(getContext(), theme, 13f, false, theme.fgSub);
@@ -466,7 +471,8 @@ public final class PageShellKit {
             }
             int ph = t.dp(small ? 10 : 15), pv = t.dp(small ? 5 : 9);
             boolean solid = "primary".equals(v) || "danger".equals(v);
-            int pressTarget = solid ? ((r.isCrispMono() && !t.dark) || t.dark ? Color.WHITE : Color.BLACK) : t.fg;
+            int pressTarget = solid ? ((r.isCrispMono() && !t.dark) || t.dark
+                ? ha.chi.neo.ui.theme.UiColorTokens.INK_WHITE : ha.chi.neo.ui.theme.UiColorTokens.INK_PURE_BLACK) : t.fg;
             int pressBg = SkinRules.mixColors(bg, pressTarget, solid ? 0.86f : 0.90f);
             float rad = t.dpF(SkinPageMetrics.buttonCornerDp(r, small));
             int strokePx = stroke != 0 ? t.borderPx(1f) : 0;

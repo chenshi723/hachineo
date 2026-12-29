@@ -122,7 +122,7 @@ export function acpAgentMsgOk(cwd, sessionId, { mid, ok, err }) {
       ok: !!ok, ...(ok ? {} : { err: clip(String(err || ""), 120) }) }) + "\n");
   } catch (e) { logAgentBookIoErr("msg_ok", e); }
 }
-export function acpAgentDone(cwd, sessionId, { id, dir, name, status, why, report }) {
+export function acpAgentDone(cwd, sessionId, { id, dir, name, status, why, report, convId = null, logPath = null }) {
   if (!cwd || !sessionId || !id) return null;
   try {
     const d = agentsDir(cwd, sessionId);
@@ -131,11 +131,15 @@ export function acpAgentDone(cwd, sessionId, { id, dir, name, status, why, repor
     if (dir && report) {
       fs.mkdirSync(dir, { recursive: true });
       file = path.join(dir, "report.md");
-      try { if (fs.existsSync(file)) fs.renameSync(file, path.join(dir, "report.prev.md")); } catch {}
+      try { if (fs.existsSync(file)) fs.renameSync(file, path.join(dir, "report.prev.md")); } catch (e) { log(`[agents] 备份旧报告失败：${e?.message || e}`); }
       fs.writeFileSync(file, `# ${name || "agent"}\n\n${String(report).slice(0, 20000)}\n`);
     }
-    fs.appendFileSync(path.join(d, "index.jsonl"), JSON.stringify({ at: Date.now(), k: "done", id: String(id),
-      status, why: clip(String(why || ""), WHY_MAX), file }) + "\n");
+    fs.appendFileSync(path.join(d, "index.jsonl"), JSON.stringify({
+      at: Date.now(), k: "done", id: String(id),
+      status, why: clip(String(why || ""), WHY_MAX), file,
+      ...(convId ? { convId: String(convId) } : {}),
+      ...(logPath ? { logPath: String(logPath) } : {}),
+    }) + "\n");
     return file;
   } catch (e) { logAgentBookIoErr("done", e); return null; }
 }
@@ -144,7 +148,7 @@ export function acpAgentDone(cwd, sessionId, { id, dir, name, status, why, repor
 export function putAgentNote(cwd, sessionId, text) {
   if (!cwd || !sessionId || !text) return;
   const f = path.join(agentsDir(cwd, sessionId), NOTE);
-  try { let cur = ""; try { cur = fs.readFileSync(f, "utf8"); } catch {} fs.writeFileSync(f, text.trim() + "\n" + cur); } catch {}
+  try { let cur = ""; try { cur = fs.readFileSync(f, "utf8"); } catch (e) { if (e?.code !== "ENOENT") log(`[agents] 读取既有便签失败：${e?.message || e}`); } fs.writeFileSync(f, text.trim() + "\n" + cur); } catch (e) { log(`[agents] 写入代理便签失败：${e?.message || e}`); }
 }
 
 /** 翻历史时补齐：派出了、没有结束记录、眼下也不在跑的，按已停止算（旧版网关被停时没补记录；网关被杀时也来不及记） */
@@ -200,7 +204,7 @@ function backfillScan(sessionFile, sub, names) {
         // 结果正文里出现的同样字样是转义过的（\"type\"），不会误中
         if (l.includes('"type":"assistant"') && l.includes('"type":"text"')) textLine = l;
       });
-    } catch {}
+    } catch (e) { if (e?.code !== "ENOENT") log(`[agents] 扫描子代理日志尾行失败：${e?.message || e}`); }
     const lastEv = lastLine ? parse(lastLine) : null, textEv = textLine ? parse(textLine) : null;
     let lastText = "";
     if (textEv?.type === "assistant") for (const c of textEv.message?.content || []) if (c.type === "text" && c.text) lastText = c.text;
@@ -211,7 +215,7 @@ function backfillScan(sessionFile, sub, names) {
     let m; try { m = JSON.parse(fs.readFileSync(path.join(sub, n), "utf8")); } catch { continue; }
     const id = n.replace(/^agent-/, "").replace(/\.meta\.json$/, "");
     const f = path.join(sub, n.replace(/\.meta\.json$/, ".jsonl"));
-    let at = 0; try { const st = fs.statSync(f); at = Math.floor(st.birthtimeMs || st.mtimeMs || 0); } catch {}
+    let at = 0; try { const st = fs.statSync(f); at = Math.floor(st.birthtimeMs || st.mtimeMs || 0); } catch { /* 对应 jsonl 尚未落盘时时间记 0 */ }
     agents.push({ id, m, f, at });
   }
   agents.sort((a, b) => a.at - b.at);

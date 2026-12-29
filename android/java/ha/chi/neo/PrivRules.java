@@ -183,7 +183,7 @@ final class PrivRules {
     private static final Pattern DUMP_ACT = Pattern.compile(
         "(?:set|unplug|reset|enable|disable|whitelist|tempwhitelist|temp|except-idle-whitelist|sys-whitelist|force|unforce|step"
         + "|deep|light|screen|charging|motion|run|trigger|schedule|cancel|send|post|toggle|noredact"
-        + "|put|delete|clear|add|remove|kill|start|stop|suspend|unsuspend)(?:[-_].*)?|\\+.*", Pattern.CASE_INSENSITIVE);
+        + "|put|delete|clear|add|remove|kill|start|stop|suspend|unsuspend)(?:[-_=].*)?|\\+.*", Pattern.CASE_INSENSITIVE);
 
     // 这些服务的输出本身就是隐私：账户、最近位置、剪贴板、通知内容、无障碍状态、短信与通话（10-31 三轮复核）
     private static final Set<String> DUMP_PRIVATE = new HashSet<>(Arrays.asList(
@@ -216,19 +216,27 @@ final class PrivRules {
             case "wm": return a.size() == 1 && ("size".equals(sub) || "density".equals(sub));
             case "am": return AM_OK.contains(sub);
             case "dumpsys": {
-                // 不带服务名就是把全部服务（剪贴板、账户、Wi-Fi…）一起转出来：dumpsys、dumpsys -t 10、dumpsys --proto 都是；
-                // --skip 是「除了这几个全转」（11-01 独立审查中-1 及 DeepSeek 复核）
+                // 不带服务名就是把全部服务（剪贴板、账户、Wi-Fi…）一起转出来；
+                // AOSP dumpsys 用 getopt_long 支持长选项缩写（如 --sk / --pri），因此服务名前仅放行精确白名单选项，其余 -* 一律拦截
                 String svc = null;
-                for (int i = 0; i < a.size() && svc == null; i++) {
+                int svcIdx = -1;
+                for (int i = 0; i < a.size(); i++) {
                     String x = a.get(i);
-                    if (x.equals("--skip")) return false;
-                    if (x.equals("-t") || x.equals("-T") || x.equals("--priority")) { i++; continue; }
-                    if (!x.startsWith("-")) svc = x;
+                    if (x.equals("-t") || x.equals("-T")) {
+                        if (i + 1 >= a.size() || !a.get(i + 1).matches("\\d{1,6}")) return false;
+                        i++;
+                        continue;
+                    }
+                    if (x.equals("--proto") || x.equals("--pid") || x.equals("--thread")) continue;
+                    if (x.startsWith("-")) return false;
+                    svc = x;
+                    svcIdx = i;
+                    break;
                 }
-                if (svc == null) return false;
-                // 服务名前面能夹选项（dumpsys -t 10 clipboard、--proto account）：哪个位置出现都算（10-31 四轮复核）
-                for (String x : a) { String l = x.toLowerCase(Locale.ROOT); if (DUMP_PRIVATE.contains(l) || l.startsWith("wifi")) return false; }   // wifiaware / wifip2p 等同族
-                for (int i = 1; i < a.size(); i++) if (DUMP_ACT.matcher(a.get(i).replaceFirst("^-+", "")).matches()) return false;
+                if (svc == null || svc.isEmpty()) return false;
+                // 服务名与参数出现隐私服务名一律拦（wifiaware / wifip2p 等同族一并拦截）
+                for (String x : a) { String l = x.toLowerCase(Locale.ROOT); if (DUMP_PRIVATE.contains(l) || l.startsWith("wifi")) return false; }
+                for (int i = svcIdx + 1; i < a.size(); i++) if (DUMP_ACT.matcher(a.get(i).replaceFirst("^-+", "")).matches()) return false;
                 return true;
             }
             case "grep": case "egrep":

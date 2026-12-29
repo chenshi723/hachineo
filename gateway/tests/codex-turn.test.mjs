@@ -669,7 +669,7 @@ describe("codex-turn.mjs (L2)", () => {
     }
   });
 
-  it("Audit P0-6 & P1-10: non-interactive runs (auto=idle/autocompact, sched=true) clamp bypassPermissions, and MCP guard catches brace-obfuscated .env", async () => {
+  it("Audit P0-6 & P1-10: non-interactive runs (auto=idle/autocompact, unattended=true) clamp bypassPermissions, and MCP guard catches brace-obfuscated .env", async () => {
     const ws = mkTmp("codex-audit-p06-");
     const makeRunDisp = (runObj, asked = []) => makeApprovalDispatcher({
       shard: { epoch: 21, pendingApprovalCount: 0 },
@@ -684,8 +684,8 @@ describe("codex-turn.mjs (L2)", () => {
       askPermission: async (req) => { asked.push(req); return { behavior: "allow" }; },
     });
 
-    // P0-6: auto="idle", auto="autocompact", sched=true MUST behave as non-interactive (clamp bypass -> auto, decline patch/MCP)
-    for (const [label, runObj] of [["auto:idle", { auto: "idle" }], ["auto:autocompact", { auto: "autocompact" }], ["sched:true", { sched: true }]]) {
+    // P0-6: auto="idle", auto="autocompact", unattended=true MUST behave as non-interactive (clamp bypass -> auto, decline patch/MCP)
+    for (const [label, runObj] of [["auto:idle", { auto: "idle" }], ["auto:autocompact", { auto: "autocompact" }], ["unattended:true", { unattended: true }]]) {
       const disp = makeRunDisp(runObj);
       for (const cmd of ["bash -c 'echo hi'", "curl https://example.com", "python3 script.py"]) {
         const res = await disp("item/commandExecution/requestApproval", { itemId: `ni-${label}`, command: cmd });
@@ -721,7 +721,7 @@ describe("codex-turn.mjs (L2)", () => {
       assert.equal(asked[0].isHumanCheckpoint, true, `MCP brace path must set isHumanCheckpoint: ${badPath}`);
       assert.equal(asked[0].hasAlways, false, `MCP brace path must forbid hasAlways: ${badPath}`);
 
-      const unattRes = await makeRunDisp({ sched: true })("item/mcpToolCall/requestApproval", {
+      const unattRes = await makeRunDisp({ unattended: true })("item/mcpToolCall/requestApproval", {
         itemId: "mcp-brace-ni",
         server: "fs", tool: "read_file", arguments: { path: badPath },
       });
@@ -864,6 +864,69 @@ describe("codex-turn.mjs (L2)", () => {
         assert.deepEqual(r, { decision: "accept" }, `${cmd} must auto-accept in ${m}`);
         assert.equal(asked.length, afterWriteAsk, `${cmd} must not prompt in ${m}`);
       }
+    }
+  });
+
+  it("handshake interrupt before turn/start resolves immediately with promptSent=false and closes hung client", async () => {
+    const ws = mkTmp("codex-hs-abort-");
+    // 1. Already-aborted run returns promptSent=false immediately
+    const preAborted = await runCodexTurn({
+      cwd: ws, prompt: "早停消息", model: "gpt-5.4",
+      run: { id: "r-codex-pre-abort", aborted: true },
+      emit: () => {},
+    });
+    assert.equal(preAborted.ok, false);
+    assert.equal(preAborted.interrupted, true);
+    assert.equal(preAborted.promptSent, false);
+
+    // 2. Hung threadResume interrupted via cancelCodex resolves immediately (no 10s forceEnd swallow)
+    let closeCalls = 0;
+    let resumeStarted;
+    const resumeStartedP = new Promise((r) => { resumeStarted = r; });
+    const pool = createCodexPool({
+      shardsBaseDir: mkTmp("codex-hs-abort-pool-"),
+      clientFactory: () => {
+        let closed = false;
+        let handlers = {};
+        return {
+          get closed() { return closed; },
+          isAlive: () => !closed,
+          async initialize() { return { userAgent: "mock" }; },
+          setHandlers(h) { handlers = { ...handlers, ...h }; },
+          async threadResume() {
+            resumeStarted();
+            return new Promise(() => {}); // simulates hung network RPC
+          },
+          close(opts) {
+            closeCalls++;
+            closed = true;
+            if (opts?.immediate) handlers.onClose?.({ code: null, signal: "SIGKILL" });
+          },
+        };
+      },
+    });
+    const emitted = [];
+    const run = { id: "r-codex-hs-abort", aborted: false, ended: false };
+    try {
+      const t0 = Date.now();
+      const turnP = runCodexTurn({
+        cwd: ws, sessionId: "thr_hung_resume", prompt: "握手期手停不能吞掉这条消息", model: "gpt-5.4",
+        provider: { id: "codex-openai", apiKey: "sk-test" }, apiKey: "sk-test",
+        run, pool, emit: (e) => emitted.push(e),
+      });
+      await resumeStartedP;
+      run.aborted = true;
+      run.cancelCodex?.();
+      const res = await turnP;
+      const dt = Date.now() - t0;
+      assert.ok(dt < 1000, `握手期手停应立即返回而非等 10s forceEnd，实际耗时 ${dt}ms`);
+      assert.equal(res.ok, false);
+      assert.equal(res.interrupted, true);
+      assert.equal(res.promptSent, false);
+      assert.ok(closeCalls >= 1, "握手期手停须主动关闭卡住的底层客户端");
+      assert.equal(emitted.some((e) => e.type === "error"), false, "正常手停不应广播伪造的 error 帧");
+    } finally {
+      pool.closeAll({ immediate: true });
     }
   });
 });

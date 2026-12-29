@@ -13,7 +13,6 @@ const { routeQueue, QUEUE } = await import("../gw/queue.mjs");
 const { lostProvider } = await import("../gw/run.mjs");
 const { setSessModel, clearSessModel, sessLostProvider } = await import("../gw/sessmodel.mjs");
 const { PROVIDER } = await import("../gw/providers.mjs");
-const { _schedForTest: S } = await import("../gw/sched.mjs");
 
 const srv = http.createServer(async (req, res) => { const u = new URL(req.url, "http://x"); if ((await routeQueue(req, res, u, u.pathname)) === NEXT) res.writeHead(404).end(); });
 await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
@@ -55,18 +54,6 @@ test("起跑时再挡一次：定时任务指定的 / 项目默认的那家不�
   assert.match(lostProvider({}, null, { provider: "zz-proj-gone" }), /项目默认/);
   assert.equal(lostProvider({}, null, {}), "", "什么都没指定：照常用全局");
   assert.equal(lostProvider({ pin: { provider: PROVIDER.id } }, null, {}), "");
-});
-
-test("定时任务指定的接口删了：到点跳过并通知，不换成全局默认那家跑", async () => {
-  const t = { id: "pg-" + Date.now(), name: "pg", prompt: "做事", on: true, freq: { kind: "once" }, nextAt: null, busy: "run", session: "new", lastSid: null, projectId: null, perm: "read", provider: "zz-gone" };
-  S.DB.tasks.push(t);
-  try {
-    const it = await S.fire(t, { reason: "manual" });
-    assert.equal(it, undefined);
-    const last = S.runlog().filter((r) => r.taskId === t.id).pop();
-    assert.equal(last.st, "skip");
-    assert.match(last.msg, /接口已经删掉了/);
-  } finally { S.DB.tasks = S.DB.tasks.filter((x) => x !== t); }
 });
 
 test("已下线的旧预设与旧自定义 id 会平滑迁回 antigravity（不 409），但未知拼写仍 409 拦截", async () => {

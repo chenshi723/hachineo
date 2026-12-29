@@ -11,6 +11,8 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.ExtCoreModels;
 import ha.chi.neo.ui.net.NativeExtClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiColorTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -42,6 +44,7 @@ final class ExtPluginsSkillsHelper {
         private final PageShellKit.CardList list;
         private final Set<String> busy = new HashSet<>();
         private int seq;
+        private boolean loaded;
         private String filter = "", err = "";
         private List<ExtCoreModels.PluginItem> items = List.of();
         private List<PageShellKit.FilterChipStrip.ChipSpec> lastChips = List.of();
@@ -62,7 +65,7 @@ final class ExtPluginsSkillsHelper {
         }
 
         LinearLayout root() { return root; }
-        int count() { return items.size(); }
+        int count() { return loaded ? items.size() : -1; }
         void onLeave() { seq++; }
         void syncStaticCopy() { header.setTitle(NativeTheme.t("插件")); }
 
@@ -87,6 +90,7 @@ final class ExtPluginsSkillsHelper {
                         return;
                     }
                     err = "";
+                    loaded = true;
                     items = r.items();
                     render();
                     page.syncSummaryAndChrome();
@@ -123,11 +127,11 @@ final class ExtPluginsSkillsHelper {
                 if (!meta.isEmpty()) ExtPageHelper.addLine(row, t, 12f, t.tokens.fg3Decor, String.join(" · ", meta), 2);
                 ExtPageHelper.WrapRow acts = new ExtPageHelper.WrapRow(ctx, t.dp(6), t.dp(6));
                 boolean dis = busy.contains(p.id());
-                ExtPageHelper.addActBtn(acts, ctx, t, p.enabled() ? NativeTheme.t("停用") : NativeTheme.t("启用"), "ghost", !dis,
+                ExtPageHelper.addActBtn(acts, ctx, t, p.enabled() ? UiCopy.disable() : UiCopy.enable(), "ghost", !dis,
                     () -> runOp(p.enabled() ? "disable" : "enable", p.id()));
-                ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("卸载"), "ghost", !dis,
-                    () -> page.showConfirm(NativeTheme.t("卸载"), NativeTheme.f("卸载插件 {0}？", p.id()),
-                        NativeTheme.t("卸载"), "danger", () -> runOp("uninstall", p.id())));
+                ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.uninstall(), "ghost", !dis,
+                    () -> page.showConfirm(UiCopy.uninstall(), NativeTheme.f("卸载插件 {0}？", p.id()),
+                        UiCopy.uninstall(), "danger", () -> runOp("uninstall", p.id())));
                 row.addView(acts, ExtPageHelper.llp(MP, WC, 0, t.dp(6), 0, 0));
                 list.addRow(row);
             }
@@ -137,12 +141,12 @@ final class ExtPluginsSkillsHelper {
         private void runOp(String op, String id) {
             if (!busy.add(id)) return;
             render();
-            page.runIo(() -> {
+            page.runActionIo(() -> {
                 NativeExtClient.OpResult r = NativeExtClient.pluginAction(page.appCtx, op, id);
                 page.postUi(() -> {
                     busy.remove(id);
-                    page.toast(r.ok() ? NativeTheme.t("完成") : NativeTheme.f("失败：{0}", r.message()));
-                    if (r.ok()) page.onMutated("/api/ext/plugins/" + op);
+                    page.toast(r.ok() ? UiCopy.done() : UiCopy.failed(r.message()));
+                    if (r.ok()) { page.onMutated("/api/ext/plugins/" + op); page.onRelatedMutated("plugin"); }
                     load();
                 });
             }, () -> { busy.remove(id); render(); });
@@ -158,7 +162,7 @@ final class ExtPluginsSkillsHelper {
     static int renderSkillRows(
         Context ctx, NativeTheme theme, PageShellKit.CardList skillList,
         List<ExtCoreModels.SkillItem> skills, String skillFilter,
-        Set<String> skillBusy, boolean zh, SkillRowActions actions
+        Set<String> skillBusy, boolean readOnlyStale, boolean zh, SkillRowActions actions
     ) {
         int shown = 0;
         for (ExtCoreModels.SkillItem s : skills) {
@@ -169,13 +173,14 @@ final class ExtPluginsSkillsHelper {
             ExtPageHelper.WrapRow head = new ExtPageHelper.WrapRow(ctx, theme.dp(6), theme.dp(4));
             head.addView(ExtPageHelper.tv(ctx, theme, 14.5f, true, theme.fg, s.name()));
             String mode = s.normalizedMode();
-            if (!"on".equals(mode)) {
+            boolean isCodex = NativeTheme.isCodex();
+            if (isCodex && !"on".equals(mode)) {
                 head.addView(new PageShellKit.StatusPill(
                     ctx, theme, "off".equals(mode) ? "warn" : "acc", ExtPageHelper.skillModeLabel(mode), false));
             }
             if (s.readonly()) {
                 head.addView(new PageShellKit.StatusPill(
-                    ctx, theme, "neutral", s.source().isEmpty() ? NativeTheme.t("只读") : s.source(), false));
+                    ctx, theme, "neutral", skillSourceLabel(s.source()), false));
             }
             row.addView(head, new LinearLayout.LayoutParams(MP, WC));
             String desc = s.orphan()
@@ -186,20 +191,33 @@ final class ExtPluginsSkillsHelper {
                 dv.setMaxLines(3);
                 dv.setEllipsize(TextUtils.TruncateAt.END);
             }
-            if (!s.readonly()) {
+            boolean canToggle = isCodex && !s.orphan() && s.toggleable();
+            boolean canDelete = s.deletable();
+            if (canToggle || canDelete) {
                 ExtPageHelper.WrapRow acts = new ExtPageHelper.WrapRow(ctx, theme.dp(6), theme.dp(6));
-                boolean dis = skillBusy.contains(s.dir());
-                if (!s.orphan()) {
+                boolean dis = readOnlyStale || skillBusy.contains(s.dir());
+                if (canToggle) {
                     ExtPageHelper.addActBtn(
                         acts, ctx, theme, ExtPageHelper.skillModeLabel(mode) + " ▾", "ghost", !dis,
                         () -> actions.onPickMode(s));
                 }
-                ExtPageHelper.addActBtn(acts, ctx, theme, NativeTheme.t("删除"), "ghost", !dis, () -> actions.onDelete(s));
+                if (canDelete) {
+                    ExtPageHelper.addActBtn(acts, ctx, theme, UiCopy.delete(), "ghost", !dis, () -> actions.onDelete(s));
+                }
                 row.addView(acts, ExtPageHelper.llp(MP, WC, 0, theme.dp(6), 0, 0));
             }
             skillList.addRow(row);
         }
         return shown;
+    }
+
+    private static String skillSourceLabel(String src) {
+        if (src == null || src.isEmpty()) return UiCopy.readOnly();
+        if (src.startsWith("plugin:") && src.length() > 7) return NativeTheme.f("插件 · {0}", src.substring(7));
+        if ("system".equals(src)) return NativeTheme.t("系统内置");
+        if ("agents".equals(src)) return "~/.agents/skills";
+        if ("antigravity".equals(src)) return "~/.gemini/antigravity-cli";
+        return src;
     }
 
     static FormControlsKit.GoldenDialog buildSkillModeDialog(
@@ -251,12 +269,13 @@ final class ExtPluginsSkillsHelper {
         storageBox.setVisibility(s.hasData() ? View.VISIBLE : View.GONE);
         if (!s.hasData()) return;
         long tot = Math.max(1L, s.totalBytes());
-        storageBar.cfg((float) s.modBytes() / tot, (float) s.compBytes() / tot, theme.tokens.bg3, 0xFFC96442, 0xFF2F6AA8, theme.dpF(4f));
+        storageBar.cfg((float) s.modBytes() / tot, (float) s.compBytes() / tot,
+            theme.tokens.bg3, UiColorTokens.STORAGE_MODULES, UiColorTokens.STORAGE_COMPONENTS, theme.dpF(4f));
         storageLegend.removeAllViews();
         storageLegend.addView(ExtPageHelper.makeSwatch(
-            ctx, theme, 0xFFC96442, NativeTheme.t("工具包") + " " + ExtCoreModels.formatGb(s.modBytes())));
+            ctx, theme, UiColorTokens.STORAGE_MODULES, NativeTheme.t("工具包") + " " + ExtCoreModels.formatGb(s.modBytes())));
         storageLegend.addView(ExtPageHelper.makeSwatch(
-            ctx, theme, 0xFF2F6AA8, NativeTheme.t("组件") + " " + ExtCoreModels.formatGb(s.compBytes())));
+            ctx, theme, UiColorTokens.STORAGE_COMPONENTS, NativeTheme.t("组件") + " " + ExtCoreModels.formatGb(s.compBytes())));
         if (s.freeBytes() >= 0L) {
             storageLegend.addView(ExtPageHelper.tv(
                 ctx, theme, 12f, false, theme.tokens.fg3Decor,
@@ -265,9 +284,10 @@ final class ExtPluginsSkillsHelper {
     }
 
     static List<PageShellKit.SubnavStrip.TabSpec> buildSubnavTabs(
-        ExtModulesComponentsSection modCompSec, ExtMcpCmdsSection mcpCmdsSec, int pluginsCount, int skillsCount
+        ExtModulesComponentsSection modCompSec, ExtMcpCmdsSection mcpCmdsSec,
+        ExtCapabilitiesSection capsSec, int pluginsCount, int skillsCount
     ) {
-        List<PageShellKit.SubnavStrip.TabSpec> tabs = new ArrayList<>(7);
+        List<PageShellKit.SubnavStrip.TabSpec> tabs = new ArrayList<>(9);
         if (modCompSec.modulesVisible()) {
             tabs.add(new PageShellKit.SubnavStrip.TabSpec("mod", NativeTheme.t("工具包模块"), modCompSec.modulesCount()));
         }
@@ -283,6 +303,8 @@ final class ExtPluginsSkillsHelper {
         tabs.add(new PageShellKit.SubnavStrip.TabSpec("ucmd", NativeTheme.t("指令"), mcpCmdsSec.commandsCount()));
         tabs.add(new PageShellKit.SubnavStrip.TabSpec("skill", NativeTheme.t("技能"), skillsCount));
         tabs.add(new PageShellKit.SubnavStrip.TabSpec("mcp", "MCP", mcpCmdsSec.mcpCount()));
+        tabs.add(new PageShellKit.SubnavStrip.TabSpec("tool", NativeTheme.t("工具"), capsSec.toolsCount()));
+        tabs.add(new PageShellKit.SubnavStrip.TabSpec("agent", NativeTheme.t("子代理"), capsSec.agentsCount()));
         return tabs;
     }
 
@@ -292,9 +314,10 @@ final class ExtPluginsSkillsHelper {
     ) {
         int sy = scrollView.getScrollY();
         int pad = theme.dp(32);
+        int topPad = pageWrap.getPaddingTop();
         int visCount = 0;
         for (View secView : secViews) {
-            if (secView.getVisibility() == View.VISIBLE) secTops[visCount++] = secView.getTop();
+            if (secView.getVisibility() == View.VISIBLE) secTops[visCount++] = topPad + secView.getTop();
         }
         if (visCount == 0) return "";
         boolean atBottom = scrollView.getHeight() > 0 && sy + scrollView.getHeight() >= pageWrap.getHeight() - theme.dp(6);

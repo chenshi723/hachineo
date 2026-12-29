@@ -18,6 +18,7 @@ import ha.chi.neo.ui.model.UsageModels;
 import ha.chi.neo.ui.net.NativeUsageClient;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import ha.chi.neo.ui.widgets.QuotaMeter;
@@ -241,7 +242,7 @@ public final class UsageSettingsPane extends FrameLayout implements SettingsCatP
                     }
                     if (!isLive(visit)) return;
                     if (!res.ok() || res.overview() == null) {
-                        loadErr = res.error().isEmpty() ? NativeTheme.t("失败") : res.error();
+                        loadErr = res.error().isEmpty() ? UiCopy.failed() : res.error();
                         if (force) host.toast(NativeTheme.f("刷新失败：{0}", loadErr));
                         renderQuota();
                         return;
@@ -270,7 +271,7 @@ public final class UsageSettingsPane extends FrameLayout implements SettingsCatP
         if (overview == null || overview.activeProvider() == null) {
             providerView.setVisibility(GONE);
             statusPill.setVisibility(GONE);
-            String msg = loading ? NativeTheme.t("读取中…") : (!loadErr.isEmpty() ? ("✗ " + loadErr) : NativeTheme.t("查不到这个接口的额度"));
+            String msg = loading ? UiCopy.reading() : (!loadErr.isEmpty() ? ("✗ " + loadErr) : NativeTheme.t("查不到这个接口的额度"));
             quotaBox.addView(makeTv(ctx, theme, 12.5f, false, !loading && !loadErr.isEmpty() ? theme.errColor : theme.fgMuted, false, msg));
             return;
         }

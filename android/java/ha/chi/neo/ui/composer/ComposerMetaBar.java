@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Layout;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -14,7 +13,6 @@ import android.widget.TextView;
 
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.LiveStatusModels;
-import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 
@@ -42,7 +40,7 @@ final class ComposerMetaBar extends ViewGroup {
 
     private NativeTheme lastTheme;
     private String lastAppliedPerm = "";
-    private boolean noGuard, lastAppliedNoGuard, permStyleInit;
+    private boolean noGuard, lastAppliedNoGuard, permStyleInit, wideTypography, typographyInit;
 
     private final Runnable timerTick = new Runnable() {
         @Override public void run() {
@@ -59,7 +57,7 @@ final class ComposerMetaBar extends ViewGroup {
         setMinimumHeight(theme.dp(16));
 
         projectPill = new LinearLayout(ctx);
-        projectLabel = ComposerMetaPillHelper.makeText(ctx, theme, "", 10.5f);
+        projectLabel = ComposerMetaPillHelper.makeText(ctx, theme, "", ComposerMetaLayout.COMPACT_MAIN_SP);
         projectIcon = ComposerMetaPillHelper.initProjectPillViews(ctx, theme, projectPill, projectLabel);
         projectPill.setClickable(true);
         projectPill.setFocusable(true);
@@ -74,7 +72,7 @@ final class ComposerMetaBar extends ViewGroup {
         sep1.setVisibility(GONE);
         addView(sep1);
 
-        modelLabel = ComposerMetaPillHelper.makeClickableText(ctx, theme, NativeTheme.t("默认模型"), 10.5f);
+        modelLabel = ComposerMetaPillHelper.makeClickableText(ctx, theme, NativeTheme.t("默认模型"), ComposerMetaLayout.COMPACT_MAIN_SP);
         modelLabel.setEllipsize(TextUtils.TruncateAt.END);
         modelLabel.setOnClickListener(v -> ComposerPopups.showModelPicker(ctx, this.theme, modelLabel, modelInfo, quotaBrief, callbacks));
         addView(modelLabel);
@@ -84,7 +82,7 @@ final class ComposerMetaBar extends ViewGroup {
 
         permBtn = new LinearLayout(ctx);
         permBtn.setOnClickListener(v -> ComposerPopups.showPermModeDialog(ctx, this.theme, permBtn, permMode, callbacks));
-        permLabel = ComposerMetaPillHelper.makeText(ctx, theme, NativeTheme.t(LiveStatusModels.permissionModeLabel(permMode)), 10.5f);
+        permLabel = ComposerMetaPillHelper.makeText(ctx, theme, NativeTheme.t(LiveStatusModels.permissionModeLabel(permMode)), ComposerMetaLayout.COMPACT_MAIN_SP);
         permWarnIcon = ComposerMetaPillHelper.initPermBtnViews(ctx, theme, permBtn, permLabel);
         addView(permBtn);
 
@@ -93,7 +91,7 @@ final class ComposerMetaBar extends ViewGroup {
         sep4.setVisibility(GONE);
         addView(sep4);
 
-        runTimerLabel = ComposerMetaPillHelper.makeText(ctx, theme, "", 9.5f);
+        runTimerLabel = ComposerMetaPillHelper.makeText(ctx, theme, "", ComposerMetaLayout.COMPACT_STATS_SP);
         runTimerLabel.setFontFeatureSettings("tnum");
         runTimerLabel.setEllipsize(TextUtils.TruncateAt.END);
         runTimerLabel.setVisibility(GONE);
@@ -104,7 +102,7 @@ final class ComposerMetaBar extends ViewGroup {
         sep5.setVisibility(GONE);
         addView(sep5);
 
-        draftRecoveryLabel = ComposerMetaPillHelper.makeClickableText(ctx, theme, "", 10.5f);
+        draftRecoveryLabel = ComposerMetaPillHelper.makeClickableText(ctx, theme, "", ComposerMetaLayout.COMPACT_MAIN_SP);
         draftRecoveryLabel.setEllipsize(TextUtils.TruncateAt.END);
         draftRecoveryLabel.setVisibility(GONE);
         draftRecoveryLabel.setOnClickListener(v -> {
@@ -285,18 +283,27 @@ final class ComposerMetaBar extends ViewGroup {
         this.theme = nextTheme;
         this.lastTheme = nextTheme;
         ComposerMetaPillHelper.applyBasePillTheme(theme, projectIcon, projectLabel, modelLabel,
-            runTimerLabel, permLabel, sep1, sep3, sep4, sep5);
+            runTimerLabel, permLabel, draftRecoveryLabel, sep1, sep3, sep4, sep5);
         ComposerMetaPillHelper.updateModelLabel(modelLabel, modelInfo, theme, fallbackModel);
-        draftRecoveryLabel.setTextColor(theme.tokens.accent);
-        draftRecoveryLabel.setTypeface(theme.uiTypeface);
-        draftRecoveryLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f * NativeFontLoader.uiFontSizeAdjust());
-        permLabel.setTypeface(theme.uiBoldTypeface);
-        cachedPermBoldLineH = permLabel.getLineHeight();
-        layoutBuf.updateFloors(theme.dp(40), theme.dp(60), theme.dp(40), theme.dp(50), theme.dp(50));
+        typographyInit = false;
+        applyTypographyScale(wideTypography);
         permStyleInit = false;
         updatePermLabelText();
         syncPermStyle();
         syncProjectVisibility();
+    }
+
+    private void applyTypographyScale(boolean wide) {
+        wideTypography = wide;
+        typographyInit = true;
+        ComposerMetaPillHelper.applyTypographyScale(theme, wide, this, projectIcon, permWarnIcon,
+            projectLabel, modelLabel, runTimerLabel, permLabel, draftRecoveryLabel, sep1, sep3, sep4, sep5);
+        permLabel.setTypeface(theme.uiBoldTypeface);
+        cachedPermBoldLineH = permLabel.getLineHeight();
+        if (!"bypassPermissions".equals(permMode)) permLabel.setTypeface(theme.uiTypeface);
+        layoutBuf.updateFloors(
+            theme.dp(wide ? 48 : 40), theme.dp(wide ? 72 : 60), theme.dp(wide ? 48 : 40),
+            theme.dp(wide ? 60 : 50), theme.dp(wide ? 60 : 50));
     }
 
     private int cachedPermBoldLineH;
@@ -308,9 +315,13 @@ final class ComposerMetaBar extends ViewGroup {
         int widthSize = MeasureSpec.getSize(widthMeasureSpec);
         int padL = getPaddingLeft(), padR = getPaddingRight();
         int availW = widthMode == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE : Math.max(0, widthSize - padL - padR);
+        boolean nextWide = ComposerMetaLayout.isWideTypography(availW, theme.density);
+        if (!typographyInit || nextWide != wideTypography) applyTypographyScale(nextWide);
         int padV = projectPill.getPaddingTop() + projectPill.getPaddingBottom();
         int slotH = ComposerMetaLayout.computeSingleRowHeight(
-            theme.dp(16), slotHeight(modelLabel), cachedPermBoldLineH + padV, theme.dp(11) + padV,
+            ComposerMetaPillHelper.minRowHeightPx(theme, wideTypography),
+            slotHeight(modelLabel), cachedPermBoldLineH + padV,
+            ComposerMetaPillHelper.iconSizePx(theme, wideTypography) + padV,
             slotHeight(draftRecoveryLabel), slotHeight(runTimerLabel), theme.dp(2));
 
         measureRow(allViews, ComposerMetaLayout.SHRINK_ORDER, layoutBuf.floors, availW, slotH, layoutBuf.measureTmp);

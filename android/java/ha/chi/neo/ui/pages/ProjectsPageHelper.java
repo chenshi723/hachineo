@@ -16,6 +16,7 @@ import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -51,7 +52,6 @@ final class ProjectsPageHelper {
         String listErr,
         boolean wideGrid,
         ProjectModels.ProjectsListData listData,
-        ProjectModels.SchedBriefData schedData,
         ListActions actions
     ) {
         int g3 = theme.dp(SkinPageMetrics.G3_DP);
@@ -72,7 +72,7 @@ final class ProjectsPageHelper {
             return;
         }
         if (!listLoaded) {
-            root.addView(ProjectDialogs.noticeTv(ctx, theme, NativeTheme.t("加载中…")));
+            root.addView(ProjectDialogs.noticeTv(ctx, theme, UiCopy.loading()));
             return;
         }
         if (!listErr.isEmpty()) {
@@ -92,7 +92,7 @@ final class ProjectsPageHelper {
         }
         if (!wideGrid) {
             for (int i = 0; i < ps.size(); i++) {
-                root.addView(buildProjectCard(ctx, theme, ps.get(i), schedData, actions),
+                root.addView(buildProjectCard(ctx, theme, ps.get(i), actions),
                     ProjectDialogs.llp(MP, WC, 0, i > 0 ? g3 : 0, 0, 0));
             }
             return;
@@ -102,10 +102,10 @@ final class ProjectsPageHelper {
             row.setGravity(Gravity.TOP);
             row.setClipChildren(false);
             row.setClipToPadding(false);
-            row.addView(buildProjectCard(ctx, theme, ps.get(i), schedData, actions), new LinearLayout.LayoutParams(0, MP, 1f));
+            row.addView(buildProjectCard(ctx, theme, ps.get(i), actions), new LinearLayout.LayoutParams(0, MP, 1f));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, MP, 1f);
             rlp.setMarginStart(g3);
-            row.addView(i + 1 < ps.size() ? buildProjectCard(ctx, theme, ps.get(i + 1), schedData, actions) : new View(ctx), rlp);
+            row.addView(i + 1 < ps.size() ? buildProjectCard(ctx, theme, ps.get(i + 1), actions) : new View(ctx), rlp);
             root.addView(row, ProjectDialogs.llp(MP, WC, 0, i > 0 ? g3 : 0, 0, 0));
         }
     }
@@ -114,7 +114,6 @@ final class ProjectsPageHelper {
         Context ctx,
         NativeTheme theme,
         ProjectModels.ProjectSummary p,
-        ProjectModels.SchedBriefData schedData,
         ListActions actions
     ) {
         LinearLayout card = ProjectDialogs.clickable(new LinearLayout(ctx));
@@ -143,11 +142,9 @@ final class ProjectsPageHelper {
         pt.setText(p.path());
         card.addView(pt, ProjectDialogs.llp(MP, WC, 0, theme.dp(4), 0, 0));
 
-        int sc = schedData.tasksForProject(p.id()).size();
         String meta = ProjectModels.formatProjectSummary(
             p, NativeTheme.f("{0} 个对话", p.sessions()), ProjectDialogs.formatRelTime(p.activityTime()), NativeTheme.t("目录不在了"))
-            + (p.memory() > 0 ? (" · " + NativeTheme.t("记忆") + " " + p.memory()) : "")
-            + (sc > 0 ? (" · " + NativeTheme.t("定时任务") + " " + sc) : "");
+            + (p.memory() > 0 ? (" · " + NativeTheme.t("记忆") + " " + p.memory()) : "");
         TextView mt = ProjectDialogs.tv(ctx, theme, 12f, false, p.exists() ? theme.fgSub : theme.warnColor);
         mt.setText(meta);
         mt.setMaxLines(2);
@@ -211,7 +208,7 @@ final class ProjectsPageHelper {
 
     static PageShellKit.BannerView banner(Context ctx, NativeTheme theme, String kind, String msg, Runnable retry) {
         PageShellKit.BannerView b = new PageShellKit.BannerView(ctx, theme, kind, msg);
-        b.setAction(NativeTheme.t("重试"), retry);
+        b.setAction(UiCopy.retry(), retry);
         return b;
     }
 

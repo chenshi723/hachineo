@@ -26,9 +26,9 @@ export function findExistingAcpSessionFile(sessionId) {
   try {
     for (const d of fs.readdirSync(PATHS.projects)) {
       const f = path.join(PATHS.projects, d, want);
-      try { if (fs.statSync(f).isFile()) return f; } catch {}
+      try { if (fs.statSync(f).isFile()) return f; } catch { /* 该项目目录下无此会话文件，继续检查下一项目 */ }
     }
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[acp-store] 扫描会话项目目录失败：${e?.message || e}`); }
   return null;
 }
 
@@ -41,7 +41,7 @@ export function acpSessionFile(cwd, sessionId) {
   const enc = encodeProjectDir(rawP);
   if (rawEnc !== enc && rawEnc.length <= 250) {
     const legacy = path.join(PATHS.projects, rawEnc, `${sessionId}.jsonl`);
-    try { if (fs.existsSync(legacy)) return legacy; } catch {}
+    try { if (fs.existsSync(legacy)) return legacy; } catch { /* 旧版编码路径不可访问时按不存在回退 */ }
   }
   const dir = path.join(PATHS.projects, enc);
   fs.mkdirSync(dir, { recursive: true });
@@ -87,7 +87,7 @@ export function readKnownToolIds(cwd, sessionId) {
       for (const b of blocks) {
         if (b && b.type === "tool_use" && b.id) ids.add(String(b.id));
       }
-    } catch {}
+    } catch { /* 跳过损坏或未写完的 jsonl 行，继续扫描其余 tool_use */ }
   }
   return ids;
 }
@@ -454,6 +454,98 @@ export function persistAcpTurn({ cwd, sessionId, userText, assistantText, thinki
         ...(usage ? { usage } : {}),
       },
     });
+  }
+}
+
+const CHILD_HEADER_CAPS = [65536, 262144];
+const CHILD_HEADER_MAX_LINES = 16;
+const CHILD_HEADER_STOP_RAW_RE = /"(?:type"\s*:\s*"(?:USER_INPUT|PLANNER_RESPONSE)|source"\s*:\s*"(?:USER_EXPLICIT|MODEL)")/;
+
+/**
+ * 读取子代理 transcript.jsonl 头部，扫描首个入站 [Message] / sender=<parentId> 帧：
+ * - 兼容新版 agy CLI 首行写入 step_index=0 (source="SYSTEM_SDK", 无 sender=) 与次行写入 [Message] 的多行头部；
+ * - 遇到 USER_INPUT / USER_EXPLICIT / PLANNER_RESPONSE / MODEL 立即停止，防止主会话误匹配后续子代理回报；
+ * - 兼容单行 JSON、非 JSON 夹具与超长单行（64KB → 256KB 自适应扩张）。
+ */
+export function readChildTranscriptHeader(logPath) {
+  let fd = null;
+  try {
+    const st = fs.statSync(logPath);
+    if (!st.isFile() || st.size <= 0) return null;
+    fd = fs.openSync(logPath, "r");
+    let fallback = null;
+    for (let ci = 0; ci < CHILD_HEADER_CAPS.length; ci++) {
+      const cap = CHILD_HEADER_CAPS[ci];
+      const len = Math.min(st.size, cap);
+      const buf = Buffer.allocUnsafe(len);
+      const n = fs.readSync(fd, buf, 0, len, 0);
+      if (n <= 0) return null;
+      const head = buf.subarray(0, n).toString("utf8");
+      const rawLines = head.split(/\r?\n/);
+      const truncatedTail = n < st.size && !head.endsWith("\n");
+      let firstTs = 0;
+      let scanned = 0;
+      let stopped = false;
+      fallback = null;
+      for (let i = 0; i < rawLines.length && scanned < CHILD_HEADER_MAX_LINES; i++) {
+        const line = rawLines[i].trim();
+        if (!line) continue;
+        if (truncatedTail && i === rawLines.length - 1 && ci < CHILD_HEADER_CAPS.length - 1) break;
+        scanned++;
+        let content = line;
+        let hdrTs = 0;
+        let parsedJson = false;
+        let allowSender = true;
+        try {
+          const j = JSON.parse(line);
+          if (j && typeof j === "object") {
+            parsedJson = true;
+            hdrTs = Date.parse(j.created_at || j.timestamp || "") || 0;
+            if (!firstTs && hdrTs) firstTs = hdrTs;
+            if (j.type === "USER_INPUT" || j.source === "USER_EXPLICIT" || j.type === "PLANNER_RESPONSE" || j.source === "MODEL") {
+              stopped = true;
+              break;
+            }
+            if (typeof j.content === "string") content = j.content;
+            if (j.source === "SYSTEM_SDK" && !content.includes("[Message]")) allowSender = false;
+          }
+        } catch {
+          // 非 JSON 夹具或超长截断 JSON 行：保留原始文本正则提取 sender/prompt
+          if (line.startsWith("{") && CHILD_HEADER_STOP_RAW_RE.test(line.slice(0, 512))) {
+            stopped = true;
+            break;
+          }
+          if (line.startsWith("{")) {
+            const headRaw = line.slice(0, 1024);
+            if (/"source"\s*:\s*"SYSTEM_SDK"/i.test(headRaw) && !line.includes("[Message]")) allowSender = false;
+            const mTs = /"(?:created_at|timestamp)"\s*:\s*"([^"]+)"/.exec(headRaw);
+            if (mTs) {
+              hdrTs = Date.parse(mTs[1]) || 0;
+              if (!firstTs && hdrTs) firstTs = hdrTs;
+            }
+          }
+        }
+        const mSender = allowSender ? /\bsender=([0-9a-f-]{8,})\b/i.exec(content) : null;
+        const mContent = /\bcontent=([\s\S]+)$/.exec(content);
+        let promptRaw = mContent ? mContent[1].replace(/\s*<\/SYSTEM_MESSAGE>\s*$/i, "").trim() : "";
+        if (!parsedJson && line.startsWith("{") && promptRaw) {
+          promptRaw = promptRaw.replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/"[,}][\s\S]*$/, "").trim();
+        }
+        const rec = {
+          sender: mSender ? mSender[1].toLowerCase() : "",
+          prompt: promptRaw,
+          createdAt: hdrTs || firstTs || Math.floor(st.birthtimeMs || st.mtimeMs || 0),
+        };
+        if (rec.sender) return rec;
+        if (!fallback) fallback = rec;
+      }
+      if (stopped || n >= st.size || scanned >= CHILD_HEADER_MAX_LINES) break;
+    }
+    return fallback;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* 子代理头部只读句柄关闭兜底 */ }
   }
 }
 

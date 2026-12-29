@@ -210,9 +210,14 @@ final class WorkIslandOverlay {
             if (!attached || view == null) return;
             view.setContent(pendingTitle, pendingText, pendingSince, pendingDone, pendingState, pendingAccent, pendingTodoDone, pendingTodoTotal);
             if (view.getVisibility() != View.VISIBLE) {
-                view.setAlpha(0f);
                 view.setVisibility(View.VISIBLE);
-                view.animate().alpha(1f).setDuration(180).start();
+                if (ha.chi.neo.ui.theme.UiMotion.enabled()) {
+                    view.setAlpha(0f);
+                    view.animate().alpha(1f).setDuration(220L)
+                        .setInterpolator(ha.chi.neo.ui.theme.UiMotion.linearOutSlowIn()).start();
+                } else {
+                    view.setAlpha(1f);
+                }
             }
             view.invalidate();
             if (!view.done && !view.error) main.postDelayed(ticker, 1000L);
@@ -370,14 +375,14 @@ final class WorkIslandOverlay {
             this.onConfigChanged = onConfigChanged;
             setClickable(false);
             setFocusable(false);
-            bg.setColor(0xEB18181A);
+            bg.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_OVERLAY_BG);
             border.setStyle(Paint.Style.STROKE);
             border.setStrokeWidth(dp(1f));
-            border.setColor(0x33FFFFFF);
+            border.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_OVERLAY_BORDER);
             titleP.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            titleP.setColor(0xFFFAF9F5);
-            textP.setColor(0xB8FAF9F5);
-            timeP.setColor(0x99FAF9F5);
+            titleP.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_OVERLAY_TITLE);
+            textP.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_OVERLAY_TEXT);
+            timeP.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_OVERLAY_TIME);
             applyTextSizes();
         }
 
@@ -456,7 +461,7 @@ final class WorkIslandOverlay {
                 float by1 = h - dp(4f), by0 = by1 - dp(2.2f);
                 for (int i = 0; i < segs; i++) {
                     int idx = rtl ? (segs - 1 - i) : i;
-                    seg.setColor(idx < filled ? accent : 0x33FFFFFF);
+                    seg.setColor(idx < filled ? accent : ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_OVERLAY_SEG_EMPTY);
                     float sx = bx0 + i * (bw + gap);
                     bar.set(sx, by0, sx + bw, by1);
                     c.drawRoundRect(bar, dp(1f), dp(1f), seg);

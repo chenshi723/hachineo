@@ -296,7 +296,7 @@ export async function reconcileNow(deepHealed = false) {
   // ── 第一阶段：单遍读取三类清单并同步建 owned（避免 438 份 .list / 10 份 FILES / 组件 JSON 重复读两遍，P1-09） ──
   const info = PREFIX ? path.join(PREFIX, "var/lib/dpkg/info") : "";
   let listNames = [];
-  try { listNames = info ? fs.readdirSync(info).filter((f) => f.endsWith(".list")) : []; } catch {}
+  try { listNames = info ? fs.readdirSync(info).filter((f) => f.endsWith(".list")) : []; } catch (e) { if (e?.code !== "ENOENT") log(`[reconcile] 读取 dpkg info 目录失败：${e?.message || e}`); }
   const parsedLists = [];
   const foreign = new Map();
   const preClean = PREFIX ? PREFIX.replace(/\/+$/, "") : "";
@@ -335,7 +335,7 @@ export async function reconcileNow(deepHealed = false) {
   }
 
   let compNames = [];
-  try { compNames = fs.readdirSync(COMP_DIR).filter((f) => f.endsWith(".json") && f !== "openai-bridge.json"); } catch {}
+  try { compNames = fs.readdirSync(COMP_DIR).filter((f) => f.endsWith(".json") && f !== "openai-bridge.json"); } catch (e) { if (e?.code !== "ENOENT") log(`[reconcile] 读取组件目录失败：${e?.message || e}`); }
   const recs = [];
   const compFileOwner = new Map(); // rel -> compId，用于反查 .list 缺文件归属组件
   for (const f of compNames) {
@@ -479,7 +479,7 @@ let reconcileTimerStarted = false;
 export function startReconcile() {
   if (reconcileTimerStarted || !PREFIX || !LIVE) return;
   reconcileTimerStarted = true;
-  setTimeout(() => { reconcileRun().catch(() => {}); }, 60e3).unref?.();
+  setTimeout(() => { reconcileRun().catch((e) => log(`[reconcile] 启动对账异常：${e?.message || e}`)); }, 60e3).unref?.();
 }
 
 // ── 修补（排障页每条的「修补」和顶部「全部修补」）──────────────────────────────
@@ -531,7 +531,7 @@ async function fixRun(steps) {
   // 工具包修复装完网关会重启，启动 1 分钟后自动再核；界面提示做完后再点「核对记录」
   // 若修复前或期间仍有旧扫描在途，等其结束后再发起全新的修复后核对，避免单飞合并复用陈旧结果（Lean Reconcile-CE3）
   if (!steps.some((s) => s.state === "handed")) {
-    while (busy) { try { await busy; } catch {} }
+    while (busy) { try { await busy; } catch (e) { log(`[reconcile] 等待前置自愈任务完成异常：${e?.message || e}`); } }
   }
   fixReconciling = true;
   try {

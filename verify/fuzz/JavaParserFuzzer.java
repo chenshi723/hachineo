@@ -64,7 +64,7 @@ public final class JavaParserFuzzer {
         "records", "mid", "from", "to", "err", "tool", "depth", "steps", "input", "text",
         "cancelled", "runs", "queue", "interrupted", "acpBg", "maxParallel", "lastSessionId",
         "permMode", "perms", "bgList", "startedAt", "idle", "sealed", "held", "intr",
-        "sched", "storageHold", "unstarted", "started", "card", "cause", "textCut",
+        "storageHold", "unstarted", "started", "card", "cause", "textCut",
         "sideTools", "req", "projectId", "pin", "subject", "active", "activeForm", "blocked",
         "suggestions", "rules", "toolName", "ruleContent", "guard", "cat", "what",
         "questions", "question", "options", "label", "description", "multiSelect",

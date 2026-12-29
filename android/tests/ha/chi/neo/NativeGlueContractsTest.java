@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import ha.chi.neo.ui.chat.contract.BlockHostCallbacks;
 import ha.chi.neo.ui.composer.ComposerPermStripView;
 import ha.chi.neo.ui.composer.ComposerPillBar;
+import ha.chi.neo.ui.drawer.DrawerAccountPopover;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.DrawerModels;
 import ha.chi.neo.ui.model.ImageBlock;
@@ -54,6 +55,8 @@ import ha.chi.neo.ui.shell.WorkspaceColumns;
 import ha.chi.neo.ui.shell.WorkspaceGeometry;
 import ha.chi.neo.ui.shell.WorkspaceProjectBinding;
 import ha.chi.neo.ui.shell.WorkspaceProjectPicker;
+import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.theme.UiMotion;
 import ha.chi.neo.ui.theme.UiPrefsStore;
 import ha.chi.neo.ui.web.BrowserPreviewController;
@@ -131,6 +134,7 @@ public final class NativeGlueContractsTest {
         testR123AutoCompactConvergenceContracts();
         testHostUrlPolicyAndEdgeInsetsContracts();
         testFirstRunCommitGateAndViewSeparationContracts();
+        testR2BookmarkHeadAndExportDegradedContracts();
 
         System.out.println("PASS NativeGlueContractsTest (" + passed + " assertions)");
     }
@@ -586,10 +590,11 @@ public final class NativeGlueContractsTest {
         check(benchEntry.actions().stream().anyMatch(a -> "流畅度压测台".equals(a.label())),
             "NativeSettingsEntry exposes chaos bench when callback is provided (available in release builds too)");
 
-        // #33: "auto" language preference preserved & follows OS locale en -> ja
+        // #33: "auto" language preference preserved & follows OS locale zh / fallback en
         check("auto".equals(Tr.normalizeStoredPref("auto")), "#33 Tr preserves 'auto' preference");
         check("en".equals(Tr.resolveEffectiveLanguage("auto", Locale.ENGLISH)), "#33 'auto' resolves en under Locale.ENGLISH");
-        check("ja".equals(Tr.resolveEffectiveLanguage("auto", Locale.JAPANESE)), "#33 'auto' resolves ja under Locale.JAPANESE");
+        check("en".equals(Tr.resolveEffectiveLanguage("auto", Locale.JAPANESE)), "#33 'auto' falls back to en under Locale.JAPANESE");
+        check("zh".equals(Tr.resolveEffectiveLanguage("auto", Locale.SIMPLIFIED_CHINESE)), "#33 'auto' resolves zh under Locale.SIMPLIFIED_CHINESE");
         check("zh".equals(Tr.resolveEffectiveLanguage("zh", Locale.JAPANESE)), "#33 explicit 'zh' stays zh");
     }
 
@@ -964,14 +969,88 @@ public final class NativeGlueContractsTest {
         Locale prevLoc = Locale.getDefault();
         try {
             Tr.initUiPrefsForTest(null);
-            Locale.setDefault(Locale.JAPANESE);
+            Locale.setDefault(Locale.SIMPLIFIED_CHINESE);
             String beforeInit = Tr.lang();
-            check("ja".equals(beforeInit), "RT-B05 Tr.lang() before init uses OS locale ja");
+            check("zh".equals(beforeInit), "RT-B05 Tr.lang() before init uses OS locale zh");
             Map<String, Object> trBacking = new LinkedHashMap<>();
-            trBacking.put("lang", "fr");
+            trBacking.put("lang", "en");
             Tr.initUiPrefsForTest(fakeSharedPrefs(trBacking));
-            check("fr".equals(Tr.lang()), "RT-B05 Tr.lang() after init reads persisted fr instead of locking empty pref");
+            check("en".equals(Tr.lang()), "RT-B05 Tr.lang() after init reads persisted en instead of locking empty pref");
+
+            // EN <-> ZH live switching regression for account menu & copy toast using real java-en.json
+            String repoRoot = System.getProperty("repo.root", ".");
+            Map<String, Object> rawEn = MiniJson.asObj(MiniJson.parse(
+                Files.readString(Path.of(repoRoot, "android", "assets", "i18n", "java-en.json"), StandardCharsets.UTF_8)));
+            Map<String, String> enDict = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> e : rawEn.entrySet()) {
+                if (e.getValue() instanceof String sv) enDict.put(e.getKey(), sv);
+            }
+            Tr.initDictsForTest(Map.of("en", enDict));
+
+            // 1) Started in EN: every account menu label, updSmall, and copy toast is English
+            NativeSettingsEntry langEntry = new NativeSettingsEntry(null, null, null, () -> {});
+            langEntry.updateAccountState(true, true, 3);
+            List<DrawerAccountPopover.Action> enActs = langEntry.actions();
+            List<String> enLabels = enActs.stream().map(DrawerAccountPopover.Action::label).toList();
+            check(enLabels.equals(List.of(
+                    "Settings", "Avatar & nickname", "Switch provider / account", "Usage",
+                    "Updates", "Report on GitHub", "Sign out", "Smoothness benchmark")),
+                "EN account menu labels fully localized: " + enLabels);
+            check("3 update(s) available".equals(enActs.get(4).small()),
+                "EN update badge localized: " + enActs.get(4).small());
+            check(UiCopy.navSettings().equals(enActs.get(0).label()) && UiCopy.navUsage().equals(enActs.get(3).label()),
+                "EN account menu shares UiCopy nav SSoT");
+            langEntry.updateAccountState(true, false, 0);
+            check("Sign in".equals(langEntry.actions().get(6).label()), "EN logged-out action is Sign in");
+            check("Copied".equals(UiCopy.copied())
+                    && "Copied".equals(UiCopy.copied(null))
+                    && "Copied".equals(UiCopy.copied("   "))
+                    && "Copied Message text".equals(UiCopy.copied(NativeTheme.t("消息正文")))
+                    && "Copied mermaid".equals(UiCopy.copied("mermaid"))
+                    && "Copied Main.java".equals(UiCopy.copied("Main.java")),
+                "EN UiCopy.copied formats empty/null/localized/filename labels cleanly");
+            check("Compress failed: HTTP 500".equals(NativeTheme.f("{0}失败：{1}", NativeTheme.t("压缩"), "HTTP 500"))
+                    && "Extract failed: EOF".equals(NativeTheme.f("{0}失败：{1}", NativeTheme.t("解压"), "EOF")),
+                "EN archive failure toast uses ASCII colon without Chinese punctuation");
+            ToolEntry readStep = new ToolEntry("t-1", "tool", "Read", "/ws/Main.java", "", "", "done");
+            String stepKeyEn = ToolStepContentFormatter.stepHeadCacheKey(readStep, "/ws", "shise", 1, 2, false);
+
+            // 2) Switch EN -> ZH: immediate synchronous rebuild has zero English leftovers
+            NativeHostBridge.setLang("zh");
+            langEntry.updateAccountState(true, true, 3);
+            List<DrawerAccountPopover.Action> zhActs = langEntry.actions();
+            List<String> zhLabels = zhActs.stream().map(DrawerAccountPopover.Action::label).toList();
+            check(zhLabels.equals(List.of(
+                    "设置", "头像与昵称", "切换接口 / 账户", "用量",
+                    "更新", "到 GitHub 反馈", "退出登录", "流畅度压测台")),
+                "EN->ZH switch resets every account menu label to Chinese with zero English leftovers: " + zhLabels);
+            check("有 3 项可更新".equals(zhActs.get(4).small()),
+                "EN->ZH switch resets update badge to Chinese: " + zhActs.get(4).small());
+            check("已复制".equals(UiCopy.copied())
+                    && "已复制".equals(UiCopy.copied(null))
+                    && "已复制".equals(UiCopy.copied("  "))
+                    && "已复制 消息正文".equals(UiCopy.copied(NativeTheme.t("消息正文")))
+                    && "已复制 Main.java".equals(UiCopy.copied("Main.java")),
+                "ZH UiCopy.copied formats empty/null/localized/filename labels cleanly");
+            check("压缩失败：HTTP 500".equals(NativeTheme.f("{0}失败：{1}", NativeTheme.t("压缩"), "HTTP 500"))
+                    && "解压失败：EOF".equals(NativeTheme.f("{0}失败：{1}", NativeTheme.t("解压"), "EOF")),
+                "ZH archive failure toast formats cleanly");
+            String stepKeyZh = ToolStepContentFormatter.stepHeadCacheKey(readStep, "/ws", "shise", 1, 2, false);
+            check(stepKeyEn != null && stepKeyZh != null && !stepKeyEn.equals(stepKeyZh),
+                "ToolStepContentFormatter.stepHeadCacheKey invalidates across EN->ZH language switch");
+
+            // 3) Switch ZH -> EN: immediate rebuild flips back to English
+            NativeHostBridge.setLang("en");
+            List<DrawerAccountPopover.Action> enAgain = langEntry.actions();
+            check("Settings".equals(enAgain.get(0).label())
+                    && "Usage".equals(enAgain.get(3).label())
+                    && "3 update(s) available".equals(enAgain.get(4).small())
+                    && "Sign out".equals(enAgain.get(6).label()),
+                "ZH->EN switch immediately restores English menu labels and update badge");
+            check(stepKeyEn.equals(ToolStepContentFormatter.stepHeadCacheKey(readStep, "/ws", "shise", 1, 2, false)),
+                "ToolStepContentFormatter.stepHeadCacheKey returns to EN key on ZH->EN switch");
         } finally {
+            Tr.initDictsForTest(null);
             Tr.initUiPrefsForTest(null);
             Locale.setDefault(prevLoc);
         }
@@ -1078,7 +1157,7 @@ public final class NativeGlueContractsTest {
             "RT3-3 chat surface with chromeState syncs chat subtitle on theme update");
         check(NativeChatChrome.shouldSyncChatSubtitle(null, true),
             "RT3-3 null pageOverrideId with chromeState syncs chat subtitle");
-        check(!NativeChatChrome.shouldSyncChatSubtitle("sched", true),
+        check(!NativeChatChrome.shouldSyncChatSubtitle("ext", true),
             "RT3-3 active pageOverrideId blocks chat subtitle overwrite on theme update");
         check(!NativeChatChrome.shouldSyncChatSubtitle("", false),
             "RT3-3 missing chromeState skips syncSubtitle");
@@ -1219,7 +1298,8 @@ public final class NativeGlueContractsTest {
                     android.content.Context.class, ha.chi.neo.ui.theme.NativeTheme.class, String.class, int.class) != null,
                 "GoldenDialog exposes public static compact(Context, NativeTheme, String, int)");
             String[] compactConfirmFiles = {
-                "android/java/ha/chi/neo/ui/pages/ExtPageView.java",
+                "android/java/ha/chi/neo/ui/pages/ExtPageHelper.java",
+                "android/java/ha/chi/neo/ui/pages/ExtMcpCmdsHelper.java",
                 "android/java/ha/chi/neo/ui/widgets/PageDialogs.java",
                 "android/java/ha/chi/neo/ui/settings/CodexRelayCard.java",
                 "android/java/ha/chi/neo/ui/files/WorkspaceGitDiffView.java",
@@ -1386,59 +1466,12 @@ public final class NativeGlueContractsTest {
     }
 
     private static void testR33CapsStaleMcpCallbackAndSharedFilterRegressions() {
-        ha.chi.neo.ui.pages.CapsPageView.McpState st = new ha.chi.neo.ui.pages.CapsPageView.McpState();
         List<ha.chi.neo.ui.model.CapsModels.McpServer> staleSrv = List.of(
             new ha.chi.neo.ui.model.CapsModels.McpServer("old-srv", "connected", "stdio", ""));
         List<ha.chi.neo.ui.model.CapsModels.McpServer> freshSrv = List.of(
             new ha.chi.neo.ui.model.CapsModels.McpServer("new-srv", "enabled", "http", ""));
         List<ha.chi.neo.ui.model.CapsModels.McpServer> thirdSrv = List.of(
             new ha.chi.neo.ui.model.CapsModels.McpServer("third-srv", "connected", "sse", ""));
-
-        check(!st.checking() && st.checked() == null && st.err().isEmpty(),
-            "R-33: initial McpState is idle with null checked and empty err");
-
-        // In-flight MCP query started BEFORE CapsUpdated accepted reset snapshot
-        int g1 = st.beginQuery();
-        check(g1 > 0 && st.checking() && st.beginQuery() == -1,
-            "R-33: beginQuery marks checking and blocks overlapping query");
-        st.onCapsLoaded(true, true); // CapsUpdated accepted reset snapshot
-        check(!st.checking() && st.checked() == null && st.err().isEmpty(),
-            "R-33: accepted CapsUpdated reset snapshot clears checking/checked/err and advances mcpGen");
-        check(!st.applyQueryResult(g1, true, staleSrv, "") && st.checked() == null && !st.checking(),
-            "R-33: stale MCP success callback from before CapsUpdated is rejected");
-        check(!st.applyQueryResult(g1, false, List.of(), "timeout") && st.err().isEmpty(),
-            "R-33: stale MCP error callback from before CapsUpdated is rejected");
-
-        // Fresh query after reset snapshot succeeds
-        int g2 = st.beginQuery();
-        check(g2 > g1 && st.checking(), "R-33: new query starts cleanly after reset cleared checking");
-        check(st.applyQueryResult(g2, true, freshSrv, "") && !st.checking() && freshSrv.equals(st.checked()) && st.err().isEmpty(),
-            "R-33: fresh MCP query applies onto new snapshot");
-
-        // Non-reset refresh (PermModeChanged: resetMcp=false) preserves checked cache and in-flight query
-        st.onCapsLoaded(true, false);
-        check(freshSrv.equals(st.checked()), "R-33: non-reset refresh preserves checked MCP servers");
-        int g3 = st.beginQuery();
-        st.onCapsLoaded(true, false);
-        check(st.checking() && st.applyQueryResult(g3, true, thirdSrv, "") && thirdSrv.equals(st.checked()),
-            "R-33: non-reset refresh does not cancel in-flight MCP query");
-
-        // Failed reset fetch (accepted=false, resetMcp=true) preserves checked cache and in-flight query
-        st.onCapsLoaded(false, true);
-        check(thirdSrv.equals(st.checked()), "R-33: failed reset fetch preserves existing checked MCP servers");
-        int g4 = st.beginQuery();
-        st.onCapsLoaded(false, true);
-        check(st.checking() && st.applyQueryResult(g4, false, List.of(), "") && "?".equals(st.err()),
-            "R-33: failed reset fetch does not cancel in-flight MCP query");
-
-        // Accepted reset clears prior error & checked cache; cancelInFlight isolates leave/destroy
-        st.onCapsLoaded(true, true);
-        check(st.checked() == null && st.err().isEmpty() && !st.checking(),
-            "R-33: accepted reset clears prior mcpErr and mcpChecked");
-        int g5 = st.beginQuery();
-        st.cancelInFlight();
-        check(!st.checking() && !st.applyQueryResult(g5, true, staleSrv, "") && st.checked() == null,
-            "R-33: cancelInFlight rejects late MCP callback");
 
         // Shared MCP filter predicate covers name, status, and transport type
         List<ha.chi.neo.ui.model.CapsModels.McpServer> allMcp = List.of(staleSrv.get(0), freshSrv.get(0), thirdSrv.get(0));
@@ -1532,6 +1565,40 @@ public final class NativeGlueContractsTest {
                     && patched[bodyIdx + 2] == (byte) 0xBA && patched[bodyIdx + 3] == (byte) 0xC3,
                 "P0-3 ISO-8859-1 stub injection preserves raw GBK bytes losslessly");
 
+            // Offline HTML comment masking: <!-- <head> --> before real <head> must NOT trap WebRTC stub inside comment
+            byte[] commentHtml = "<!-- <head> --><!doctype html><html><head><meta charset=\"utf-8\"></head><body>ok</body></html>"
+                .getBytes(StandardCharsets.ISO_8859_1);
+            String commentPatched = new String(BrowserPreviewProxy.injectOfflineWebRtcStub(commentHtml), StandardCharsets.ISO_8859_1);
+            int commentEnd = commentPatched.indexOf("-->");
+            int realHead = commentPatched.indexOf("<head>", commentEnd);
+            int stubPos = commentPatched.indexOf("RTCPeerConnection");
+            check(stubPos > realHead && stubPos > commentEnd,
+                "injectOfflineWebRtcStub skips HTML comments and injects after real <head>");
+
+            // Offline CSP hardening for fallback HTML and standalone SVG documents
+            String fallbackCsp = BrowserPreviewProxy.offlineFallbackCsp(proxy1.cap());
+            String svgCsp = BrowserPreviewProxy.offlineSvgCsp(proxy1.cap());
+            check(fallbackCsp.contains("frame-src 'self'") && fallbackCsp.contains("object-src 'none'"),
+                "offlineFallbackCsp locks frame-src 'self' and object-src 'none'");
+            check(svgCsp.contains("script-src 'none'") && svgCsp.contains("frame-src 'none'") && svgCsp.contains("object-src 'none'"),
+                "offlineSvgCsp blocks scripts, frames, and objects inside offline SVG documents");
+
+            // MathPreviewDialog CSP nonce uniqueness + script-nonce parity + </script> & U+2028/U+2029 JS string escaping
+            String mathHtml1 = ha.chi.neo.ui.web.MathPreviewDialog.buildHtml("a\u2028b\u2029</script>", null);
+            String mathHtml2 = ha.chi.neo.ui.web.MathPreviewDialog.buildHtml("a", null);
+            int n1 = mathHtml1.indexOf("'nonce-"), n2 = mathHtml2.indexOf("'nonce-");
+            int n1End = n1 > 0 ? mathHtml1.indexOf('\'', n1 + 7) : -1;
+            int n2End = n2 > 0 ? mathHtml2.indexOf('\'', n2 + 7) : -1;
+            String nonce1 = (n1 > 0 && n1End > n1 + 7) ? mathHtml1.substring(n1 + 7, n1End) : "";
+            String nonce2 = (n2 > 0 && n2End > n2 + 7) ? mathHtml2.substring(n2 + 7, n2End) : "";
+            check(!nonce1.isEmpty() && !nonce2.isEmpty() && !nonce1.equals(nonce2)
+                    && mathHtml1.contains("<script nonce='" + nonce1 + "'>")
+                    && mathHtml1.contains("\\u003C/script\\u003E")
+                    && mathHtml1.contains("\\u2028") && mathHtml1.contains("\\u2029")
+                    && !mathHtml1.contains("\u2028") && !mathHtml1.contains("\u2029")
+                    && mathHtml1.contains("default-src 'none'"),
+                "MathPreviewDialog.buildHtml emits matching unique CSP nonces and escapes </script> and U+2028/U+2029");
+
             // Blink CSP console blocked-host extraction
             check("cdn.jsdelivr.net".equals(BrowserPreviewProxy.extractCspBlockedHost(
                     "Refused to load the script 'https://cdn.jsdelivr.net/npm/x.js' because it violates the following Content Security Policy directive: \"default-src 'self'\"."))
@@ -1569,6 +1636,110 @@ public final class NativeGlueContractsTest {
             check(pickOff != null && "pickoff".equals(MiniJson.str(pickOff, "cc", ""))
                     && BrowserWebViewHelper.pickPollScript().contains("__ccPickOff"),
                 "P2-4 pickPollScript and parsePickedEvalResult surface Esc pickoff immediately");
+
+            // Open-in-Browser contracts: external preview capability validation, virtual->external subpath mapping, and direct web launch gate
+            String extCap = "0123456789abcdef01234567";
+            java.net.URI extGrant = ha.chi.neo.ui.model.ToolBrowserPolicy.externalPreviewGrant(
+                "http://127.0.0.1:45678/" + extCap + "/%E6%B1%9F%E5%8D%97.html", 9893);
+            check(extGrant != null && "127.0.0.1".equals(extGrant.getHost()) && extGrant.getPort() == 45678,
+                "externalPreviewGrant accepts 127.0.0.1 random-port capability URL with percent-encoded Chinese filename");
+            check(ha.chi.neo.ui.model.ToolBrowserPolicy.externalPreviewGrant("http://localhost:45678/" + extCap + "/a.html", 9893) != null,
+                "externalPreviewGrant accepts localhost random-port capability URL");
+            for (String badGrant : new String[] {
+                "http://127.0.0.1:9893/" + extCap + "/a.html",
+                "http://127.0.0.1:9894/" + extCap + "/a.html",
+                "http://127.0.0.1:9895/" + extCap + "/a.html",
+                "http://127.0.0.1:45678/" + extCap + "/a.html?token=secret",
+                "http://127.0.0.1:45678/" + extCap + "/a.html#frag",
+                "https://127.0.0.1:45678/" + extCap + "/a.html",
+                "http://user@127.0.0.1:45678/" + extCap + "/a.html",
+                "http://127.0.0.2:45678/" + extCap + "/a.html",
+                "http://10.0.0.1:45678/" + extCap + "/a.html",
+                "http://127.0.0.1:80/" + extCap + "/a.html",
+                "http://127.0.0.1:45678/shortcap/a.html",
+                "http://127.0.0.1:45678/" + extCap + "/__cc",
+                "http://127.0.0.1:45678/" + extCap + "/sub/a.html",
+            }) {
+                check(ha.chi.neo.ui.model.ToolBrowserPolicy.externalPreviewGrant(badGrant, 9893) == null,
+                    "externalPreviewGrant rejects unsafe grant: " + badGrant);
+            }
+            check(("http://127.0.0.1:45678/" + extCap + "/sub/detail.html?tab=2#sec").equals(
+                ha.chi.neo.ui.model.ToolBrowserPolicy.buildExternalPreviewTarget(
+                    extGrant, proxy1.virtualOrigin(), vBase + "/sub/detail.html?tab=2#sec")),
+                "buildExternalPreviewTarget preserves in-preview subpath, query and fragment");
+            check(("http://127.0.0.1:45678/" + extCap + "/%E6%B1%9F%E5%8D%97.html").equals(
+                ha.chi.neo.ui.model.ToolBrowserPolicy.buildExternalPreviewTarget(
+                    extGrant, proxy1.virtualOrigin(), vBase + "/")),
+                "buildExternalPreviewTarget falls back to root page for bare slash");
+            for (String badVirtual : new String[] {
+                "https://evil.example/phish.html",
+                vBase + "/../.env",
+                vBase + "/%2e%2e/.env",
+                vBase + "/a%2fb.html",
+                vBase + "/a%5cb.html",
+                vBase + "/__cc/eruda.js",
+                vBase + "/" + extCap + "/nested.html",
+                "",
+            }) {
+                check(extGrant.toASCIIString().equals(
+                    ha.chi.neo.ui.model.ToolBrowserPolicy.buildExternalPreviewTarget(extGrant, proxy1.virtualOrigin(), badVirtual)),
+                    "buildExternalPreviewTarget safely falls back for: " + badVirtual);
+            }
+            check("https://example.com/a?q=1#top".equals(
+                ha.chi.neo.ui.model.ToolBrowserPolicy.externalWebLaunchUrl("https://example.com/a?q=1#top", 9893))
+                && "http://127.0.0.1:3000/".equals(
+                    ha.chi.neo.ui.model.ToolBrowserPolicy.externalWebLaunchUrl("http://127.0.0.1:3000/", 9893))
+                && extGrant.toASCIIString().equals(
+                    ha.chi.neo.ui.model.ToolBrowserPolicy.externalWebLaunchUrl(extGrant.toASCIIString(), 9893))
+                && "https://example.com/s?q=a%20b".equals(
+                    ha.chi.neo.ui.model.ToolBrowserPolicy.externalWebLaunchUrl("https://example.com/s?q=a b", 9893)),
+                "externalWebLaunchUrl permits valid http(s), dev server and external preview loopback URLs");
+            for (String blockedExt : new String[] {
+                "http://127.0.0.1:9893/api/sessions",
+                "http://127.0.0.1:9894/",
+                "http://127.0.0.1:9895/",
+                "http://127.0.0.2:8080/",
+                "https://" + proxy1.virtualHost() + "/index.html",
+                "file:///data/user/0/ha.chi.neo/files/a.html",
+                "content://ha.chi.neo.files/a.html",
+                "javascript:alert(1)",
+                "data:text/html,<h1>x</h1>",
+                "about:blank",
+                "chrome-error://chromewebdata/",
+                "mailto:test@example.com",
+                "intent://evil#Intent;scheme=https;end",
+                "http://user:pass@example.com/",
+                "",
+            }) {
+                check(ha.chi.neo.ui.model.ToolBrowserPolicy.externalWebLaunchUrl(blockedExt, 9893) == null,
+                    "externalWebLaunchUrl rejects blocked/non-web URL: " + blockedExt);
+            }
+            // Normal web mode externalBtn enablement contract (slow load, WebView init failure with address bar text, blocked/non-web URLs)
+            check(ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("https://example.com/slow", "", 9893),
+                "canOpenWebExternally stays enabled during slow load / WebView init failure when address bar holds valid URL");
+            check(ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("127.0.0.1:3000", "", 9893),
+                "canOpenWebExternally enables local dev server address before page start");
+            check(ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("kotlin docs", "", 9893),
+                "canOpenWebExternally enables search keywords that resolve to https search");
+            check(ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("", "https://example.com/cur", 9893)
+                    && ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("https://example.com/cur", "https://example.com/cur", 9893),
+                "canOpenWebExternally enables committed valid web URL");
+            check(!ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("", "", 9893)
+                    && !ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("   ", "about:blank", 9893)
+                    && !ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally("chrome-error://chromewebdata/", "chrome-error://chromewebdata/", 9893),
+                "canOpenWebExternally disables blank, about:blank, and chrome-error pages");
+            for (String badAddr : new String[] {
+                "file:///etc/passwd",
+                "about:blank",
+                "javascript:alert(1)",
+                "http://127.0.0.1:9893/api",
+                "http://127.0.0.2:8080/",
+                "https://" + proxy1.virtualHost() + "/index.html",
+            }) {
+                check(!ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally(badAddr, "", 9893)
+                        && !ha.chi.neo.ui.model.ToolBrowserPolicy.canOpenWebExternally(badAddr, "https://example.com/", 9893),
+                    "canOpenWebExternally disables blocked/non-web address input: " + badAddr);
+            }
         }
 
         // P2-1 FileChooser extension -> MIME normalization
@@ -1936,6 +2107,117 @@ public final class NativeGlueContractsTest {
                 && BookmarksPageView.normalizeSubmittedRows(List.of()) == null,
             "R-114: BookmarksPageView.normalizeSubmittedRows maps null/empty to null");
 
+        // Batch selection mode rows (group allSelected + item selected state & diff)
+        DrawerModels.BookmarkItem b1b = new DrawerModels.BookmarkItem("b1b", "s1", "S1", "u1b", 10L, 0, "user", "second in s1", 150L);
+        List<BookmarksPageView.BmRow> selPartial = BookmarksPageView.buildRows(
+            true, false, "", List.of(b1, b1b, b2), List.of(), java.util.Set.of(), true, java.util.Set.of("b1", "b2"));
+        List<BookmarksPageView.BmRow> selAllS1 = BookmarksPageView.buildRows(
+            true, false, "", List.of(b1, b1b, b2), List.of(), java.util.Set.of(), true, java.util.Set.of("b1", "b1b", "b2"));
+        BookmarksPageView.GroupRow gS1Partial = (BookmarksPageView.GroupRow) selPartial.get(0);
+        BookmarksPageView.GroupRow gS1All = (BookmarksPageView.GroupRow) selAllS1.get(0);
+        BookmarksPageView.GroupRow gS2All = (BookmarksPageView.GroupRow) selPartial.get(3);
+        BookmarksPageView.ItemRow iB1 = (BookmarksPageView.ItemRow) selPartial.get(1);
+        BookmarksPageView.ItemRow iB1b = (BookmarksPageView.ItemRow) selPartial.get(2);
+        check(gS1Partial.selectMode() && !gS1Partial.allSelected() && gS1All.allSelected() && gS2All.allSelected(),
+            "BookmarksPageView select mode tracks per-session group allSelected accurately");
+        check(iB1.selectMode() && iB1.selected() && iB1b.selectMode() && !iB1b.selected(),
+            "BookmarksPageView select mode tracks per-item selected state");
+        check(!runRealDiff(selPartial, selAllS1, bmDiff).isEmpty(),
+            "BookmarksPageView toggling selection emits diff updates for group and item rows");
+
+        // Bookmark Markdown export response parsing
+        NativeDrawerClient.ExportResult expOk = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "{\"ok\":true,\"count\":2,\"file\":\"/shared/exports/bookmarks-20261226-151000.md\",\"shared\":true}", "", 1);
+        check(expOk.ok() && expOk.count() == 2 && expOk.shared() && expOk.file().endsWith(".md"),
+            "NativePagesClient.parseBookmarksExportBody parses successful Markdown export response");
+        NativeDrawerClient.ExportResult expErr = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            false, "{\"ok\":false,\"message\":\"没有可导出的书签\"}", "http 400", 0);
+        check(!expErr.ok() && "没有可导出的书签".equals(expErr.error()),
+            "NativePagesClient.parseBookmarksExportBody surfaces server error message");
+        NativeDrawerClient.ExportResult expNull = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "null", "", 1);
+        check(!expNull.ok() && !expNull.error().isEmpty(),
+            "NativePagesClient.parseBookmarksExportBody rejects non-object JSON payload");
+        NativeDrawerClient.ExportResult expNoFile = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "{\"ok\":true,\"count\":1}", "", 1);
+        check(!expNoFile.ok() && !expNoFile.error().isEmpty(),
+            "NativePagesClient.parseBookmarksExportBody rejects response missing export file");
+        NativeDrawerClient.ExportResult expArr = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "[]", "", 1);
+        check(!expArr.ok() && "invalid response".equals(expArr.error()),
+            "NativePagesClient.parseBookmarksExportBody rejects JSON array as invalid response");
+        NativeDrawerClient.ExportResult expOkFalse = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "{\"ok\":false,\"file\":\"/tmp/x.md\",\"message\":\"导出受限\"}", "", 1);
+        check(!expOkFalse.ok() && "导出受限".equals(expOkFalse.error()),
+            "NativePagesClient.parseBookmarksExportBody rejects ok=false even on HTTP 200");
+        NativeDrawerClient.ExportResult expEmptyErr = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            false, "", "http 507", 1);
+        check(!expEmptyErr.ok() && "http 507".equals(expEmptyErr.error()),
+            "NativePagesClient.parseBookmarksExportBody surfaces transport error on empty body");
+
+        // L-01: strict fail-closed on blank/untrimmed/relative/traversal/non-.md file, non-string error object, invalid count
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"   \",\"count\":1}", "", 1).ok(),
+            "L-01: rejects whitespace-only file");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"/tmp/a.md\",\"count\":1,\"error\":{}}", "", 1).ok(),
+            "L-01: rejects non-string error object");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"relative/a.md\",\"count\":1}", "", 1).ok(),
+            "L-01: rejects relative export file path");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"/tmp/../etc/a.md\",\"count\":1}", "", 1).ok(),
+            "L-01: rejects path traversal in export file");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"/tmp/a.txt\",\"count\":1}", "", 1).ok(),
+            "L-01: rejects non-.md export file");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\" /tmp/a.md \",\"count\":1}", "", 1).ok(),
+            "L-01: rejects untrimmed export file");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"/tmp/a.md\",\"count\":-1}", "", 1).ok(),
+            "L-01: rejects negative export count");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(true, "{\"ok\":true,\"file\":\"/tmp/a.md\",\"count\":1.5}", "", 1).ok(),
+            "L-01: rejects fractional export count");
+
+        // M-09: BookmarksPageView.canAcceptSingleDelete blocks stale ViewHolder clicks during select/batch/export/destroyed/deleting/missing
+        List<DrawerModels.BookmarkItem> curBms = List.of(b1, b2);
+        check(BookmarksPageView.canAcceptSingleDelete(false, false, false, false, "b1", curBms, java.util.Set.of()),
+            "M-09: accepts valid idle list-mode single delete");
+        check(!BookmarksPageView.canAcceptSingleDelete(false, true, false, false, "b1", curBms, java.util.Set.of()),
+            "M-09: rejects stale ViewHolder single delete after entering select mode");
+        check(!BookmarksPageView.canAcceptSingleDelete(false, false, true, false, "b1", curBms, java.util.Set.of()),
+            "M-09: rejects single delete while batchDeleting");
+        check(!BookmarksPageView.canAcceptSingleDelete(false, false, false, true, "b1", curBms, java.util.Set.of()),
+            "M-09: rejects single delete while exporting");
+        check(!BookmarksPageView.canAcceptSingleDelete(true, false, false, false, "b1", curBms, java.util.Set.of()),
+            "M-09: rejects single delete after destroy");
+        check(!BookmarksPageView.canAcceptSingleDelete(false, false, false, false, "b1", curBms, java.util.Set.of("b1")),
+            "M-09: rejects duplicate single delete while already deleting");
+        check(!BookmarksPageView.canAcceptSingleDelete(false, false, false, false, "gone-id", curBms, java.util.Set.of()),
+            "M-09: rejects single delete for ID absent from current dataset");
+
+        // M-10: BookmarksPageView.ExportGate invalidates in-flight export on leave/back/destroy
+        BookmarksPageView.ExportGate expGate = new BookmarksPageView.ExportGate();
+        int eg1 = expGate.begin();
+        check(expGate.isExporting(), "M-10: ExportGate active after begin");
+        check(expGate.cancel() && !expGate.isExporting() && !expGate.cancel(),
+            "M-10: onLeave cancel clears active export state once");
+        check(!expGate.complete(eg1, false), "M-10: late callback after onLeave cancel is rejected");
+        int eg2 = expGate.begin();
+        check(expGate.complete(eg2, false) && !expGate.isExporting(),
+            "M-10: fresh export after re-enter completes cleanly");
+        int eg3 = expGate.begin();
+        expGate.invalidateAll();
+        check(!expGate.isExporting() && !expGate.complete(eg3, false),
+            "M-10: invalidateAll on back/destroy blocks late callback");
+
+        // Defensive mutability check: empty pruneSelection returns mutable Set supporting removeAll (OpenJDK 21 safe)
+        java.util.Set<String> emptyPruned = BookmarksPageView.pruneSelection(java.util.Set.of(), List.of());
+        emptyPruned.removeAll(java.util.Set.of("b1"));
+        check(emptyPruned.isEmpty(), "BookmarksPageView.pruneSelection returns mutable set even when empty");
+
+        // ChatJumpHighlight.resolveTargetBlockIndex: survives auto-older prepend index shifts
+        check(ha.chi.neo.ui.chat.core.ChatJumpHighlight.resolveTargetBlockIndex(2, "a:bm:p0", 27, 35, false) == 27,
+            "ChatJumpHighlight resolves shifted blockId index after older-page prepend");
+        check(ha.chi.neo.ui.chat.core.ChatJumpHighlight.resolveTargetBlockIndex(2, "a:bm:p0", -1, 35, true) == -1,
+            "ChatJumpHighlight retries when blockId is not yet committed during pending diff");
+        check(ha.chi.neo.ui.chat.core.ChatJumpHighlight.resolveTargetBlockIndex(2, "", -1, 10, false) == 2,
+            "ChatJumpHighlight preserves fallback index when targetBlockId is empty");
+
         // 3. SessionsListAdapter.DIFF: empty -> populated -> move -> badge/selection update -> clear
         DiffUtil.ItemCallback<SessionsPageLogic.Row> sessDiff = SessionsListAdapter.DIFF;
         SessionSummary s1 = new SessionSummary("s1", "Alpha", 200L, 0L, false, 12, "/ws/a");
@@ -1943,11 +2225,11 @@ public final class NativeGlueContractsTest {
         SessionsPageLogic.Row rEmpty = new SessionsPageLogic.EmptyRow("none", "ic_sessions", "Empty", "");
         SessionsPageLogic.Row rHdr = new SessionsPageLogic.GroupHeaderRow("today", "今天", 2, false, false);
         SessionsPageLogic.Row rS1 = new SessionsPageLogic.SessionRow(
-            s1, false, false, false, SessionsPageLogic.LiveBadge.NONE, "", "", false, "", 0, "");
+            s1, false, false, false, SessionsPageLogic.LiveBadge.NONE, "", "", "", 0, "");
         SessionsPageLogic.Row rS2 = new SessionsPageLogic.SessionRow(
-            s2, false, false, false, SessionsPageLogic.LiveBadge.NONE, "", "", false, "", 0, "");
+            s2, false, false, false, SessionsPageLogic.LiveBadge.NONE, "", "", "", 0, "");
         SessionsPageLogic.Row rS1Selected = new SessionsPageLogic.SessionRow(
-            s1, true, true, true, SessionsPageLogic.LiveBadge.GENERATING, "", "", false, "", 0, "");
+            s1, true, true, true, SessionsPageLogic.LiveBadge.GENERATING, "", "", "", 0, "");
 
         List<SessionsPageLogic.Row> listEmpty = List.of(rEmpty);
         List<SessionsPageLogic.Row> listPop = List.of(rHdr, rS1, rS2);
@@ -2196,7 +2478,7 @@ public final class NativeGlueContractsTest {
         check(followRef[0] != null && followRef[0].isActive() && slot.isShowing() && followCan.get() == 0,
             "R-117: confirm callback opening follow-up dialog is isolated from old dialog late dismiss");
 
-        // 12. Tracked custom dialog shares slot mutex & old-dismiss isolation (e.g. SchedPageView budget dialog)
+        // 12. Tracked custom dialog shares slot mutex & old-dismiss isolation
         FakeDialogHandle hTracked = new FakeDialogHandle();
         check(slot.openTracked(true, hTracked) && followCan.get() == 1 && slot.isShowing(),
             "R-117: openTracked settles prior confirm once and takes slot");
@@ -2222,7 +2504,6 @@ public final class NativeGlueContractsTest {
 
         // 14. Structural contract: migrated panes own PageDialogs.Slot and dropped hand-rolled confirm helpers
         for (Class<?> hostCls : List.of(
-                ha.chi.neo.ui.pages.SchedPageView.class,
                 ha.chi.neo.ui.settings.DeviceSettingsPane.class,
                 ha.chi.neo.ui.settings.UpdateSettingsPane.class)) {
             boolean hasSlot = false;
@@ -2230,9 +2511,6 @@ public final class NativeGlueContractsTest {
                 if (f.getType() == PageDialogs.Slot.class) hasSlot = true;
             }
             check(hasSlot, "R-117: " + hostCls.getSimpleName() + " owns PageDialogs.Slot");
-        }
-        for (var m : ha.chi.neo.ui.pages.SchedPageView.class.getDeclaredMethods()) {
-            check(!"confirmDlg".equals(m.getName()), "R-117: SchedPageView removed hand-rolled confirmDlg");
         }
     }
 
@@ -2794,6 +3072,68 @@ public final class NativeGlueContractsTest {
                 && !firstRunCode.contains("Updater.")
                 && !firstRunCode.contains("NativeHostBridge"),
             "FirstRunView code has zero reverse references to MainActivity/GatewayService/Updater/NativeHostBridge");
+    }
+
+    private static void testR2BookmarkHeadAndExportDegradedContracts() {
+        // R2-M02: normalizeBookmarkHead 先统一 CRLF 再 trim 再按代理对安全截断 200 字符，不二次删尾部有效空格
+        String sp1 = "x".repeat(199) + " A";
+        String sp2 = "x".repeat(199) + "B";
+        String normSp1 = ha.chi.neo.ui.model.DrawerLogic.normalizeBookmarkHead(sp1);
+        check(normSp1.length() == 200 && normSp1.endsWith(" "),
+            "R2-M02: 200th char space preserved without post-slice trim");
+        List<ha.chi.neo.ui.model.UiBlock> spBlocks = List.of(
+            new ha.chi.neo.ui.model.MsgFooterBlock("f1", "live:r1:a", "assistant", "", sp1, false),
+            new ha.chi.neo.ui.model.MsgFooterBlock("f2", "live:r2:a", "assistant", "", sp2, false)
+        );
+        check(ha.chi.neo.ui.model.DrawerLogic.countLaterBookmarkMatches(spBlocks, "f1", "assistant", sp1) == 0,
+            "R2-M02: sp1 (199x + ' A') does not count sp2 (199x + 'B') as duplicate");
+
+        String crlf1 = "a\r\n".repeat(99) + "XY";
+        String normCrlf = ha.chi.neo.ui.model.DrawerLogic.normalizeBookmarkHead(crlf1);
+        check(normCrlf.length() == 200 && normCrlf.equals("a\n".repeat(99) + "XY"),
+            "R2-M02: CRLF normalized before 200-char slicing");
+
+        String sur = "a".repeat(199) + "\uD83D\uDE00TAIL";
+        String normSur = ha.chi.neo.ui.model.DrawerLogic.normalizeBookmarkHead(sur);
+        check(normSur.length() == 199 && normSur.equals("a".repeat(199)),
+            "R2-M02: surrogate pair at char 199/200 backs off to 199 without orphan high surrogate");
+
+        // R2-M05: NativePagesClient 透传并严格校验 excerptOnlyCount / truncatedItems，BookmarksPageView 诚实提示降级数量
+        NativeDrawerClient.ExportResult degraded = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "{\"ok\":true,\"file\":\"/exports/bm.md\",\"count\":5,\"excerptOnlyCount\":1,\"truncatedItems\":2}", "", 5);
+        check(degraded.ok() && degraded.count() == 5 && degraded.excerptOnlyCount() == 1 && degraded.truncatedItems() == 2,
+            "R2-M05: parseBookmarksExportBody preserves excerptOnlyCount and truncatedItems");
+
+        NativeDrawerClient.ExportResult clean = ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+            true, "{\"ok\":true,\"file\":\"/exports/bm.md\",\"count\":3}", "", 3);
+        check(clean.ok() && clean.count() == 3 && clean.excerptOnlyCount() == 0 && clean.truncatedItems() == 0,
+            "R2-M05: omitted optional degraded counts default to 0");
+
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+                true, "{\"ok\":true,\"file\":\"/exports/bm.md\",\"count\":2,\"excerptOnlyCount\":-1}", "", 2).ok(),
+            "R2-M05: negative excerptOnlyCount rejected");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+                true, "{\"ok\":true,\"file\":\"/exports/bm.md\",\"count\":2,\"truncatedItems\":1.5}", "", 2).ok(),
+            "R2-M05: fractional truncatedItems rejected");
+        check(!ha.chi.neo.ui.net.NativePagesClient.parseBookmarksExportBody(
+                true, "{\"ok\":true,\"file\":\"/exports/bm.md\",\"count\":2,\"excerptOnlyCount\":\"1\"}", "", 2).ok(),
+            "R2-M05: string excerptOnlyCount rejected");
+
+        String sumClean = BookmarksPageView.formatExportSummary(clean);
+        check(sumClean.contains("3") && !sumClean.contains("摘录") && !sumClean.contains("截断"),
+            "R2-M05: clean export summary has no degraded warning: " + sumClean);
+        String sumExcerpt = BookmarksPageView.formatExportSummary(
+            new NativeDrawerClient.ExportResult(true, 3, "/exports/bm.md", false, "", 1, 0));
+        check(sumExcerpt.contains("3") && sumExcerpt.contains("1") && sumExcerpt.contains("摘录"),
+            "R2-M05: excerpt-only export summary discloses degraded count: " + sumExcerpt);
+        String sumTrunc = BookmarksPageView.formatExportSummary(
+            new NativeDrawerClient.ExportResult(true, 3, "/exports/bm.md", false, "", 0, 2));
+        check(sumTrunc.contains("3") && sumTrunc.contains("2") && sumTrunc.contains("截断"),
+            "R2-M05: truncated export summary discloses truncated count: " + sumTrunc);
+        String sumBoth = BookmarksPageView.formatExportSummary(degraded);
+        check(sumBoth.contains("5") && sumBoth.contains("1") && sumBoth.contains("2")
+                && sumBoth.contains("摘录") && sumBoth.contains("截断"),
+            "R2-M05: combined degraded summary discloses both excerpt-only and truncated counts: " + sumBoth);
     }
 
     private static String readRepoFile(String relPath) throws IOException {

@@ -12,7 +12,7 @@ import java.util.function.BiFunction;
 import java.util.function.IntFunction;
 
 /**
- * Wave 3 pure-JVM regression tests for ProjectModels, SchedModels, UsageModels,
+ * Wave 3 pure-JVM regression tests for ProjectModels, UsageModels,
  * EnergyModels, ExtCoreModels, and ExtManageModels (zero android.* / androidx.* / org.json.* imports).
  */
 public final class CenterPagesWave3Test {
@@ -53,13 +53,7 @@ public final class CenterPagesWave3Test {
         testProjectInstrMemoryModelsAndSchedBrief();
         testProjectHelpersPatchesCreateAndMerge();
 
-        // 2. SchedModels & SchedRunPolicy (R-129)
-        testSchedListDetailPreviewAndCatalogParsing();
-        testSchedAllSixFreqModesAndFormatFreq();
-        testSchedValidationDirtyPayloadExportCostAndModel();
-        testSchedRunPolicyAndFormSession();
-
-        // 3. UsageModels
+        // 2. UsageModels
         testUsageQuarterBucketingTzAndSignature();
         testUsageMonthStatsHeatmapPartialAndAggregates();
         testUsageLoginStatusMultiGroupAndWindows();
@@ -220,20 +214,6 @@ public final class CenterPagesWave3Test {
             ProjectModels.parseProviderModels("{}").effectiveEffortLevels()),
             "empty effortLevels fall back to DEFAULT_EFFORT_LEVELS");
 
-        ProjectModels.SchedBriefData brief = ProjectModels.parseSchedBrief(
-            "{\"tasks\":["
-            + "{\"id\":\"t1\",\"name\":\"Daily\",\"projectId\":\"p1\",\"on\":true,"
-            + " \"freq\":{\"kind\":\"monthly\",\"time\":\"08:00\",\"day\":15,\"days\":[1,3]},\"nextAt\":1700010000000,\"runs\":5},"
-            + "{\"id\":\"t2\",\"name\":\"Other\",\"projectId\":\"p2\",\"on\":false,"
-            + " \"freq\":{\"kind\":\"monthly\",\"day\":\"last\"},\"nextAt\":0,\"runs\":0}"
-            + "],\"sids\":[\"s1\",\"s2\",\"\"]}");
-        check(brief.tasks().size() == 2 && brief.sids().equals(Set.of("s1", "s2")), "parseSchedBrief tasks & sids");
-        check("15".equals(brief.tasks().get(0).freq().day()) && "last".equals(brief.tasks().get(1).freq().day()),
-            "SchedFreq parses numeric and string day");
-        check(brief.tasksForProject("p1").size() == 1 && "t1".equals(brief.tasksForProject("p1").get(0).id())
-            && brief.tasksForProject("").isEmpty(),
-            "tasksForProject filters by projectId");
-
         ProjectModels.CreateProjectData created = ProjectModels.parseCreateProject(
             "{\"project\":{\"id\":\"p9\",\"name\":\"NewProj\",\"color\":\"#8a5cb8\"},\"instrSkipped\":true}");
         check("p9".equals(created.project().id()) && created.instrSkipped(), "parseCreateProject");
@@ -342,453 +322,7 @@ public final class CenterPagesWave3Test {
             "mergePatched preserves id/path/stats and empty name/color while updating provider/model/effort/perm");
     }
 
-    // ── 2. SchedModels ────────────────────────────────────────────────────
-
-    private static void testSchedListDetailPreviewAndCatalogParsing() {
-        String listJson = "{"
-            + "\"tasks\":["
-            + "  {\"id\":\"t1\",\"name\":\"Morning Check\",\"prompt\":\"Check repo\",\"projectId\":\"p1\",\"on\":true,"
-            + "   \"created\":1700000000000,\"nextAt\":1700050000000,\"lastFiredAt\":1700010000000,\"runsDone\":4,"
-            + "   \"pausedUntil\":1700060000000,\"skipNext\":false,\"skipAt\":0,\"lastSid\":\"s9\",\"lostSid\":\"\","
-            + "   \"freq\":{\"kind\":\"weekly\",\"time\":\"08:30\",\"days\":[5,1,3,1,9,0]},"
-            + "   \"session\":\"same\",\"perm\":\"custom\",\"tools\":\"Read,Grep\",\"model\":\"claude-sonnet-4-5\","
-            + "   \"effort\":\"high\",\"provider\":\"claude\",\"cond\":{\"wifi\":true,\"charging\":true,\"battery\":30},"
-            + "   \"busy\":\"skip\",\"limitCost\":1.5,\"limitMin\":20,\"retry\":2,\"missed\":\"run\",\"notify\":\"found\","
-            + "   \"quiet\":\"NOTHING\",\"saveSession\":false,\"carryLast\":true,"
-            + "   \"until\":{\"kind\":\"count\",\"date\":\"\",\"count\":12},"
-            + "   \"last\":{\"st\":\"ok\",\"at\":1700010000000,\"msg\":\"All good\",\"sid\":\"s9\"},\"runs\":4},"
-            + "  {\"id\":\"\",\"name\":\"SkipNoId\"}"
-            + "],"
-            + "\"missed\":[{\"taskId\":\"t1\",\"at\":1700020000000},{\"taskId\":\"\",\"at\":1}],"
-            + "\"sids\":[\"s9\",\"s10\"],"
-            + "\"budget\":{\"daily\":5.0,\"today\":1.25,\"month\":{\"cost\":18.4,\"runs\":20,\"ok\":17,\"err\":2,\"skip\":1}},"
-            + "\"allowLogin\":true,\"loginTasks\":[\"t1\"],\"running\":[\"t1\"],\"fx\":{\"rate\":7.25}"
-            + "}";
-        SchedModels.SchedList list = SchedModels.parseSchedList(listJson);
-        check(list.tasks().size() == 1 && list.findTask("t1") != null && list.findTask("nope") == null,
-            "parseSchedList tasks & findTask");
-        SchedModels.SchedTask t1 = list.tasks().get(0);
-        check("Morning Check".equals(t1.name()) && "p1".equals(t1.projectId()) && t1.on()
-            && List.of(1, 3, 5).equals(t1.freq().days()) && "same".equals(t1.session())
-            && "custom".equals(t1.perm()) && "Read,Grep".equals(t1.tools())
-            && t1.cond().wifi() && t1.cond().charging() && t1.cond().battery() == 30
-            && "skip".equals(t1.busy()) && t1.limitCost() == 1.5 && t1.limitMin() == 20 && t1.retry() == 2
-            && "run".equals(t1.missed()) && "found".equals(t1.notifyMode()) && "NOTHING".equals(t1.quiet())
-            && !t1.saveSession() && t1.carryLast()
-            && "count".equals(t1.until().kind()) && t1.until().count() == 12
-            && t1.last() != null && "ok".equals(t1.last().st()) && t1.runsCount() == 4,
-            "parseSchedList task full fields & days normalized/sorted/clamped");
-        check("until".equals(t1.pauseMode(1700055000000L)) && "none".equals(t1.pauseMode(1700060000000L)),
-            "pauseMode until vs none");
-        check(list.missed().size() == 1 && "t1".equals(list.missed().get(0).taskId()), "missed parsed");
-        check(list.budget().daily() == 5.0 && list.budget().today() == 1.25
-            && list.budget().month().runs() == 20 && list.budget().month().ok() == 17
-            && list.budget().month().err() == 2 && list.budget().month().skip() == 1,
-            "budget & month stats parsed");
-        check(list.allowLogin() && list.loginTasks().contains("t1") && list.running().contains("t1")
-            && list.fxRate() == 7.25, "allowLogin, loginTasks, running, fxRate");
-
-        // Normalization of invalid enums/numbers
-        SchedModels.SchedTask normTask = SchedModels.parseTaskResponse(
-            "{\"id\":\"t2\",\"skipNext\":true,\"freq\":{\"kind\":\"bogus\",\"hours\":99},"
-            + "\"cond\":{\"battery\":42},\"session\":\"bad\",\"perm\":\"bad\",\"busy\":\"bad\","
-            + "\"missed\":\"bad\",\"notify\":\"bad\",\"limitCost\":-5,\"limitMin\":0,\"until\":{\"kind\":\"bad\",\"count\":-3}}");
-        check("daily".equals(normTask.freq().kind()) && normTask.freq().hours() == 2
-            && normTask.cond().battery() == 0 && "new".equals(normTask.session()) && "ro".equals(normTask.perm())
-            && "queue".equals(normTask.busy()) && "ask".equals(normTask.missed()) && "all".equals(normTask.notifyMode())
-            && normTask.limitCost() == 0.0 && normTask.limitMin() == 15
-            && "ever".equals(normTask.until().kind()) && normTask.until().count() == 0
-            && "skip".equals(normTask.pauseMode(0L)),
-            "SchedTask normalizes out-of-range fields and pauseMode=skip");
-
-        String detailJson = "{"
-            + "\"task\":{\"id\":\"t1\",\"name\":\"Morning Check\",\"prompt\":\"Check\"},"
-            + "\"runs\":[{\"taskId\":\"t1\",\"at\":1700010000000,\"scheduledAt\":1700009990000,\"runId\":\"r1\","
-            + " \"st\":\"ok\",\"msg\":\"done\",\"full\":\"full log output\",\"cost\":0.025,\"dur\":4200,\"sid\":\"s9\",\"attempt\":1,\"trial\":true}],"
-            + "\"runsTotal\":9,\"running\":true}";
-        SchedModels.TaskDetail td = SchedModels.parseTaskDetail(detailJson);
-        check("t1".equals(td.task().id()) && td.runs().size() == 1 && td.runsTotal() == 9 && td.running(),
-            "parseTaskDetail root fields");
-        SchedModels.RunRecord r0 = td.runs().get(0);
-        check("r1".equals(r0.runId()) && r0.trial() && r0.dur() == 4200L && r0.cost() == 0.025
-            && r0.expandKey().startsWith("1700010000000:1:"), "RunRecord fields & expandKey");
-
-        SchedModels.PreviewResult prevOk = SchedModels.parsePreview("{\"next\":[1700100000000,0,-5,1700200000000]}");
-        check(List.of(1700100000000L, 1700200000000L).equals(prevOk.nextRuns()) && prevOk.error().isEmpty(),
-            "parsePreview keeps only positive timestamps");
-        SchedModels.PreviewResult prevErr = SchedModels.parsePreview("{\"next\":[],\"error\":\"bad cron\"}");
-        check(prevErr.nextRuns().isEmpty() && "bad cron".equals(prevErr.error()), "parsePreview error");
-
-        List<SchedModels.ProjectBrief> projs = SchedModels.parseProjects(
-            "{\"projects\":[{\"id\":\"p1\",\"name\":\"App\",\"path\":\"/ws/app\",\"color\":\"#c96442\",\"provider\":\"claude\",\"exists\":true},"
-            + "{\"id\":\"p2\",\"color\":\"bad\"}]}");
-        check(projs.size() == 2 && "#c96442".equals(projs.get(0).color()) && "".equals(projs.get(1).color())
-            && "p2".equals(projs.get(1).name()), "parseProjects sanitizes color & defaults name to id");
-
-        SchedModels.ModelsSnapshot ms = SchedModels.parseModels(
-            "{\"provider\":\"claude\",\"listProvider\":\"claude\",\"globalProvider\":\"antigravity\","
-            + "\"models\":[{\"id\":\"claude-opus-4-6\",\"name\":\"Opus\"}],"
-            + "\"providers\":[{\"id\":\"claude\",\"label\":\"克劳德\",\"labelEn\":\"Claude\",\"login\":true,\"nativeModels\":true,\"usable\":true}]}");
-        check(ms.models().size() == 1 && ms.providers().size() == 1
-            && "Claude".equals(ms.providers().get(0).displayLabel(true))
-            && "克劳德".equals(ms.providers().get(0).displayLabel(false))
-            && ms.effortLevels().size() == 4, "parseModels & default effortLevels");
-    }
-
-    private static void testSchedAllSixFreqModesAndFormatFreq() {
-        BiFunction<String, Object[], String> fmt = (tpl, args) -> {
-            String s = tpl;
-            for (int i = 0; i < args.length; i++) s = s.replace("{" + i + "}", String.valueOf(args[i]));
-            return s;
-        };
-        String[] dayNames = { "", "一", "二", "三", "四", "五", "六", "日" };
-        IntFunction<String> dayShort = d -> (d >= 1 && d <= 7) ? dayNames[d] : "";
-
-        // 1. daily
-        SchedModels.Freq fDaily = new SchedModels.Freq("daily", "09:30", List.of(), "1", 2, "", "", "", "");
-        Map<String, Object> mDaily = fDaily.toMap();
-        check(mDaily.size() == 2 && "daily".equals(mDaily.get("kind")) && "09:30".equals(mDaily.get("time")),
-            "daily toMap");
-        check("每天 09:30".equals(SchedModels.formatFreq(fDaily, fmt, dayShort, "、")), "daily formatFreq");
-
-        // 2. weekly (subset, weekdays, all 7 days)
-        SchedModels.Freq fWeekly = new SchedModels.Freq("weekly", "10:15", List.of(5, 1, 3), "1", 2, "", "", "", "");
-        Map<String, Object> mWeekly = fWeekly.toMap();
-        check(mWeekly.size() == 3 && "weekly".equals(mWeekly.get("kind")) && "10:15".equals(mWeekly.get("time"))
-            && List.of(1, 3, 5).equals(mWeekly.get("days")), "weekly toMap");
-        check("每周一、三、五 10:15".equals(SchedModels.formatFreq(fWeekly, fmt, dayShort, "、")), "weekly subset formatFreq");
-
-        SchedModels.Freq fWorkdays = new SchedModels.Freq("weekly", "08:30", List.of(1, 2, 3, 4, 5), "1", 2, "", "", "", "");
-        check("工作日 08:30".equals(SchedModels.formatFreq(fWorkdays, fmt, dayShort, "、")), "weekly workdays formatFreq");
-
-        SchedModels.Freq fAllWeek = new SchedModels.Freq("weekly", "07:00", List.of(1, 2, 3, 4, 5, 6, 7), "1", 2, "", "", "", "");
-        check("每天 07:00".equals(SchedModels.formatFreq(fAllWeek, fmt, dayShort, "、")), "weekly all-7 formatFreq");
-
-        // 3. monthly (numeric day and "last")
-        SchedModels.Freq fMonthlyNum = new SchedModels.Freq("monthly", "09:00", List.of(), "15", 2, "", "", "", "");
-        Map<String, Object> mMonthlyNum = fMonthlyNum.toMap();
-        check(mMonthlyNum.size() == 3 && "monthly".equals(mMonthlyNum.get("kind"))
-            && Integer.valueOf(15).equals(mMonthlyNum.get("day")), "monthly numeric day toMap");
-        check("每月 15 号 09:00".equals(SchedModels.formatFreq(fMonthlyNum, fmt, dayShort, "、")), "monthly numeric formatFreq");
-
-        SchedModels.Freq fMonthlyLast = new SchedModels.Freq("monthly", "22:00", List.of(), "last", 2, "", "", "", "");
-        Map<String, Object> mMonthlyLast = fMonthlyLast.toMap();
-        check("last".equals(mMonthlyLast.get("day")), "monthly last toMap");
-        check("每月最后一天 22:00".equals(SchedModels.formatFreq(fMonthlyLast, fmt, dayShort, "、")), "monthly last formatFreq");
-
-        SchedModels.Freq fMonthlyBad = new SchedModels.Freq("monthly", "09:00", List.of(), "abc", 2, "", "", "", "");
-        check(Integer.valueOf(1).equals(fMonthlyBad.toMap().get("day")), "monthly non-numeric day defaults to 1");
-
-        // 4. every (default window vs explicit window)
-        SchedModels.Freq fEveryDef = new SchedModels.Freq("every", "09:00", List.of(), "1", 4, "", "", "", "");
-        Map<String, Object> mEveryDef = fEveryDef.toMap();
-        check(mEveryDef.size() == 4 && "every".equals(mEveryDef.get("kind"))
-            && Integer.valueOf(4).equals(mEveryDef.get("hours"))
-            && "08:00".equals(mEveryDef.get("from")) && "23:00".equals(mEveryDef.get("to")),
-            "every toMap defaults from=08:00 to=23:00");
-        check("每隔 4 小时（00:00–23:59）".equals(SchedModels.formatFreq(fEveryDef, fmt, dayShort, "、")),
-            "every formatFreq empty window defaults to 00:00–23:59");
-
-        SchedModels.Freq fEveryWin = new SchedModels.Freq("every", "09:00", List.of(), "1", 3, "09:00", "18:00", "", "");
-        check("09:00".equals(fEveryWin.toMap().get("from")) && "18:00".equals(fEveryWin.toMap().get("to")),
-            "every explicit window toMap");
-        check("每隔 3 小时（09:00–18:00）".equals(SchedModels.formatFreq(fEveryWin, fmt, dayShort, "、")),
-            "every explicit window formatFreq");
-
-        // 5. once
-        SchedModels.Freq fOnce = new SchedModels.Freq("once", "14:30", List.of(), "1", 2, "", "", "2026-12-25", "");
-        Map<String, Object> mOnce = fOnce.toMap();
-        check(mOnce.size() == 3 && "once".equals(mOnce.get("kind")) && "14:30".equals(mOnce.get("time"))
-            && "2026-12-25".equals(mOnce.get("date")), "once toMap");
-        check("仅一次 · 2026-12-25 14:30".equals(SchedModels.formatFreq(fOnce, fmt, dayShort, "、")), "once formatFreq");
-
-        // 6. cron
-        SchedModels.Freq fCron = new SchedModels.Freq("cron", "09:00", List.of(), "1", 2, "", "", "", "  30 8 * * 1-5  ");
-        Map<String, Object> mCron = fCron.toMap();
-        check(mCron.size() == 2 && "cron".equals(mCron.get("kind")) && "30 8 * * 1-5".equals(mCron.get("cron")),
-            "cron toMap trims expression");
-        check("cron   30 8 * * 1-5  ".equals(SchedModels.formatFreq(fCron, fmt, dayShort, "、")), "cron formatFreq");
-        check("每天 09:00".equals(SchedModels.formatFreq(null, fmt, dayShort, "、")), "null freq falls back to DEFAULT");
-    }
-
-    private static void testSchedValidationDirtyPayloadExportCostAndModel() {
-        SchedModels.TaskDraft blank = SchedModels.TaskDraft.fromTask(null, "2026-12-12");
-        check("2026-12-12".equals(blank.freq().date()) && "30 8 * * 1-5".equals(blank.freq().cron())
-            && blank.saveSession() && !blank.carryLast(), "fromTask(null) defaults");
-
-        SchedModels.TaskDraft valid = new SchedModels.TaskDraft(
-            "Nightly", "Run lint", "p1", SchedModels.Freq.DEFAULT, "new", "ro", "", "", "", "",
-            SchedModels.Cond.DEFAULT, "queue", 0.0, 15, 0, "ask", "all", "", true, false, SchedModels.Until.DEFAULT);
-        check("".equals(SchedModels.validateDraft(valid, false)), "valid draft passes validation");
-
-        // All 6 validateDraft rules
-        // Rule 1: until=count with count < 1
-        SchedModels.TaskDraft badCount = new SchedModels.TaskDraft(
-            valid.name(), valid.prompt(), valid.projectId(), valid.freq(), valid.session(), valid.perm(),
-            valid.tools(), valid.model(), valid.effort(), valid.provider(), valid.cond(), valid.busy(),
-            valid.limitCost(), valid.limitMin(), valid.retry(), valid.missed(), valid.notifyMode(),
-            valid.quiet(), valid.saveSession(), valid.carryLast(), new SchedModels.Until("count", "", 0));
-        check("次数至少填 1".equals(SchedModels.validateDraft(badCount, false)), "validateDraft rule 1: count < 1");
-
-        // Rule 2: until=date with empty date
-        SchedModels.TaskDraft badDate = new SchedModels.TaskDraft(
-            valid.name(), valid.prompt(), valid.projectId(), valid.freq(), valid.session(), valid.perm(),
-            valid.tools(), valid.model(), valid.effort(), valid.provider(), valid.cond(), valid.busy(),
-            valid.limitCost(), valid.limitMin(), valid.retry(), valid.missed(), valid.notifyMode(),
-            valid.quiet(), valid.saveSession(), valid.carryLast(), new SchedModels.Until("date", "", 10));
-        check("到期日要填一个日期".equals(SchedModels.validateDraft(badDate, false)), "validateDraft rule 2: empty until date");
-
-        // Rule 3: blank name or prompt
-        SchedModels.TaskDraft badName = new SchedModels.TaskDraft(
-            "   ", valid.prompt(), valid.projectId(), valid.freq(), valid.session(), valid.perm(),
-            valid.tools(), valid.model(), valid.effort(), valid.provider(), valid.cond(), valid.busy(),
-            valid.limitCost(), valid.limitMin(), valid.retry(), valid.missed(), valid.notifyMode(),
-            valid.quiet(), valid.saveSession(), valid.carryLast(), valid.until());
-        check("名称和要做的事都要填".equals(SchedModels.validateDraft(badName, false)), "validateDraft rule 3a: blank name");
-        SchedModels.TaskDraft badPrompt = new SchedModels.TaskDraft(
-            valid.name(), " ", valid.projectId(), valid.freq(), valid.session(), valid.perm(),
-            valid.tools(), valid.model(), valid.effort(), valid.provider(), valid.cond(), valid.busy(),
-            valid.limitCost(), valid.limitMin(), valid.retry(), valid.missed(), valid.notifyMode(),
-            valid.quiet(), valid.saveSession(), valid.carryLast(), valid.until());
-        check("名称和要做的事都要填".equals(SchedModels.validateDraft(badPrompt, false)), "validateDraft rule 3b: blank prompt");
-
-        // Rule 4: modelsLoading
-        check("型号清单还在加载，稍等再保存".equals(SchedModels.validateDraft(valid, true)), "validateDraft rule 4: modelsLoading");
-
-        // Rule 5: weekly with empty days
-        SchedModels.TaskDraft badWeekly = new SchedModels.TaskDraft(
-            valid.name(), valid.prompt(), valid.projectId(),
-            new SchedModels.Freq("weekly", "09:00", List.of(), "1", 2, "", "", "", ""),
-            valid.session(), valid.perm(), valid.tools(), valid.model(), valid.effort(), valid.provider(),
-            valid.cond(), valid.busy(), valid.limitCost(), valid.limitMin(), valid.retry(), valid.missed(),
-            valid.notifyMode(), valid.quiet(), valid.saveSession(), valid.carryLast(), valid.until());
-        check("每周至少挑一天".equals(SchedModels.validateDraft(badWeekly, false)), "validateDraft rule 5: weekly empty days");
-
-        // Rule 6: notifyMode=found with empty quiet
-        SchedModels.TaskDraft badFound = new SchedModels.TaskDraft(
-            valid.name(), valid.prompt(), valid.projectId(), valid.freq(), valid.session(), valid.perm(),
-            valid.tools(), valid.model(), valid.effort(), valid.provider(), valid.cond(), valid.busy(),
-            valid.limitCost(), valid.limitMin(), valid.retry(), valid.missed(), "found",
-            "   ", valid.saveSession(), valid.carryLast(), valid.until());
-        check("「只在有发现时」要填没发现时它回的那句话".equals(SchedModels.validateDraft(badFound, false)),
-            "validateDraft rule 6: found with empty quiet");
-
-        // isDirty
-        SchedModels.TaskDraft copyValid = new SchedModels.TaskDraft(
-            "Nightly", "Run lint", "p1", SchedModels.Freq.DEFAULT, "new", "ro", "", "", "", "",
-            SchedModels.Cond.DEFAULT, "queue", 0.0, 15, 0, "ask", "all", "", true, false, SchedModels.Until.DEFAULT);
-        check(!SchedModels.isDirty(valid, copyValid), "isDirty false for identical drafts");
-        check(SchedModels.isDirty(valid, badFound), "isDirty true when notifyMode changed");
-
-        // buildTaskPayload: preserving a deleted projectId omits "projectId" key on PATCH!
-        SchedModels.TaskDraft deletedProjDraft = new SchedModels.TaskDraft(
-            "  Task A ", " Do work ", "deleted-proj-1", SchedModels.Freq.DEFAULT, "new", "proj", " Read ",
-            "claude-opus-4-6", "high", "claude", new SchedModels.Cond(true, false, 15), "queue", 2.0, 30, 1,
-            "skip", "found", " NONE ", true, true, new SchedModels.Until("count", "", 5));
-        Map<String, Object> patchPreserve = SchedModels.buildTaskPayload(deletedProjDraft, "deleted-proj-1");
-        check(!patchPreserve.containsKey("projectId"),
-            "buildTaskPayload OMITS projectId key when matching preservedDeletedProjectId");
-        check("Task A".equals(patchPreserve.get("name")) && "Do work".equals(patchPreserve.get("prompt"))
-            && "Read".equals(patchPreserve.get("tools")) && "NONE".equals(patchPreserve.get("quiet"))
-            && "found".equals(patchPreserve.get("notify")),
-            "buildTaskPayload trims fields and maps notifyMode -> notify");
-
-        // Switching away from deleted projectId or normal projectId includes the key
-        Map<String, Object> patchChanged = SchedModels.buildTaskPayload(valid, "deleted-proj-1");
-        check(patchChanged.containsKey("projectId") && "p1".equals(patchChanged.get("projectId")),
-            "buildTaskPayload includes new projectId when switched off deleted project");
-        Map<String, Object> patchCleared = SchedModels.buildTaskPayload(blank, "deleted-proj-1");
-        check(patchCleared.containsKey("projectId") && patchCleared.get("projectId") == null,
-            "buildTaskPayload puts null projectId when cleared");
-
-        // exportJson round-trip
-        SchedModels.SchedTask exportTask = new SchedModels.SchedTask(
-            "t7", "Export Me", "Summarize git log", "p1", false, 0, 0, 0, 0, 0, false, 0, "", "",
-            new SchedModels.Freq("weekly", "11:00", List.of(2, 4), "1", 2, "", "", "", ""),
-            "same", "proj", "Read", "claude-opus-4-6", "high", "claude",
-            new SchedModels.Cond(true, true, 50), "run", 3.5, 25, 2, "run", "fail", "", false, true,
-            new SchedModels.Until("date", "2027-01-01", 10), null, 0);
-        String exported = exportTask.exportJson();
-        Map<String, Object> exportedMap = MiniJson.asObj(MiniJson.parse(exported));
-        check(Boolean.FALSE.equals(exportedMap.get("on")) && "Export Me".equals(exportedMap.get("name")),
-            "exportJson includes on flag and task fields");
-        SchedModels.SchedTask reimported = SchedModels.parseTaskResponse(exported);
-        check("Export Me".equals(reimported.name()) && !reimported.on()
-            && List.of(2, 4).equals(reimported.freq().days()) && "2027-01-01".equals(reimported.until().date())
-            && reimported.cond().battery() == 50 && reimported.carryLast() && !reimported.saveSession(),
-            "exportJson round-trips cleanly through parseTaskResponse");
-
-        // formatCost
-        check("$0.00".equals(SchedModels.formatCost(0.0, 0.0, false)), "formatCost $0.00");
-        check("$0.005".equals(SchedModels.formatCost(0.005, 0.0, false)), "formatCost trims trailing zero to 3 decimals");
-        check("$0.0004".equals(SchedModels.formatCost(0.0004, 7.2, false)), "formatCost en stays USD even with fxRate");
-        check("$0.10".equals(SchedModels.formatCost(0.1, 0.0, true)), "formatCost zh without fxRate stays USD");
-        check("≈ ¥0.72".equals(SchedModels.formatCost(0.1, 7.2, true)), "formatCost zh with fxRate converts to CNY");
-        check("≈ ¥14.50".equals(SchedModels.formatCost(2.0, 7.25, true)), "formatCost >= 1.0 uses 2 decimals");
-        check("$12.35".equals(SchedModels.formatCost(12.346, 0.0, false)), "formatCost USD >= 1.0 rounds to 2 decimals");
-
-        // prettyModel & isHexColor
-        check("Opus 4.6".equals(SchedModels.prettyModel("claude-opus-4-6-20260101")), "prettyModel Opus");
-        check("Sonnet 4.5".equals(SchedModels.prettyModel("CLAUDE-SONNET-4-5")), "prettyModel case-insensitive");
-        check("Haiku 3.5".equals(SchedModels.prettyModel("claude-haiku-3-5")), "prettyModel Haiku");
-        check("Fable 1.0".equals(SchedModels.prettyModel("claude-fable-1-0")), "prettyModel Fable");
-        check("gemini-2.5-pro".equals(SchedModels.prettyModel("gemini-2.5-pro")), "prettyModel passthrough");
-        check("".equals(SchedModels.prettyModel(null)), "prettyModel null -> empty");
-        check(SchedModels.isHexColor("#00ffAA") && !SchedModels.isHexColor("#12345"), "isHexColor");
-    }
-
-    private static void testSchedRunPolicyAndFormSession() {
-        SchedModels.SchedTask activeTask = SchedModels.parseTaskResponse(
-            "{\"id\":\"t-on\",\"name\":\"CI Check\",\"prompt\":\"Run tests\",\"projectId\":\"p1\",\"on\":true}");
-        SchedModels.SchedTask offTask = SchedModels.parseTaskResponse(
-            "{\"id\":\"t-off\",\"name\":\"Paused Job\",\"prompt\":\"Check logs\",\"projectId\":\"p1\",\"on\":false,\"pausedUntil\":9999999999999,\"skipNext\":true}");
-        SchedModels.SchedTask unsavedTask = new SchedModels.SchedTask(
-            "", "New", "Do it", "", true, 0, 0, 0, 0, 0, false, 0, "", "",
-            SchedModels.Freq.DEFAULT, "new", "ro", "", "", "", "", SchedModels.Cond.DEFAULT,
-            "queue", 0.0, 15, 0, "ask", "all", "", true, false, SchedModels.Until.DEFAULT, null, 0);
-
-        // 1. Unified running snapshot across list & detail
-        SchedModels.SchedList listRunning = SchedModels.parseSchedList(
-            "{\"tasks\":[{\"id\":\"t-on\",\"name\":\"CI Check\",\"prompt\":\"Run tests\",\"on\":true}],\"running\":[\"t-on\"]}");
-        SchedModels.SchedList listIdle = SchedModels.parseSchedList(
-            "{\"tasks\":[{\"id\":\"t-on\",\"name\":\"CI Check\",\"prompt\":\"Run tests\",\"on\":true}],\"running\":[]}");
-        SchedModels.TaskDetail detailIdle = SchedModels.parseTaskDetail(
-            "{\"task\":{\"id\":\"t-on\",\"name\":\"CI Check\",\"prompt\":\"Run tests\",\"on\":true},\"runs\":[],\"runsTotal\":0,\"running\":false}");
-        SchedModels.TaskDetail detailRunning = SchedModels.parseTaskDetail(
-            "{\"task\":{\"id\":\"t-on\",\"name\":\"CI Check\",\"prompt\":\"Run tests\",\"on\":true},\"runs\":[],\"runsTotal\":0,\"running\":true}");
-        check(SchedRunPolicy.isTaskRunning(listRunning, detailIdle, "t-on"),
-            "isTaskRunning true when list reports running even if detail snapshot lags");
-        check(SchedRunPolicy.isTaskRunning(listIdle, detailRunning, "t-on"),
-            "isTaskRunning true when detail reports running even if list snapshot lags");
-        check(!SchedRunPolicy.isTaskRunning(listIdle, detailIdle, "t-on"),
-            "isTaskRunning false when neither list nor detail reports running");
-        check(!SchedRunPolicy.isTaskRunning(listRunning, detailRunning, ""),
-            "isTaskRunning false for empty task id");
-
-        // 2. Off / paused task still allows manual trigger and clean trial run (parity with gateway/gw/sched.mjs)
-        SchedRunPolicy.RunPermission offManual = SchedRunPolicy.evaluateManualRun(offTask, false, false, false, false, false, false);
-        check(offManual.allowed() && offManual.reason() == SchedRunPolicy.RunBlock.NONE && !offManual.busyBlocked(),
-            "off & paused task allows manual run from list/detail/menu");
-        SchedRunPolicy.RunPermission offTrial = SchedRunPolicy.evaluateManualRun(offTask, false, false, false, false, false, true);
-        check(offTrial.allowed() && offTrial.reason() == SchedRunPolicy.RunBlock.NONE,
-            "off & paused task allows clean trial run from edit dialog");
-
-        // 3. Busy states (taskRunning / runInFlight / deleting / formSaving) block BOTH manual run and trial run
-        for (int mode = 0; mode < 3; mode++) {
-            boolean running = mode == 0;
-            boolean inFlight = mode == 1;
-            boolean deleting = mode == 2;
-            SchedRunPolicy.RunPermission pm = SchedRunPolicy.evaluateManualRun(activeTask, running, inFlight, deleting, false, false, false);
-            SchedRunPolicy.RunPermission pt = SchedRunPolicy.evaluateManualRun(activeTask, running, inFlight, deleting, false, false, true);
-            check(!pm.allowed() && pm.reason() == SchedRunPolicy.RunBlock.BUSY && pm.busyBlocked()
-                && "这个任务已经在跑了".equals(pm.reasonKey()),
-                "busy mode " + mode + " blocks manual run");
-            check(!pt.allowed() && pt.reason() == SchedRunPolicy.RunBlock.BUSY && pt.busyBlocked()
-                && "这个任务已经在跑了".equals(pt.reasonKey()),
-                "busy mode " + mode + " blocks trial run identically");
-        }
-        SchedRunPolicy.RunPermission savingBlock = SchedRunPolicy.evaluateManualRun(activeTask, false, false, false, true, false, true);
-        check(!savingBlock.allowed() && savingBlock.reason() == SchedRunPolicy.RunBlock.SAVING && savingBlock.busyBlocked()
-            && "进行中".equals(savingBlock.reasonKey()),
-            "saving blocks trial run with busyBlocked=true");
-
-        // 4. Unsaved task blocked with NO_TASK; dirty draft blocks trial only (not list manual run)
-        SchedRunPolicy.RunPermission noTask = SchedRunPolicy.evaluateManualRun(unsavedTask, false, false, false, false, false, false);
-        check(!noTask.allowed() && noTask.reason() == SchedRunPolicy.RunBlock.NO_TASK, "unsaved task cannot run");
-        SchedRunPolicy.RunPermission dirtyTrial = SchedRunPolicy.evaluateManualRun(activeTask, false, false, false, false, true, true);
-        check(!dirtyTrial.allowed() && dirtyTrial.reason() == SchedRunPolicy.RunBlock.UNSAVED_CHANGES && !dirtyTrial.busyBlocked()
-            && dirtyTrial.reasonKey().contains("保存"),
-            "dirty form blocks trial with UNSAVED_CHANGES (not busyBlocked so click shows guidance toast)");
-
-        // 5. FormSession: validation, saving mutex, save failure preserves draft & shows error/fallback, retry succeeds
-        SchedModels.TaskDraft initDraft = SchedModels.TaskDraft.fromTask(offTask, "2026-12-16");
-        SchedRunPolicy.FormSession session = new SchedRunPolicy.FormSession(offTask, "", initDraft);
-        check(session.isEdit() && !session.isDirty(initDraft), "FormSession edit mode starts clean");
-        check(session.evaluateTrialRun(initDraft, false).allowed(), "FormSession allows trial on clean off task");
-        check(session.evaluateTrialRun(initDraft, true).busyBlocked(), "FormSession blocks trial when task busy");
-
-        SchedModels.TaskDraft editedDraft = new SchedModels.TaskDraft(
-            "Updated Job", "Run full audit", "p1", initDraft.freq(), initDraft.session(), initDraft.perm(),
-            initDraft.tools(), initDraft.model(), initDraft.effort(), initDraft.provider(), initDraft.cond(),
-            initDraft.busy(), initDraft.limitCost(), initDraft.limitMin(), initDraft.retry(), initDraft.missed(),
-            initDraft.notifyMode(), initDraft.quiet(), initDraft.saveSession(), initDraft.carryLast(), initDraft.until());
-        check(session.isDirty(editedDraft), "FormSession detects user edits");
-        check(session.evaluateTrialRun(editedDraft, false).reason() == SchedRunPolicy.RunBlock.UNSAVED_CHANGES,
-            "FormSession blocks trial when edited draft is unsaved");
-
-        // Validation failure while models loading does not enter saving state
-        session.setModelsLoading(true);
-        SchedRunPolicy.SaveAttempt blockedLoad = session.beginSave(editedDraft);
-        check(!blockedLoad.accepted() && !blockedLoad.validationErrorKey().isEmpty() && !session.isSaving(),
-            "beginSave rejects while modelsLoading without locking saving flag");
-        session.setModelsLoading(false);
-
-        // Save starts -> blocks concurrent save & trial run
-        SchedRunPolicy.SaveAttempt started = session.beginSave(editedDraft);
-        check(started.accepted() && started.payload() != null && "Updated Job".equals(started.payload().get("name"))
-            && session.isSaving(), "beginSave accepts valid edited draft");
-        check(!session.beginSave(editedDraft).accepted(), "concurrent beginSave rejected while saving");
-        check(session.evaluateTrialRun(editedDraft, false).reason() == SchedRunPolicy.RunBlock.SAVING,
-            "trial run blocked while save is in flight");
-
-        // Save failure with explicit server error keeps form open, preserves initialDraft & user draft, re-enables retry
-        SchedRunPolicy.SaveOutcome failMsg = session.finishSave(false, null, "cron syntax error");
-        check(!failMsg.saved() && failMsg.keepFormOpen() && "cron syntax error".equals(failMsg.errorText())
-            && failMsg.errorKey().isEmpty() && !session.isSaving() && session.isDirty(editedDraft)
-            && initDraft.equals(session.initialDraft()),
-            "save failure surfaces server error, keeps form open, preserves user input");
-
-        // Save failure with empty server error falls back to "保存失败"
-        check(session.beginSave(editedDraft).accepted(), "retry save allowed after failure");
-        SchedRunPolicy.SaveOutcome failEmpty = session.finishSave(false, null, "   ");
-        check(!failEmpty.saved() && failEmpty.keepFormOpen() && "保存失败".equals(failEmpty.errorKey())
-            && failEmpty.errorText().isEmpty() && !session.isSaving(),
-            "empty server error falls back to 保存失败 and keeps form open");
-
-        // Executor rejection also resets saving and keeps form open with fallback error
-        check(session.beginSave(editedDraft).accepted(), "retry save allowed after empty failure");
-        SchedRunPolicy.SaveOutcome failRej = session.abortSaveRejected();
-        check(!failRej.saved() && failRej.keepFormOpen() && "保存失败".equals(failRej.errorKey()) && !session.isSaving(),
-            "abortSaveRejected keeps form open with fallback error");
-
-        // Ok with null task does not falsely claim saved
-        check(session.beginSave(editedDraft).accepted(), "retry before null-task response");
-        SchedRunPolicy.SaveOutcome nullTaskOut = session.finishSave(true, null, "");
-        check(!nullTaskOut.saved() && nullTaskOut.keepFormOpen() && "保存失败".equals(nullTaskOut.errorKey()),
-            "ok=true with null task treated as failure rather than crash");
-
-        // Final retry succeeds
-        check(session.beginSave(editedDraft).accepted(), "retry save succeeds");
-        SchedRunPolicy.SaveOutcome okOut = session.finishSave(true, offTask, "");
-        check(okOut.saved() && !okOut.keepFormOpen() && !session.isSaving(), "save success closes form");
-
-        // Closed session suppresses late callbacks and further saves
-        session.markClosed();
-        check(!session.beginSave(editedDraft).accepted(), "closed session rejects beginSave");
-        SchedRunPolicy.SaveOutcome lateFail = session.finishSave(false, null, "late");
-        check(!lateFail.saved() && !lateFail.keepFormOpen(), "closed session suppresses late failure toast");
-
-        // 6. Pure-JVM option/label helpers
-        List<SchedModels.ProjectBrief> projs = List.of(
-            new SchedModels.ProjectBrief("p1", "HachiNeo", "/ws/h", "#c96442", "claude", true));
-        List<SchedModels.ProviderBrief> provs = List.of(
-            new SchedModels.ProviderBrief("claude", "克劳德", "Claude", true, true, true, false, ""),
-            new SchedModels.ProviderBrief("hidden", "Hidden", "Hidden", false, false, true, true, ""));
-        check("claude".equals(SchedRunPolicy.effectiveProvider("", "p1", projs))
-            && "openai".equals(SchedRunPolicy.effectiveProvider("openai", "p1", projs)),
-            "effectiveProvider prefers explicit provider then project provider");
-        check(SchedRunPolicy.usableProviders(provs).size() == 1, "usableProviders filters hidden");
-        check(SchedRunPolicy.projectOptions(projs, "p-del", s -> s, (tpl, a) -> tpl.replace("{0}", String.valueOf(a))).size() == 3,
-            "projectOptions includes workspace, projects, and preserved deleted project");
-        check(SchedRunPolicy.providerOptions(provs, "custom-p", true, s -> s).size() == 3,
-            "providerOptions preserves current custom provider");
-        check(SchedRunPolicy.modelOptions(List.of(new SchedModels.ModelBrief("claude-opus-4-6", "Opus")), "custom-m", s -> s).size() == 3,
-            "modelOptions preserves current custom model");
-        check(SchedRunPolicy.effortOptions(List.of("low", "high"), "max", s -> s).size() == 4,
-            "effortOptions appends custom effort value");
-    }
-
-    // ── 3. UsageModels ────────────────────────────────────────────────────
+    // ── 2. UsageModels ────────────────────────────────────────────────────
 
     private static void testUsageQuarterBucketingTzAndSignature() {
         // 2026-05-10 20:30 UTC -> UTC: 2026-05-10 hr 20; Asia/Shanghai (+8): 2026-05-11 hr 04
@@ -1521,23 +1055,27 @@ public final class CenterPagesWave3Test {
 
         String listJson = "{"
             + "\"ok\":true,\"items\":["
-            + "  {\"name\":\"droidhand\",\"target\":\"node dh.mjs\",\"ok\":true,\"status\":\"connected\",\"user\":true},"
-            + "  {\"name\":\"remote-api\",\"target\":\"https://api.example.com/mcp\",\"ok\":false,\"status\":\"auth_needed\",\"hdr\":\"Authorization\"},"
+            + "  {\"name\":\"droidhand\",\"target\":\"node dh.mjs\",\"ok\":true,\"status\":\"connected\",\"user\":true,\"liveVerified\":true},"
+            + "  {\"name\":\"remote-api\",\"target\":\"https://api.example.com/mcp\",\"ok\":false,\"status\":\"auth_needed\",\"hdr\":\"Authorization\",\"liveVerified\":true},"
+            + "  {\"name\":\"codex-cfg\",\"target\":\"node codex-mcp.mjs\",\"ok\":false,\"status\":\"configured\",\"user\":true,\"liveVerified\":false},"
             + "  {\"name\":\"cloud-docs\",\"target\":\"https://cloud.example.com\",\"ok\":true,\"cloud\":true},"
             + "  {\"name\":\"muted-srv\",\"target\":\"http://127.0.0.1:9000\",\"ok\":false,\"disabled\":true},"
             + "  {\"name\":\"\"}"
             + "]}";
         ExtManageModels.McpListResponse list = ExtManageModels.parseMcpList(listJson);
-        check(list.ok() && list.items().size() == 4, "parseMcpList skips empty name");
+        check(list.ok() && list.items().size() == 5, "parseMcpList skips empty name");
         check(List.of("ok", "local").equals(list.items().get(0).tags()) && !list.items().get(0).isRemote(),
             "local healthy server tags");
         check(List.of("bad", "remote").equals(list.items().get(1).tags()) && list.items().get(1).isRemote(),
             "remote unhealthy server tags");
-        check(List.of("cloud").equals(list.items().get(2).tags()), "cloud server tags");
-        check(List.of("off").equals(list.items().get(3).tags()), "disabled server tags");
+        check(list.items().get(2).isConfiguredUnverified() && List.of("cfg", "local").equals(list.items().get(2).tags()),
+            "configured unverified Codex MCP uses neutral cfg tag, not bad");
+        check(List.of("cloud").equals(list.items().get(3).tags()), "cloud server tags");
+        check(List.of("off").equals(list.items().get(4).tags()), "disabled server tags");
 
         // filterMcp by tag and query (across name, target, status, hdr)
-        check(ExtManageModels.filterMcp(list.items(), "all", "").size() == 4, "filterMcp all");
+        check(ExtManageModels.filterMcp(list.items(), "all", "").size() == 5, "filterMcp all");
+        check(ExtManageModels.filterMcp(list.items(), "cfg", "").size() == 1, "filterMcp cfg");
         check(ExtManageModels.filterMcp(list.items(), "remote", "").size() == 1, "filterMcp remote excludes cloud/off");
         check(ExtManageModels.filterMcp(list.items(), "cloud", "").size() == 1, "filterMcp cloud");
         check(ExtManageModels.filterMcp(list.items(), "off", "").size() == 1, "filterMcp off");
@@ -1547,9 +1085,11 @@ public final class CenterPagesWave3Test {
         check(ExtManageModels.filterMcp(list.items(), "ok", "dh.mjs").size() == 1, "filterMcp tag + target query");
 
         // parseMcpDetail (/api/ext/mcp/get)
-        ExtManageModels.McpDetail detErr = ExtManageModels.parseMcpDetail("{\"ok\":false,\"message\":\"not found\"}");
-        check(!detErr.ok() && "not found".equals(detErr.message()) && "stdio".equals(detErr.transport()),
-            "parseMcpDetail error fallback");
+        ExtManageModels.McpDetail detErr = ExtManageModels.parseMcpDetail("{\"ok\":false,\"message\":\"not found\",\"notFound\":true}");
+        check(!detErr.ok() && detErr.notFound() && "not found".equals(detErr.message()) && "stdio".equals(detErr.transport()),
+            "parseMcpDetail decodes explicit notFound error");
+        ExtManageModels.McpDetail detTransient = ExtManageModels.parseMcpDetail("{\"ok\":false,\"message\":\"timeout\"}");
+        check(!detTransient.ok() && !detTransient.notFound(), "parseMcpDetail transient error keeps notFound=false");
         ExtManageModels.McpDetail detOk = ExtManageModels.parseMcpDetail(
             "{\"ok\":true,\"name\":\"remote-api\",\"transport\":\"http\",\"target\":\"https://api.example.com/mcp\","
             + "\"envNames\":[\"API_TOKEN\",\"REGION\"],\"headerNames\":[\"Authorization\",\"X-Org\"]}");
@@ -1557,20 +1097,34 @@ public final class CenterPagesWave3Test {
             && List.of("API_TOKEN", "REGION").equals(detOk.envNames())
             && List.of("Authorization", "X-Org").equals(detOk.headerNames()),
             "parseMcpDetail parses redacted envNames and headerNames");
-        ExtManageModels.McpDetail detWeird = ExtManageModels.parseMcpDetail(
-            "{\"ok\":true,\"name\":\"x\",\"transport\":\"grpc\",\"target\":\"cmd\"}");
-        check("stdio".equals(detWeird.transport()), "unknown transport normalized to stdio");
+        check("http".equals(ExtManageModels.parseMcpDetail("{\"ok\":true,\"name\":\"x\",\"transport\":\"SSE\",\"target\":\"https://a/sse\"}").transport()),
+            "M3: legacy sse transport normalized to http");
+        check("http".equals(ExtManageModels.parseMcpDetail("{\"ok\":true,\"name\":\"x\",\"transport\":\"streamable-http\",\"target\":\"https://a/mcp\"}").transport()),
+            "M3: streamable-http transport normalized to http");
+        check("stdio".equals(ExtManageModels.parseMcpDetail("{\"ok\":true,\"name\":\"x\",\"transport\":\"grpc\",\"target\":\"cmd\"}").transport()),
+            "unknown transport normalized to stdio");
 
-        // parseEnvOrHeaders (newline vs comma split, distinguishing KEY=VAL vs Header: VAL)
+        // parseEnvOrHeaders: strictly newline-separated (commas preserved in values!), invalid lines surfaced
         ExtManageModels.ParsedKv multi = ExtManageModels.parseEnvOrHeaders(
-            "API_KEY=tok:123\nAuthorization: Bearer a=b\n\nX-Trace: 42\nBAD_LINE\nDEBUG_1=true");
-        check(List.of("API_KEY=tok:123", "DEBUG_1=true").equals(multi.envLike())
-            && List.of("Authorization: Bearer a=b", "X-Trace: 42").equals(multi.hdrLike()),
-            "parseEnvOrHeaders newline mode separates env vs headers with colons/equals in values");
-        ExtManageModels.ParsedKv comma = ExtManageModels.parseEnvOrHeaders("A=1, B=2, X-Key: v1");
-        check(List.of("A=1", "B=2").equals(comma.envLike()) && List.of("X-Key: v1").equals(comma.hdrLike()),
-            "parseEnvOrHeaders comma mode");
+            "API_KEY=tok:123,extra\nAuthorization: Bearer a=b,c=d\n\nX-Trace: 42\nBAD_LINE\nDEBUG_1=true");
+        check(List.of("API_KEY=tok:123,extra", "DEBUG_1=true").equals(multi.envLike())
+            && List.of("Authorization: Bearer a=b,c=d", "X-Trace: 42").equals(multi.hdrLike())
+            && List.of("BAD_LINE").equals(multi.invalidLines()),
+            "parseEnvOrHeaders preserves commas in values and captures invalid lines");
+        ExtManageModels.ParsedKv commaVal = ExtManageModels.parseEnvOrHeaders("ALLOW_HOSTS=a.com,b.com");
+        check(List.of("ALLOW_HOSTS=a.com,b.com").equals(commaVal.envLike()) && commaVal.invalidLines().isEmpty(),
+            "single-line env value containing comma is NOT split");
         check(ExtManageModels.parseEnvOrHeaders("   ").envLike().isEmpty(), "blank raw -> EMPTY");
+
+        // SkillItem deletable/toggleable & plugin categoryTag
+        ExtCoreModels.SkillsResponse sr = ExtCoreModels.parseSkills("{\"items\":["
+            + "{\"dir\":\"ag1\",\"name\":\"ag1\",\"source\":\"agents\",\"readonly\":true,\"deletable\":false,\"toggleable\":true,\"mode\":\"off\"},"
+            + "{\"dir\":\"dh\",\"name\":\"droidhand\",\"source\":\"plugin:droidhand\",\"readonly\":true,\"deletable\":false,\"toggleable\":false,\"mode\":\"on\"}"
+            + "]}");
+        check(sr.ok() && sr.items().size() == 2, "parseSkills decodes toggleable/deletable & plugin skills");
+        check(sr.items().get(0).toggleable() && !sr.items().get(0).deletable(), "~/.agents/skills is toggleable but not deletable");
+        check("plugin".equals(sr.items().get(1).categoryTag()) && !sr.items().get(1).toggleable() && !sr.items().get(1).deletable(),
+            "plugin skill has categoryTag=plugin and is readonly");
     }
 
     private static void testExtManageMcpLanLoopbackGuardsAndSecretPreservation() {
@@ -1622,14 +1176,23 @@ public final class CenterPagesWave3Test {
             "srv", "http", "https://api.example.com/mcp", envAndHdr);
         check(!vEnvErr.ok() && "SECRET=abc".equals(vEnvErr.errorArg()),
             "validateMcpForm rejects env on remote http with offending entry as errorArg");
+        check(!ExtManageModels.validateMcpForm("srv", "stdio", "node a.js", envAndHdr).ok(),
+            "validateMcpForm rejects header lines on local stdio");
+        ExtManageModels.McpValidation vBadLine = ExtManageModels.validateMcpForm(
+            "srv", "stdio", "node a.js", ExtManageModels.parseEnvOrHeaders("GOOD=1\nNO_SEP_LINE"));
+        check(!vBadLine.ok() && "NO_SEP_LINE".equals(vBadLine.errorArg()),
+            "validateMcpForm rejects unparseable lines with offending line as errorArg");
         check(!ExtManageModels.validateMcpForm("-bad", "stdio", "node a.js", ExtManageModels.ParsedKv.EMPTY).ok(),
             "validateMcpForm rejects leading hyphen name");
         check(!ExtManageModels.validateMcpForm("srv", "stdio", "   ", ExtManageModels.ParsedKv.EMPTY).ok(),
             "validateMcpForm rejects empty target");
-        check(!ExtManageModels.validateMcpForm("srv", "sse", "ftp://host", ExtManageModels.ParsedKv.EMPTY).ok(),
+        check(!ExtManageModels.validateMcpForm("srv", "sse", "https://host/sse", ExtManageModels.ParsedKv.EMPTY).ok(),
+            "validateMcpForm rejects unsupported sse transport");
+        check(!ExtManageModels.validateMcpForm("srv", "http", "ftp://host", ExtManageModels.ParsedKv.EMPTY).ok(),
             "validateMcpForm rejects non-http(s) remote target");
-        check(ExtManageModels.validateMcpForm("srv.1_a-b", "stdio", "node a.js", envAndHdr).ok(),
-            "validateMcpForm accepts valid stdio with env");
+        check(ExtManageModels.validateMcpForm("srv.1_a-b", "stdio", "node a.js",
+            new ExtManageModels.ParsedKv(List.of("SECRET=abc", "OTHER=1"), List.of())).ok(),
+            "validateMcpForm accepts valid stdio with env only");
         check(ExtManageModels.validateMcpForm("srv", "http", "https://api.example.com/mcp",
             new ExtManageModels.ParsedKv(List.of(), List.of("Authorization: Bearer tok"))).ok(),
             "validateMcpForm accepts valid http with headers");
@@ -1664,7 +1227,7 @@ public final class CenterPagesWave3Test {
             "buildEditMcpPayload + stringifyPayload preserve redacted secrets via selective dropEnv/dropHeaders");
 
         Map<String, Object> editKeepAll = ExtManageModels.buildEditMcpPayload(
-            "old-srv", "old-srv", "sse", "https://api.example.com/sse", null, null, null);
+            "old-srv", "old-srv", "http", "https://api.example.com/mcp", null, null, null);
         check(List.of().equals(editKeepAll.get("env")) && List.of().equals(editKeepAll.get("headers"))
             && List.of().equals(editKeepAll.get("dropEnv")) && List.of().equals(editKeepAll.get("dropHeaders")),
             "buildEditMcpPayload with null kv/drop sets preserves all existing redacted secrets");

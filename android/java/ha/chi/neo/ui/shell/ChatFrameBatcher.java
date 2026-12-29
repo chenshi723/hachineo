@@ -8,6 +8,7 @@ import ha.chi.neo.ui.model.ChatState;
 import ha.chi.neo.ui.model.ContextUsageState;
 import ha.chi.neo.ui.model.NativeStreamEvent;
 import ha.chi.neo.ui.store.Store;
+import ha.chi.neo.ui.theme.NativeTheme;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -191,7 +192,7 @@ public final class ChatFrameBatcher {
                         }
                     } else if (ev instanceof NativeStreamEvent.SessionGone sg) {
                         if (!cur.sessionId().isEmpty() && cur.sessionId().equals(sg.sessionId())) {
-                            cur = cur.withError("该会话已被移入回收站");
+                            cur = cur.withError(NativeTheme.t("该会话已被移入回收站"));
                         }
                     }
                 }

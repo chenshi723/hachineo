@@ -14,6 +14,7 @@ import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -89,7 +90,7 @@ final class TroubleSettingsHelper {
         String preview = draft.previewDeviceSection(1500) + (draft.truncated() ? ("\n" + NativeTheme.t("…（已截断）")) : "");
         addText(ctx, theme, box, preview, 12f, false, theme.fgSub, true, 0, 0);
         dlg.body().addView(box, lp(MP, WC, 0, 0, 0, theme.dp(12)));
-        TextView cancelBtn = makeBtn(ctx, theme, NativeTheme.t("取消"), "ghost", false, dlg::dismiss);
+        TextView cancelBtn = makeBtn(ctx, theme, UiCopy.cancel(), "ghost", false, dlg::dismiss);
         TextView copyBtn = makeBtn(ctx, theme, NativeTheme.t("复制全文"), "ghost", false,
             () -> host.copyText(NativeTheme.t("到 GitHub 反馈"), draft.body()));
         TextView openBtn = makeBtn(ctx, theme, NativeTheme.t("在浏览器打开"), "primary", false, () -> {

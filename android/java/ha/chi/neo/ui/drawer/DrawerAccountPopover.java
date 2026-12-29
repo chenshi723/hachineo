@@ -34,6 +34,7 @@ import java.util.function.LongSupplier;
 
 /** Account shortcuts anchored above the drawer footer, independently of the navigation accordion. */
 public final class DrawerAccountPopover {
+    /** Display-ready localized account menu item (label and small are rendered verbatim without re-translation). */
     public record Action(String label, String icon, boolean separated, boolean danger, String small, Runnable open) {
         public Action(String label, String icon, boolean separated, Runnable open) {
             this(label, icon, separated, false, "", open);
@@ -112,6 +113,7 @@ public final class DrawerAccountPopover {
 
         PopupWindow pop = new PopupWindow(scroll, space.width(), cardHeight, true);
         ThemeDialogHelper.preparePopupWindow(pop, context, face);
+        ThemeDialogHelper.setPopupDirection(pop, true);
         pop.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
         showAnchored(pop, anchor, drawer, rows.getChildAt(0), space, cardHeight, sideInset, footerGap);
     }
@@ -211,7 +213,7 @@ public final class DrawerAccountPopover {
         int fgCol = action.danger() ? theme.errColor : theme.fg;
         int iconCol = action.danger() ? theme.errColor : theme.fgSub;
         TextView label = new TextView(ctx);
-        label.setText(NativeTheme.t(action.label()));
+        label.setText(action.label() == null ? "" : action.label());
         label.setTextColor(fgCol);
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(14f));
         label.setTypeface(theme.uiTypeface);

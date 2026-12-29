@@ -70,6 +70,18 @@ function mkTmp(prefix = "codex-r2-") {
 
 function makeFakeClientFactory({ initDelayMs = 2 } = {}) {
   const created = [];
+  let nextPid = 900_000_000;
+  const allocUnusedPid = () => {
+    for (let i = 0; i < 1000; i++) {
+      const candidate = nextPid++;
+      try {
+        process.kill(candidate, 0);
+      } catch (err) {
+        if (err?.code !== "EPERM") return candidate;
+      }
+    }
+    return nextPid++;
+  };
   const factory = (opts = {}) => {
     let alive = true;
     const handlers = {
@@ -79,7 +91,7 @@ function makeFakeClientFactory({ initDelayMs = 2 } = {}) {
     };
     const exitListeners = new Set(typeof opts.onExit === "function" ? [opts.onExit] : []);
     const client = {
-      pid: 31000 + created.length,
+      pid: allocUnusedPid(),
       opts,
       closed: false,
       isAlive: () => alive,
@@ -93,9 +105,11 @@ function makeFakeClientFactory({ initDelayMs = 2 } = {}) {
         if (!alive) return;
         alive = false;
         client.closed = true;
+        client.pid = null;
       },
       simulateCrash() {
         alive = false;
+        client.pid = null;
         handlers.onClose?.({ code: 1, signal: null });
         for (const fn of exitListeners) fn({ code: 1, signal: null });
       },

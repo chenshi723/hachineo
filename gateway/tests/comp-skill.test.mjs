@@ -30,55 +30,55 @@ const userSkill = (name) => {
   return d;
 };
 
-test("同名的用户技能：自动补装不删不改，记录也不认领", () => {
+test("同名的用户技能：自动补装不删不改，记录也不认领", async () => {
   const d = userSkill("ks-mine");
   comp("ks-a", "ks-mine");
-  compHealSkills();
+  await compHealSkills();
   assert.equal(fs.readFileSync(path.join(d, "user-notes.txt"), "utf8"), "别删我");
   assert.match(fs.readFileSync(path.join(d, "SKILL.md"), "utf8"), /我自己写的/);
   assert.equal(compRecord("ks-a").skill, "");
 });
 
-test("没有同名：照常补装，并记下归属", () => {
+test("没有同名：照常补装，并记下归属", async () => {
   comp("ks-b", "ks-free");
-  compHealSkills();
+  await compHealSkills();
   const d = path.join(SKILLS_DIR, "ks-free");
   assert.match(fs.readFileSync(path.join(d, "SKILL.md"), "utf8"), /组件 ks-b/);
   assert.equal(fs.readFileSync(path.join(d, ".cccodroid-component"), "utf8").trim(), "ks-b");
   assert.equal(compRecord("ks-b").skill, "ks-free");
 });
 
-test("别的组件放的同名技能：也不碰", () => {
+test("别的组件放的同名技能：也不碰", async () => {
   comp("ks-c", "ks-free");                       // 跟上一条 ks-b 的技能同名
-  compHealSkills();
+  await compHealSkills();
   assert.match(fs.readFileSync(path.join(SKILLS_DIR, "ks-free", "SKILL.md"), "utf8"), /组件 ks-b/);
   assert.equal(compRecord("ks-c").skill, "");
 });
 
-test("自己放的（装到一半记录没写上）：认得出，重新装上", () => {
+test("自己放的（装到一半记录没写上）：认得出，重新装上", async () => {
   const d = path.join(SKILLS_DIR, "ks-half");
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, ".cccodroid-component"), "ks-d\n");
   fs.writeFileSync(path.join(d, "SKILL.md"), "旧的半截");
   comp("ks-d", "ks-half");
-  compHealSkills();
+  await compHealSkills();
   assert.match(fs.readFileSync(path.join(d, "SKILL.md"), "utf8"), /组件 ks-d/);
   assert.equal(compRecord("ks-d").skill, "ks-half");
 });
 
-test("空目录（v0.1.9 留下的）：删掉再装", () => {
+test("空目录（v0.1.9 留下的）：删掉再装", async () => {
   fs.mkdirSync(path.join(SKILLS_DIR, "ks-empty"), { recursive: true });
   comp("ks-e", "ks-empty");
-  compHealSkills();
+  await compHealSkills();
   assert.equal(compRecord("ks-e").skill, "ks-empty");
 });
 
-test("技能名不合法 / 同名的是个文件：补装跳过，不抛（这段跑在启动定时器里，抛了网关就崩）", () => {
+test("技能名不合法 / 同名的是个文件：补装跳过，不抛（这段跑在启动定时器里，抛了网关就崩）", async () => {
   comp("ks-f", "坏/名字");
   fs.mkdirSync(SKILLS_DIR, { recursive: true });
   fs.writeFileSync(path.join(SKILLS_DIR, "ks-file"), "我是个文件");
   comp("ks-g", "ks-file");
-  assert.doesNotThrow(() => compHealSkills());
+  await assert.doesNotReject(() => compHealSkills());
   assert.equal(compRecord("ks-f").skill, "");
   assert.equal(compRecord("ks-g").skill, "");
   assert.equal(fs.readFileSync(path.join(SKILLS_DIR, "ks-file"), "utf8"), "我是个文件");

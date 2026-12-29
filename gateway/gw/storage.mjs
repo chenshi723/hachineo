@@ -67,7 +67,7 @@ const JUNK_ALLOW = () => [H(".codex", "log"), H(".codnexture", "shards")].flatMa
 async function chmodTreeAsync(d) {
   let st; try { st = await fs.promises.lstat(d); } catch { return; }
   if (!st.isDirectory()) return;
-  try { await fs.promises.chmod(d, 0o700); } catch {}
+  try { await fs.promises.chmod(d, 0o700); } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 修正目录权限失败 (${d})：${e?.message || e}`); }
   let ds; try { ds = await fs.promises.readdir(d); } catch { return; }
   for (const n of ds) await chmodTreeAsync(path.join(d, n));
 }
@@ -94,11 +94,11 @@ export async function rmCheckedAsync(p, roots) {
 // ── 谁在用：本应用 uid 的进程开着的文件、所在目录（/proc 只看得见自己 uid 的） ──
 export function openPaths() {
   const out = [];
-  let pids = []; try { pids = fs.readdirSync("/proc").filter((n) => /^\d+$/.test(n)); } catch {}
+  let pids = []; try { pids = fs.readdirSync("/proc").filter((n) => /^\d+$/.test(n)); } catch { /* Android 沙箱限制 /proc 列表时退回空占用表 */ }
   for (const pid of pids) {
     let fds = []; try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch { continue; }
-    for (const fd of fds) { try { const t = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); if (t.startsWith("/")) out.push(t.replace(/ \(deleted\)$/, "")); } catch {} }
-    try { out.push(fs.readlinkSync(`/proc/${pid}/cwd`)); } catch {}
+    for (const fd of fds) { try { const t = fs.readlinkSync(`/proc/${pid}/fd/${fd}`); if (t.startsWith("/")) out.push(t.replace(/ \(deleted\)$/, "")); } catch { /* 进程退出或无权读取其 fd 符号链接 */ } }
+    try { out.push(fs.readlinkSync(`/proc/${pid}/cwd`)); } catch { /* 进程退出或无权读取其 cwd 符号链接 */ }
   }
   return out;
 }
@@ -108,7 +108,7 @@ const inUse = (open, p) => { const r = realOf(p) || p; return open.some((o) => u
 async function liveSessions() {
   const s = new Set();
   for (const r of runList()) if (r.sessionId) s.add(r.sessionId);
-  try { const q = await import("./queue.mjs"); for (const it of q.QUEUE) { const sid = q.sidForItem(it); if (sid) s.add(sid); } } catch {}
+  try { const q = await import("./queue.mjs"); for (const it of q.QUEUE) { const sid = q.sidForItem(it); if (sid) s.add(sid); } } catch (e) { log(`[storage] 读取排队会话集合失败：${e?.message || e}`); }
   return s;
 }
 
@@ -148,7 +148,7 @@ async function cacheCandidates(open, now) {
   for (const c of cacheDirs()) {
     const it = { id: c.id, path: c.dir || c.file, bytes: 0, files: [] };
     if (c.file) {
-      try { const st = fs.lstatSync(c.file); if (st.isFile() && now - st.mtimeMs > FRESH && !inUse(open, c.file)) { it.bytes = st.size; it.files.push(c.file); } } catch {}
+      try { const st = fs.lstatSync(c.file); if (st.isFile() && now - st.mtimeMs > FRESH && !inUse(open, c.file)) { it.bytes = st.size; it.files.push(c.file); } } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 检查缓存文件失败 (${c.file})：${e?.message || e}`); }
     } else {
       const t = await treeInfo(c.dir, { skipName: c.keep, collect: true });
       for (const f of t.files) if (now - f.mtime > FRESH && !inUse(open, f.p)) { it.bytes += f.size; it.files.push(f.p); }
@@ -172,15 +172,15 @@ async function tmpUnits(open, live, now) {
     units.push({ path: p, rel, bytes: t.bytes, newest: t.newest, inUse: busy, active, full: t.full,
       auto: !busy && !active && t.full && age > TMP_DAYS * DAY });
   };
-  let top = []; try { top = fs.readdirSync(root); } catch {}
+  let top = []; try { top = fs.readdirSync(root); } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 扫描临时根目录失败：${e?.message || e}`); }
   for (const n of top) {
     const p = path.join(root, n);
     if (p !== ct) { await add(p, n); continue; }
-    let slugs = []; try { slugs = fs.readdirSync(ct); } catch {}
+    let slugs = []; try { slugs = fs.readdirSync(ct); } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 扫描 claude 临时目录失败：${e?.message || e}`); }
     for (const s of slugs) {
       if (s === "bundled-skills") continue;         // claude 解出来的内置技能：在跑的 claude 用到时才读，不动
       const sp = path.join(ct, s);
-      let es = []; try { es = fs.lstatSync(sp).isDirectory() ? fs.readdirSync(sp) : null; } catch {}
+      let es = []; try { es = fs.lstatSync(sp).isDirectory() ? fs.readdirSync(sp) : null; } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 扫描临时子目录失败 (${s})：${e?.message || e}`); }
       if (es === null) { await add(sp, path.join(n, s)); continue; }
       for (const e of es) await add(path.join(sp, e), path.join(n, s, e), /^[0-9a-f-]{36}$/.test(e) ? e : null);
     }
@@ -199,7 +199,7 @@ async function sessionSizes() {
   const out = [];
   const byId = new Map();
   const proj = PATHS.projects;
-  let dirs = []; try { dirs = fs.readdirSync(proj); } catch {}
+  let dirs = []; try { dirs = fs.readdirSync(proj); } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 扫描会话项目目录失败：${e?.message || e}`); }
   for (const d of dirs) {
     let fs2 = []; try { fs2 = fs.readdirSync(path.join(proj, d)).filter((f) => f.endsWith(".jsonl")); } catch { continue; }
     for (const f of fs2) {
@@ -215,7 +215,7 @@ async function sessionSizes() {
   out.sort((a, b) => b.bytes - a.bytes);
   const total = out.reduce((a, s) => a + s.bytes, 0);
   const { NAMES, peekSession } = await import("./sessions.mjs");
-  const top = out.slice(0, TOP).map((s) => { let title = NAMES[s.id] || ""; if (!title) try { title = peekSession(s.file).title || ""; } catch {} return { id: s.id, bytes: s.bytes, title }; });
+  const top = out.slice(0, TOP).map((s) => { let title = NAMES[s.id] || ""; if (!title) try { title = peekSession(s.file).title || ""; } catch (e) { log(`[storage] 读取会话标题失败 (${s.id})：${e?.message || e}`); } return { id: s.id, bytes: s.bytes, title }; });
   return { count: out.length, bytes: total, top };
 }
 
@@ -237,7 +237,7 @@ function pkgSizes() {
   for (const [name, r] of Object.entries(isObj(db?.pkgs) ? db.pkgs : {})) {
     if (!isObj(r) || r.auto) continue;                        // 依赖带进来的不单列
     let bytes = 0;
-    for (const rel of Array.isArray(r.files) ? r.files : []) { if (typeof rel !== "string" || rel.includes("..")) continue; try { const st = fs.lstatSync(path.join(PREFIX, rel)); if (st.isFile()) bytes += st.size; } catch {} }
+    for (const rel of Array.isArray(r.files) ? r.files : []) { if (typeof rel !== "string" || rel.includes("..")) continue; try { const st = fs.lstatSync(path.join(PREFIX, rel)); if (st.isFile()) bytes += st.size; } catch { /* 清单中已删除或替换的文件跳过大小累加 */ } }
     out.push({ name, version: String(r.version || ""), bytes });
   }
   return out.sort((a, b) => b.bytes - a.bytes).slice(0, TOP);
@@ -254,7 +254,7 @@ async function programs() {
       const bytes = await du(p);
       if (bytes != null && bytes >= 1 << 20) homeDirs.push({ path: "~/" + n, bytes });   // 不到 1 MB 的不列
     }
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 统计主目录占用失败：${e?.message || e}`); }
   homeDirs.sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
   const cd1 = await du(H(".cccodroid"));
   const cd2 = await du(H(".hachineo"));
@@ -278,8 +278,8 @@ async function programs() {
 // ── 第 6 类：已有的入口（汇总） ──
 async function entries() {
   const out = {};
-  try { const { listTrash } = await import("./sessionops.mjs"); const t = listTrash(); out.trash = { count: t.length, bytes: t.reduce((a, m) => a + (m.size || 0), 0) }; } catch {}
-  try { const { compLeftovers } = await import("./components.mjs"); const l = await compLeftovers(); out.compData = { count: l.length, bytes: l.reduce((a, x) => a + x.bytes, 0), items: l }; } catch {}
+  try { const { listTrash } = await import("./sessionops.mjs"); const t = listTrash(); out.trash = { count: t.length, bytes: t.reduce((a, m) => a + (m.size || 0), 0) }; } catch (e) { log(`[storage] 汇总回收站大小失败：${e?.message || e}`); }
+  try { const { compLeftovers } = await import("./components.mjs"); const l = await compLeftovers(); out.compData = { count: l.length, bytes: l.reduce((a, x) => a + x.bytes, 0), items: l }; } catch (e) { log(`[storage] 汇总组件残留失败：${e?.message || e}`); }
   try { out.usage = { bytes: fs.statSync(H("ccapp-usage.json")).size }; } catch { out.usage = { bytes: 0 }; }
   return out;
 }
@@ -307,7 +307,7 @@ export function scanStorage() {
     const tmp = await tmpUnits(open, live, t0);
     const junk = await junkUnits(open, live, t0);
     let free = null, total = null;
-    try { const s = fs.statfsSync(CFG.home); free = s.bavail * s.bsize; total = s.blocks * s.bsize; } catch {}
+    try { const s = fs.statfsSync(CFG.home); free = s.bavail * s.bsize; total = s.blocks * s.bsize; } catch (e) { log(`[storage] 查询磁盘空间统计失败：${e?.message || e}`); }
     const r = {
       at: Date.now(), ms: Date.now() - t0,
       device: { free, total },
@@ -342,7 +342,7 @@ export async function cleanStorage(cats, { picks = null, auto = false, at = Date
     for (const it of await cacheCandidates(open, now)) {
       const c = dirs.find((x) => x.id === it.id);
       const roots = c.dir ? [c.dir] : [path.dirname(c.file)];
-      for (const f of it.files) { let s = 0; try { s = (await fs.promises.lstat(f)).size; } catch {} await rm(f, s, roots, "cache"); }
+      for (const f of it.files) { let s = 0; try { s = (await fs.promises.lstat(f)).size; } catch (e) { if (e?.code !== "ENOENT") log(`[storage] 读取待清理缓存大小失败 (${f})：${e?.message || e}`); } await rm(f, s, roots, "cache"); }
     }
   }
   if (cats.includes("tmp") && TMP()) {
@@ -369,7 +369,7 @@ export async function autoCleanTick(now = Date.now()) {
   if (!cfg.enabled) return null;
   if (now - st().lastAuto < AUTO_EVERY[cfg.every]) return null;
   if (runList().length) return null;
-  try { const q = await import("./queue.mjs"); if (q.QUEUE.length) return null; } catch {}
+  try { const q = await import("./queue.mjs"); if (q.QUEUE.length) return null; } catch (e) { log(`[storage] 自动清理检查排队状态失败：${e?.message || e}`); }
   if (SCANNING) return null;
   return cleanStorage(["cache", "tmp", "junk"], { auto: true, at: now });
 }
@@ -399,7 +399,7 @@ export async function routeStorage(req, res, u, p) {
     if (!["cache", "tmp", "junk"].includes(cat)) return sendJson(res, 400, { ok: false, message: "bad cat" });
     const picks = cat === "tmp" && Array.isArray(b.picks) ? b.picks.filter((x) => typeof x === "string" && x.length < 4096).slice(0, 200) : null;
     const r = await cleanStorage([cat], { picks });
-    scanStorage().catch(() => {});
+    scanStorage().catch((e) => log("[存储] 清理后复扫失败：" + (e?.message || e)));
     return sendJson(res, 200, { ok: true, ...r });
   }
   return NEXT;

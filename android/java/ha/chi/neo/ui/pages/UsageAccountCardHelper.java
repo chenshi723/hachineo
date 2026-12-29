@@ -11,6 +11,7 @@ import ha.chi.neo.ui.model.UsageModels;
 import ha.chi.neo.ui.net.NativeUsageClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import ha.chi.neo.ui.widgets.QuotaMeter;
@@ -62,7 +63,7 @@ final class UsageAccountCardHelper {
                             : "";
                     String msg = NativeTheme.f("按现存的会话记录重新补算 {0} 之前的统计？删掉的会话补不回来，那部分会变少。", since);
                     cb.onShowDialog(buildConfirm(
-                            ctx, theme, NativeTheme.t("从历史会话重新补算"), msg, NativeTheme.t("确定"), "primary", cb::onReimport));
+                            ctx, theme, NativeTheme.t("从历史会话重新补算"), msg, UiCopy.confirm(), "primary", cb::onReimport));
                 }),
                 new LinearLayout.LayoutParams(MP, WC));
         acts.addView(
@@ -73,7 +74,7 @@ final class UsageAccountCardHelper {
                             theme,
                             NativeTheme.t("清除这个月"),
                             NativeTheme.f("清除 {0} 的统计？", monthTitle),
-                            NativeTheme.t("清空"),
+                            UiCopy.clear(),
                             "danger",
                             () -> cb.onClearMonth(curY, curM, monthTitle)));
                 }),
@@ -86,7 +87,7 @@ final class UsageAccountCardHelper {
                             theme,
                             NativeTheme.t("清空全部"),
                             NativeTheme.t("清空全部使用统计？之后从现在重新开始记。"),
-                            NativeTheme.t("清空"),
+                            UiCopy.clear(),
                             "danger",
                             cb::onClearAll));
                 }),
@@ -101,7 +102,7 @@ final class UsageAccountCardHelper {
         TextView tv = UsagePosterRenderer.makeTv(ctx, t, 14f, false, t.fgSub, false, msg);
         tv.setLineSpacing(t.dpF(3f), 1f);
         d.body().addView(tv, new LinearLayout.LayoutParams(MP, WC));
-        d.addFooterButton(NativeTheme.t("取消"), "ghost", d::dismiss);
+        d.addFooterButton(UiCopy.cancel(), "ghost", d::dismiss);
         d.addFooterButton(okLbl, variant, () -> {
             d.dismiss();
             onOk.run();
@@ -140,7 +141,7 @@ final class UsageAccountCardHelper {
         if (ov == null || ov.activeProvider() == null) {
             acctNameTv.setText("");
             curBox.addView(UsagePosterRenderer.makeTv(
-                    ctx, t, 12.5f, false, t.tokens.fg3Decor, false, NativeTheme.t("读取中…")));
+                    ctx, t, 12.5f, false, t.tokens.fg3Decor, false, UiCopy.reading()));
             return;
         }
         boolean en = !NativeHostBridge.lang().startsWith("zh");

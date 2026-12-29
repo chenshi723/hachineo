@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { execFile } from "node:child_process";
-import { CFG, PREFIX, reqLang, tr, tz } from "./config.mjs";
+import { CFG, PREFIX, log, reqLang, tr, tz } from "./config.mjs";
 import { NEXT, sendJson } from "./http.mjs";
 import { COMP_DIR, compRecord, devkitIdentity } from "./components.mjs";
 import { devkitVersion } from "./envfacts.mjs";
@@ -26,15 +26,15 @@ async function issueDraft(lang) {
   try {
     const out = await new Promise((ok) => execFile("/system/bin/getprop", [], { timeout: 5000, maxBuffer: 4 << 20 }, (e, so) => ok(String(so || ""))));
     for (const m of out.matchAll(/^\[([^\]]+)\]: \[([^\]]*)\]$/gm)) props[m[1]] = m[2];
-  } catch {}
+  } catch { /* 非 Android 环境无 getprop 时退回空属性表 */ }
   const g = (k) => props[k] || "";
   // 两次问原生并行：以前串行，最坏各等 5 秒，「到 GitHub 反馈」要 ~10 秒（0.6.9 审计 196 端侧.5）
   const [upd, shz] = PREFIX ? await Promise.all([privCall({ op: "upd_status" }, 5000), privCall({ op: "status" }, 5000)]) : [{}, {}];
   const ver = (id) => ((upd.items || []).find((i) => i.id === id) || {}).current || "";
   const rom = ROM_PROPS.filter(([k]) => g(k)).map(([k, n]) => `${n} ${g(k)}`).slice(0, 2).join(" · ") || g("ro.build.display.id");
   const gpu = fs.existsSync("/dev/kgsl-3d0") ? "Adreno (kgsl)" : fs.existsSync("/dev/mali0") ? "Mali" : fs.existsSync("/dev/pvrsrvkm") ? "PowerVR" : "?";
-  let ram = ""; try { ram = (Number(/MemTotal:\s+(\d+)/.exec(fs.readFileSync("/proc/meminfo", "utf8"))[1]) / 1048576).toFixed(1) + " GB"; } catch {}
-  let disk = ""; try { const st = fs.statfsSync(CFG.home); disk = ((st.bavail * st.bsize) / 2 ** 30).toFixed(0) + " GB"; } catch {}
+  let ram = ""; try { ram = (Number(/MemTotal:\s+(\d+)/.exec(fs.readFileSync("/proc/meminfo", "utf8"))[1]) / 1048576).toFixed(1) + " GB"; } catch { /* 不可读 /proc/meminfo 时省略内存字段 */ }
+  let disk = ""; try { const st = fs.statfsSync(CFG.home); disk = ((st.bavail * st.bsize) / 2 ** 30).toFixed(0) + " GB"; } catch (e) { log(`[feedback] 查询剩余磁盘空间失败：${e?.message || e}`); }
   const dk = devkitIdentity() || {};
   const row = (k, v) => (v ? `| ${k} | ${String(v).replace(/[|\n]/g, " ")} |` : "");
   const prof = engineProfile(getEngineName());
@@ -57,7 +57,7 @@ async function issueDraft(lang) {
     row("Killed in background", shz.frozen && shz.frozen.count ? `${shz.frozen.count}×` : ""),
   ].filter(Boolean).join("\n");
   let st = "";
-  let r = null; try { r = JSON.parse(fs.readFileSync(ENV_FACTS, "utf8")); } catch {}
+  let r = null; try { r = JSON.parse(fs.readFileSync(ENV_FACTS, "utf8")); } catch (e) { if (e?.code !== "ENOENT") log(`[feedback] 读取环境自检缓存失败：${e?.message || e}`); }
   // 自检文件是合法 JSON 但缺/写坏 fail、info、pass 时别 500（0.6.9 审计 195-M.9）
   if (r && typeof r === "object" && !Array.isArray(r)) {
     const fails = Array.isArray(r.fail) ? r.fail : [];
@@ -72,7 +72,7 @@ async function issueDraft(lang) {
   try {
     comps = fs.readdirSync(COMP_DIR).filter((f) => f.endsWith(".json")).map((f) => compRecord(f.slice(0, -5)))
       .filter((c) => c && c.state === "ok").map((c) => `${c.id} ${c.version}`).join(", ");
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[feedback] 读取已装组件列表失败：${e?.message || e}`); }
   const build = (stx) => [
     "### " + L("遇到了什么"), "", "<!-- " + L("做了什么、想要什么结果、实际怎样。截图可以直接拖进来。") + " -->", "", "",
     "### " + L("怎么复现"), "", "1. ", "",

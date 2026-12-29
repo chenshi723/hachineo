@@ -9,13 +9,16 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import ha.chi.neo.ui.model.DrawerLogic;
 import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.model.SessionsPageLogic;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -27,11 +30,15 @@ final class SessionsPageDialogs {
     private SessionsPageDialogs() {}
 
     static FormControlsKit.GoldenDialog buildConfirmDialog(Context c, NativeTheme t, String title, String msg, String confirm, String variant, Runnable onOk) {
-        FormControlsKit.GoldenDialog dlg = FormControlsKit.GoldenDialog.compact(c, t, title, 420);
+        FormControlsKit.GoldenDialog dlg = FormControlsKit.GoldenDialog.compact(c, t, title, TrashUiStyle.CONFIRM_DIALOG_WIDTH_DP);
+        TrashUiStyle.hideDialogCloseButton(dlg.header());
         TextView body = SessionsListAdapter.tv(c, t, 13.5f, false, t.fgSub); body.setText(msg); body.setLineSpacing(t.dpF(2f), 1f);
         dlg.body().addView(body, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
-        dlg.addFooterButton(confirm, variant, () -> { dlg.dismiss(); onOk.run(); });
+        TextView cancelBtn = dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
+        TextView okBtn = dlg.addFooterButton(confirm, variant, () -> { dlg.dismiss(); onOk.run(); });
+        TrashUiStyle.styleDialogButton(cancelBtn, t, TrashUiStyle.DialogButtonVariant.CANCEL);
+        TrashUiStyle.styleDialogButton(okBtn, t, "danger".equals(variant)
+            ? TrashUiStyle.DialogButtonVariant.DANGER : TrashUiStyle.DialogButtonVariant.PRIMARY);
         return dlg;
     }
 
@@ -40,7 +47,7 @@ final class SessionsPageDialogs {
         TextView body = SessionsListAdapter.tv(c, t, 13.5f, false, t.fgSub); body.setLineSpacing(t.dpF(2f), 1f);
         body.setText(NativeTheme.t("这条会话存在设备上的记录文件有多大，含聊天内容和工具调用。不是模型当前的上下文长度，也不是 token 用量或费用；压缩上下文后原始记录仍会保留，所以它会一直变大。"));
         dlg.body().addView(body, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("关闭"), "primary", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.close(), "primary", dlg::dismiss);
         return dlg;
     }
 
@@ -54,8 +61,8 @@ final class SessionsPageDialogs {
         bg.setStroke(t.borderPx(1f), t.border);
         et.setBackground(bg); FormControlsKit.applyAccentCursor(et, t);
         dlg.body().addView(et, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
-        dlg.addFooterButton(NativeTheme.t("保存"), "primary", () -> {
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.save(), "primary", () -> {
             String next = et.getText() == null ? "" : et.getText().toString().trim();
             if (!next.isEmpty()) { dlg.dismiss(); onSave.accept(next); }
         });
@@ -71,8 +78,38 @@ final class SessionsPageDialogs {
             list.addRow(pickRow(c, t, ((cur != null && cur.id().equals(p.id())) ? "✓ " : "") + p.name(), () -> { dlg.dismiss(); onPick.accept(p.id(), p.name()); }));
         }
         dlg.body().addView(list, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         return dlg;
+    }
+
+    interface MenuCallbacks {
+        void onPin(SessionSummary s);
+        void onMoveProject(SessionSummary s);
+        void onRename(SessionSummary s);
+        void onMisc(SessionSummary s);
+        void onExport(SessionSummary s);
+        void onTrash(SessionSummary s);
+    }
+
+    static List<SessionsListAdapter.MenuSpec> buildSessionMenuSpecs(SessionSummary s, MenuCallbacks cb) {
+        List<SessionsListAdapter.MenuSpec> specs = new ArrayList<>(DrawerLogic.SESSION_MENU_ORDER.size());
+        for (DrawerLogic.SessionMenuAction act : DrawerLogic.SESSION_MENU_ORDER) {
+            specs.add(switch (act) {
+                case PIN -> new SessionsListAdapter.MenuSpec(
+                    "ic_pin", s.pinned() > 0L ? NativeTheme.t("取消置顶") : NativeTheme.t("置顶"), false, () -> cb.onPin(s));
+                case MOVE_PROJECT -> new SessionsListAdapter.MenuSpec(
+                    "ic_folder", NativeTheme.t("移到项目…"), false, () -> cb.onMoveProject(s));
+                case RENAME -> new SessionsListAdapter.MenuSpec(
+                    "ic_tool_edit", NativeTheme.t("重命名"), false, () -> cb.onRename(s));
+                case MISC -> new SessionsListAdapter.MenuSpec(
+                    "ic_tool_list", s.misc() ? NativeTheme.t("移出杂项") : NativeTheme.t("归入杂项"), false, () -> cb.onMisc(s));
+                case EXPORT -> new SessionsListAdapter.MenuSpec(
+                    "ic_share", NativeTheme.t("导出"), false, () -> cb.onExport(s));
+                case TRASH -> new SessionsListAdapter.MenuSpec(
+                    "ic_trash", NativeTheme.t("删除（进回收站）"), true, () -> cb.onTrash(s));
+            });
+        }
+        return specs;
     }
 
     private static View pickRow(Context c, NativeTheme t, String label, Runnable onClick) {

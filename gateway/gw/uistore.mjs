@@ -13,7 +13,7 @@ export const UI_KEYS = ["topbar", "navPins", "accent", "msgActs", "extImg"];
 const MAX = 16 * 1024;
 
 export function readUi() {
-  try { const raw = readSmallFile(FILE, 64 << 10); if (raw != null) { const j = JSON.parse(raw); if (j && typeof j === "object" && !Array.isArray(j)) return j; } } catch {}
+  try { const raw = readSmallFile(FILE, 64 << 10); if (raw != null) { const j = JSON.parse(raw); if (j && typeof j === "object" && !Array.isArray(j)) return j; } } catch (e) { log(`[uistore] 读取界面状态失败，回退默认值：${e?.message || e}`); }
   return {};
 }
 export function patchUi(patch) {

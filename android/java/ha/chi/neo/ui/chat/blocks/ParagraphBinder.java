@@ -287,7 +287,7 @@ public final class ParagraphBinder implements BlockBinder<ParagraphBlock, Linear
                 nTextSizeSp = theme.readSp(UserBubbleHelper.textSizeSpForParagraph(theme, variant, level));
                 boolean isHeading = "heading".equals(variant);
                 nStyle = isHeading ? 1 : 0;
-                nTextColor = isHeading ? (theme.dark ? 0xFFFFFFFF : 0xFF000000) : theme.fg;
+                nTextColor = isHeading ? theme.tokens.rules.strongTextInk(theme.dark) : theme.fg;
                 nPadL = padH + extraLeft; nPadR = padH;
                 nPadT = isHeading ? theme.dp(level <= 2 ? 16 : 15) : padTop;
                 nPadB = isHeading ? theme.dp(6) : padBot;

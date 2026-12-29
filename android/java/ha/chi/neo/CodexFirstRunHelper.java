@@ -26,7 +26,7 @@ final class CodexFirstRunHelper {
     private static final String LEGACY_UNINSTALLED_FLAG = ".agy-uninstalled";
     private static final int ELF_HEADER_PROBE_BYTES = 20;
     private static final int EM_AARCH64 = 183;
-    private static final byte[] CODEX_MANIFEST_PUBKEY = Base64.getDecoder().decode(Ed25519.INDEX_PUBKEY_B64);
+    static final byte[] CODEX_MANIFEST_PUBKEY = Base64.getDecoder().decode(Ed25519.INDEX_PUBKEY_B64);
 
     /** 远端 codex-android-16k manifest.json 摘要（含版本、二进制 sha256、构建时间与 tag）。 */
     record RemoteManifest(String version, String sha256Bin, String builtAt, String tag) {
@@ -492,6 +492,7 @@ final class CodexFirstRunHelper {
     static void uninstallCodex(Env env) throws IOException {
         if (env == null) return;
         CodexGenerationStore.uninstallManagedGenerations(env.home, env.files);
+        CodexLocalImportHelper.cleanDlCache(env.home);
     }
 
     /** 严格校验目标路径为非空 ELF64 Little-Endian AArch64 二进制文件。 */

@@ -16,26 +16,20 @@ import java.util.regex.Pattern;
  * 对齐 gateway/web/{langs,theme}.js 与 app/{09c-settings-appearance,13-nav-menus,19-boot}.js。
  */
 public final class SettingsGeneralModels {
-    public static final int MAX_PROFILE_NAME_CHARS = 24, MAX_AVATAR_DATA_URL_CHARS = 64 * 1024, FONT_MAX_COUNT = 10;
-    public static final long FONT_MAX_BYTES = 40L * 1024L * 1024L;
+    public static final int MAX_PROFILE_NAME_CHARS = 24, MAX_AVATAR_DATA_URL_CHARS = 64 * 1024;
     public static final String DEFAULT_ACCENT_HEX = "#4285f4";
     public static final List<String> TOPBAR_DEFAULT_ORDER = UiPrefsCodec.DEFAULT_TOPBAR_ORDER;
     public static final List<String> MSG_ACTS_USER = List.of("copy", "resend", "mark", "del"), MSG_ACTS_BOT = List.of("copy", "share", "mark", "del");
     private static final Pattern AVATAR_DATA_URL_RE = Pattern.compile("^data:image/(?:png|jpe?g|gif|webp|avif|bmp);base64,[A-Za-z0-9+/]++={0,2}$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern FONT_ID_RE = Pattern.compile("^[0-9a-f]{12}$"), HEX6_RE = Pattern.compile("^#?([0-9a-fA-F]{6})$"), HEX8_RE = Pattern.compile("^#[0-9a-fA-F]{2}([0-9a-fA-F]{6})$");
-    private static final Set<String> VALID_FONT_EXTS = Set.of("ttf", "otf", "woff", "woff2");
+    private static final Pattern HEX6_RE = Pattern.compile("^#?([0-9a-fA-F]{6})$"), HEX8_RE = Pattern.compile("^#[0-9a-fA-F]{2}([0-9a-fA-F]{6})$");
 
     public record LangOption(String code, String nativeName, boolean rtl) { public LangOption { code = UiBlock.safe(code); nativeName = UiBlock.safe(nativeName); } }
     public record ChoiceOption(String value, String label) { public ChoiceOption { value = UiBlock.safe(value); label = UiBlock.safe(label); } }
     public record AccentPreset(String hex, String label) { public AccentPreset { hex = normalizeHex6(hex); label = UiBlock.safe(label); } }
 
-    /** 精确对齐 gateway/web/langs.js 的 10 种受支持语言及原生语言名（永不翻译）。 */
+    /** 精确对齐 gateway/web/langs.js 的受支持语言（仅保留中文与英文，原生语言名永不翻译）。 */
     public static final List<LangOption> LANGUAGES = List.of(
-        new LangOption("zh", "简体中文", false), new LangOption("zh-Hant", "繁體中文", false),
-        new LangOption("en", "English", false), new LangOption("fr", "Français", false),
-        new LangOption("es", "Español", false), new LangOption("ru", "Русский", false),
-        new LangOption("ar", "العربية", true), new LangOption("ja", "日本語", false),
-        new LangOption("ko", "한국어", false), new LangOption("id", "Bahasa Indonesia", false));
+        new LangOption("zh", "简体中文", false), new LangOption("en", "English", false));
 
     /** 精确对齐 gateway/web/app/09c-settings-appearance.js:160 的 8 个强调色预设。 */
     public static final List<AccentPreset> ACCENT_PRESETS = List.of(
@@ -115,7 +109,7 @@ public final class SettingsGeneralModels {
         return (!s.isEmpty() && s.length() <= MAX_AVATAR_DATA_URL_CHARS && AVATAR_DATA_URL_RE.matcher(s).matches()) ? s : "";
     }
 
-    /** 顶栏 5 键分组重排与可见性（topbar：{ order, pin, off }，对齐 09c-settings-appearance.js 与 NativeUiSyncHelper）。 */
+    /** 顶栏 4 键分组重排与可见性（topbar：{ order, pin, off }，对齐 09c-settings-appearance.js 与 NativeUiSyncHelper）。 */
     public record TopbarConfig(List<String> order, List<String> pin, List<String> off) {
         public static final String STATE_PIN = "pin", STATE_FOLD = "fold", STATE_MENU = "fold", STATE_OFF = "off", STATE_HIDE = "off";
         public static final TopbarConfig DEFAULT = new TopbarConfig(TOPBAR_DEFAULT_ORDER, List.of(), List.of());
@@ -209,47 +203,6 @@ public final class SettingsGeneralModels {
         private static List<String> filterValid(List<String> src, List<String> allow) {
             Set<String> out = new LinkedHashSet<>(); if (src != null) for (String s : src) if (allow.contains(s)) out.add(s); return List.copyOf(out);
         }
-    }
-
-    /** 用户导入字体条目与清单（GET /api/fonts）。 */
-    public record UserFontItem(String id, String name, String family, long sizeBytes, String ext) {
-        public UserFontItem {
-            id = UiBlock.safe(id).toLowerCase(Locale.ROOT);
-            name = (name == null || name.isEmpty()) ? id : name;
-            family = (family == null || family.isEmpty()) ? ("CCU " + id) : family;
-            sizeBytes = Math.max(0L, sizeBytes);
-            String e = UiBlock.safe(ext).toLowerCase(Locale.ROOT);
-            ext = VALID_FONT_EXTS.contains(e) ? e : "ttf";
-        }
-        public String prefValue() { return "u:" + id; }
-        public static boolean isValidId(String id) { return id != null && FONT_ID_RE.matcher(id).matches(); }
-    }
-    public record FontsList(List<UserFontItem> items, String error) {
-        public static final FontsList EMPTY = new FontsList(List.of(), "");
-        public FontsList { items = items == null ? List.of() : List.copyOf(items); error = UiBlock.safe(error); }
-        public UserFontItem findByPref(String pref) {
-            if (pref == null || !pref.startsWith("u:")) return null;
-            String id = pref.substring(2);
-            for (UserFontItem it : items) if (it.id().equals(id)) return it;
-            return null;
-        }
-    }
-    public static FontsList parseFontsList(String json) {
-        if (json == null || json.isBlank()) return FontsList.EMPTY;
-        try {
-            Map<String, Object> root = MiniJson.asObj(MiniJson.parse(json));
-            String err = MiniJson.str(root, "message", MiniJson.str(root, "error", ""));
-            List<UserFontItem> out = new ArrayList<>();
-            for (Object o : MiniJson.asArr(root.get("items"))) {
-                Map<String, Object> m = MiniJson.asObj(o);
-                String id = MiniJson.str(m, "id", "").toLowerCase(Locale.ROOT);
-                if (!UserFontItem.isValidId(id)) continue;
-                out.add(new UserFontItem(id, MiniJson.str(m, "name", MiniJson.str(m, "file", id)),
-                    MiniJson.str(m, "family", "CCU " + id), Math.max(0L, MiniJson.numLong(m, "size", 0L)),
-                    MiniJson.str(m, "fmt", MiniJson.str(m, "ext", "ttf"))));
-            }
-            return new FontsList(Collections.unmodifiableList(out), err);
-        } catch (RuntimeException e) { return new FontsList(List.of(), e.getMessage() == null ? "parse error" : e.getMessage()); }
     }
 
     /** 强调色规范化与 HSV ↔ RGB ↔ Hex 纯 JVM 运算（供自定取色弹窗使用）。 */

@@ -57,7 +57,7 @@ final class ComposerCompletionController {
         invalidateSlashCache();
     }
 
-    private void invalidateSlashCache() {
+    void invalidateSlashCache() {
         cachedSlashCmds = List.of();
         slashQuerySeq++;
     }
@@ -127,7 +127,7 @@ final class ComposerCompletionController {
     private void openManageCommands() {
         invalidateSlashCache();
         hide();
-        if (callbacks != null) callbacks.onOpenCapabilities();
+        if (callbacks != null) callbacks.onOpenExtensionsCommands();
     }
 
     private void pickSlash(ComposerModels.SlashCommandItem item) {

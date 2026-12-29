@@ -174,6 +174,55 @@ export async function fetchCodexManifest(opts = {}) {
   return parseAndVerifyCodexManifest(raw, opts, rawText);
 }
 
+/** 读取并验签本地离线包目录中的 manifest.json，校验同目录非软链 .zst 文件存在且大小匹配 */
+export async function loadLocalCodexManifest(localDir, opts = {}) {
+  const dir = path.resolve(String(localDir || "").trim());
+  let dirSt;
+  try { dirSt = fs.lstatSync(dir); } catch { throw makeInstallErr("ERR_LOCAL_BUNDLE", "Local Codex directory does not exist"); }
+  if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) throw makeInstallErr("ERR_LOCAL_BUNDLE", "Local Codex path must be a regular directory");
+  const manifestPath = path.join(dir, "manifest.json");
+  let mst;
+  try { mst = fs.lstatSync(manifestPath); } catch { throw makeInstallErr("ERR_MANIFEST_INVALID", "Local bundle missing manifest.json"); }
+  if (mst.isSymbolicLink() || !mst.isFile() || mst.size <= 0 || mst.size > MAX_MANIFEST_BYTES) {
+    throw makeInstallErr("ERR_MANIFEST_INVALID", "Local manifest.json is missing, symlinked, or exceeds size limit");
+  }
+  const rawText = fs.readFileSync(manifestPath, "utf8");
+  let raw;
+  try { raw = JSON.parse(rawText); } catch { throw makeInstallErr("ERR_MANIFEST_INVALID", "Local manifest.json is not valid JSON"); }
+  const enforceSig = opts.requireSignature !== false && (!opts.allowLoopback || Boolean(opts.publicKeyPem || opts.publicKey || opts.verifySignature));
+  const manifest = await parseAndVerifyCodexManifest(raw, { ...opts, requireSignature: enforceSig }, rawText);
+  const zstPath = path.resolve(dir, manifest.asset);
+  if (path.dirname(zstPath) !== dir) throw makeInstallErr("ERR_MANIFEST_INVALID", "Local asset path escapes bundle directory");
+  let zst;
+  try { zst = fs.lstatSync(zstPath); } catch { throw makeInstallErr("ERR_LOCAL_BUNDLE", `Local bundle missing asset ${manifest.asset}`); }
+  if (zst.isSymbolicLink() || !zst.isFile() || zst.size <= 0) {
+    throw makeInstallErr("ERR_LOCAL_BUNDLE", `Local asset ${manifest.asset} is invalid or symlinked`);
+  }
+  if (manifest.sizeZst && zst.size !== manifest.sizeZst) {
+    throw makeInstallErr("ERR_SIZE_MISMATCH", `Local asset size ${zst.size} != manifest ${manifest.sizeZst}`);
+  }
+  return { manifest, zstPath, bytesZst: zst.size };
+}
+
+/** 估算持久化下载缓存中已下载且可按 expectedSha256 复用的字节数（用于跨重试空间增量预检） */
+export function inspectReusablePartBytes(destPath, expectedSha256 = "") {
+  const exp = String(expectedSha256 || "").trim().toLowerCase();
+  try {
+    const st = fs.lstatSync(destPath);
+    if (!st.isSymbolicLink() && st.isFile() && st.size > 0) return st.size;
+  } catch { /* 尚未落盘完整压缩包，继续检查 .part */ }
+  try {
+    const pst = fs.lstatSync(`${destPath}.part`);
+    if (pst.isSymbolicLink() || !pst.isFile() || pst.size <= 0) return 0;
+    const meta = JSON.parse(fs.readFileSync(`${destPath}.meta.json`, "utf8"));
+    if (exp && String(meta?.expectedSha256 || "").trim().toLowerCase() !== exp) return 0;
+    if (Array.isArray(meta?.chunks) && pst.size === meta.total) {
+      return meta.chunks.reduce((s, c) => s + (Number.isInteger(c?.received) && c.received > 0 ? c.received : 0), 0);
+    }
+    return pst.size;
+  } catch { /* 无有效续传缓存 */ return 0; }
+}
+
 /** 增量磁盘空间需求估算：尚需下载 + 尚需解压 + 元数据与留余，绝不通过删旧代换空间 */
 export function estimateInstallRequiredBytes({ sizeZst = 0, sizeBin = 0, reusablePartBytes = 0, reserveBytes = SPACE_SAFETY_RESERVE } = {}) {
   const needZst = Math.max(0, Number(sizeZst || 0) - Math.max(0, Number(reusablePartBytes || 0)));
@@ -246,10 +295,13 @@ async function probeRangeCapability(url, opts) {
 
 function isValidMeta(meta, total, identity = {}) {
   if (!meta || typeof meta !== "object" || meta.total !== total || !Array.isArray(meta.chunks) || !meta.chunks.length) return false;
+  const hasPinnedSha = SHA256_HEX_RE.test(String(identity.expectedSha256 || ""));
   if (identity.expectedSha256 && String(meta.expectedSha256 || "").toLowerCase() !== String(identity.expectedSha256).toLowerCase()) return false;
-  if (identity.url && meta.url && meta.url !== identity.url) return false;
-  if (identity.etag && meta.etag && meta.etag !== identity.etag) return false;
-  if (identity.lastModified && meta.lastModified && meta.lastModified !== identity.lastModified) return false;
+  if (!hasPinnedSha) {
+    if (identity.url && meta.url && meta.url !== identity.url) return false;
+    if (identity.etag && meta.etag && meta.etag !== identity.etag) return false;
+    if (identity.lastModified && meta.lastModified && meta.lastModified !== identity.lastModified) return false;
+  }
   let expectedStart = 0;
   for (const c of meta.chunks) {
     if (!c || !Number.isInteger(c.start) || !Number.isInteger(c.end) || !Number.isInteger(c.received)) return false;

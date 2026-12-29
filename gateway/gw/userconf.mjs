@@ -50,7 +50,7 @@ const canon = (v) => Array.isArray(v) ? "[" + v.map(canon).join(",") + "]"
 function fingerprint(rel, abs) {
   let st; try { st = fs.statSync(abs); } catch { return null; }
   if (!st.isFile() || isMarker(rel, abs)) return null;
-  let link = ""; try { if (fs.lstatSync(abs).isSymbolicLink()) link = "link:" + fs.readlinkSync(abs) + "\0"; } catch {}
+  let link = ""; try { if (fs.lstatSync(abs).isSymbolicLink()) link = "link:" + fs.readlinkSync(abs) + "\0"; } catch (e) { if (e?.code !== "ENOENT") log(`[用户配置] 读取符号链接状态失败 (${rel})：${e?.message || e}`); }
   if (st.size > (rel === ".claude.json" ? 32 << 20 : BIG)) return { h: sha(link + `big:${st.size}:${st.mtimeMs}:${st.ctimeMs}`), big: true, size: st.size };
   // 按字节读：副本要存原样（技能目录里的图片这类不是 UTF-8，按文本存会被换成 U+FFFD，#151-1）。
   // 指纹 h 的算法不变（合法 UTF-8 的文件按文本、按字节算出来一样），不然升级后已认下的全都会被报成改过
@@ -94,7 +94,7 @@ export function ucScan() {
 let REC = null;           // { files: { rel: h }, modes: { rel: 权限位 } }，没有记录文件时 null
 function loadRec() {
   if (REC) return REC;
-  try { const j = JSON.parse(fs.readFileSync(RECORD(), "utf8")); if (j && j.files && typeof j.files === "object") REC = { files: Object.assign(Object.create(null), j.files), modes: Object.assign(Object.create(null), j.modes && typeof j.modes === "object" ? j.modes : {}) }; } catch {}
+  try { const j = JSON.parse(fs.readFileSync(RECORD(), "utf8")); if (j && j.files && typeof j.files === "object") REC = { files: Object.assign(Object.create(null), j.files), modes: Object.assign(Object.create(null), j.modes && typeof j.modes === "object" ? j.modes : {}) }; } catch (e) { if (e?.code !== "ENOENT") log(`[用户配置] 读取基线记录失败：${e?.message || e}`); }
   // 以前认下过的运行标记或运行态易变项（见 MARKER / isVolatileTreeRel）：现在不算了，不然升级后它们不再扫描会误报成「删掉了」
   if (REC) for (const k of Object.keys(REC.files)) if (MARKER.test(k) || isVolatileTreeRel(k)) { delete REC.files[k]; delete REC.modes[k]; }
   return REC;
@@ -105,8 +105,8 @@ function saveRec() {
 function putCopy(rel, f) {
   const p = path.join(STORE(), keyName(rel));
   const data = f.bytes || f.text;
-  if (f.big || data == null || Buffer.byteLength(data) > COPY_MAX) { try { fs.rmSync(p, { force: true }); } catch {} return; }
-  try { fs.mkdirSync(STORE(), { recursive: true, mode: 0o700 }); stateWriteAtomic(p, data, { mode: 0o600 }); } catch {}
+  if (f.big || data == null || Buffer.byteLength(data) > COPY_MAX) { try { fs.rmSync(p, { force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[用户配置] 清理超大备份副本失败 (${rel})：${e?.message || e}`); } return; }
+  try { fs.mkdirSync(STORE(), { recursive: true, mode: 0o700 }); stateWriteAtomic(p, data, { mode: 0o600 }); } catch (e) { log(`[用户配置] 写入备份副本失败 (${rel})：${e?.message || e}`); }
 }
 function getCopy(rel) {
   try { return fs.readFileSync(path.join(STORE(), keyName(rel)), "utf8"); } catch { return null; }
@@ -118,7 +118,7 @@ function getCopyBytes(rel) {
 function trimCopies() {
   let ents; try { ents = fs.readdirSync(STORE()).filter((n) => /^[0-9a-f]{24}$/.test(n)).map((n) => { const p = path.join(STORE(), n); return { p, s: fs.statSync(p).size }; }); } catch { return; }
   let tot = ents.reduce((a, e) => a + e.s, 0);
-  for (const e of ents.sort((a, b) => b.s - a.s)) { if (tot <= COPY_TOTAL) break; try { fs.rmSync(e.p); tot -= e.s; } catch {} }
+  for (const e of ents.sort((a, b) => b.s - a.s)) { if (tot <= COPY_TOTAL) break; try { fs.rmSync(e.p); tot -= e.s; } catch (err) { if (err?.code !== "ENOENT") log(`[用户配置] 淘汰旧备份副本失败：${err?.message || err}`); } }
 }
 
 /** 认下：filter 不给就是全部 */
@@ -135,7 +135,7 @@ function accept(cur, filter) {
       for (const snap of SNAP.values()) snap.set(rel, f.h);
     } else {
       delete REC.files[rel]; delete REC.modes[rel];
-      try { fs.rmSync(path.join(STORE(), keyName(rel)), { force: true }); } catch {}
+      try { fs.rmSync(path.join(STORE(), keyName(rel)), { force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[用户配置] 删除已移除项副本失败 (${rel})：${e?.message || e}`); }
       for (const snap of SNAP.values()) snap.delete(rel);
     }
     ATTR.delete(rel); SEEN.delete(rel);
@@ -172,15 +172,15 @@ function watchOne(abs, recursive, cb) {
   let ino = null; try { const st = fs.statSync(abs); if (!st.isDirectory()) return; ino = st.ino; } catch { return; }
   const old = WATCH.get(abs);
   if (old && old.ino === ino) return;
-  if (old) { try { old.w.close(); } catch {} WATCH.delete(abs); }
+  if (old) { try { old.w.close(); } catch { /* 旧 inotify 监听器已关闭时允许 close 抛错 */ } WATCH.delete(abs); }
   try {
     const w = fs.watch(abs, { recursive, persistent: false }, (_ev, name) => cb(name == null ? "" : String(name)));
     // 出错（目录被换掉等）：这段时间可能漏了动静，整个重扫一遍；过一会儿重新挂上（下次核对时也会补挂）
     w.on("error", () => {
-      try { w.close(); } catch {}
+      try { w.close(); } catch { /* 监听器出错关闭阶段允许重复 close */ }
       if (WATCH.get(abs)?.w === w) WATCH.delete(abs);
       cb("");
-      const t = setTimeout(() => { try { ensureWatch(); } catch {} }, 1000); t.unref?.();
+      const t = setTimeout(() => { try { ensureWatch(); } catch (e) { log(`[用户配置] 重建目录监视失败：${e?.message || e}`); } }, 1000); t.unref?.();
     });
     WATCH.set(abs, { w, ino });
   } catch (e) { log(`[用户配置] 盯不了 ${abs}：${e.message}`); }
@@ -218,7 +218,7 @@ function flushSeen() {
   const home = CFG.home, cur = new Map(), under = [];
   for (const rel of rels) {
     const abs = path.join(home, rel);
-    let st = null; try { st = fs.statSync(abs); } catch {}
+    let st = null; try { st = fs.statSync(abs); } catch (e) { if (e?.code !== "ENOENT") log(`[用户配置] 扫描文件状态失败 (${rel})：${e?.message || e}`); }
     if (st && st.isDirectory()) walkTree(cur, abs, rel, rel.split("/").length - 2, { n: 0 });
     else if (st) { const f = fingerprint(rel, abs); if (f && !(isJsonPart(rel) && f.text === "{}")) cur.set(rel, f); }
     under.push(rel);
@@ -243,7 +243,7 @@ function relToHome(p) {
   if (!p) return "";
   if (!path.isAbsolute(p)) return p;
   const bases = [CFG.home];
-  try { const rh = fs.realpathSync(CFG.home); if (rh && !bases.includes(rh)) bases.push(rh); } catch {}
+  try { const rh = fs.realpathSync(CFG.home); if (rh && !bases.includes(rh)) bases.push(rh); } catch { /* 主目录软链不可解析时保留原路径 */ }
   const m = /^\/data\/(?:data|user\/\d+)\/([^/]+)(\/.*)?$/.exec(CFG.home);
   if (m) {
     const rest = m[2] || "";
@@ -252,7 +252,7 @@ function relToHome(p) {
     if (!bases.includes(alt2)) bases.push(alt2);
   }
   const cands = [p];
-  try { const rp = fs.realpathSync(p); if (rp && !cands.includes(rp)) cands.push(rp); } catch {}
+  try { const rp = fs.realpathSync(p); if (rp && !cands.includes(rp)) cands.push(rp); } catch { /* 目标路径尚未创建时按逻辑路径比对 */ }
   for (const cand of cands) {
     for (const base of bases) {
       const r = path.relative(base, cand);
@@ -349,7 +349,7 @@ function preview(rel, f, oldText) {
   if (!f) return "";
   if (f.big) return `(${f.size || "?"} bytes)`;
   if (f.part) {
-    let old = {}; try { old = oldText ? JSON.parse(oldText) : {}; } catch {}
+    let old = {}; try { old = oldText ? JSON.parse(oldText) : {}; } catch { /* 旧副本非合法 JSON，按空对象生成差异预览 */ }
     const lines = [];
     const keys = new Set([...Object.keys(f.part), ...Object.keys(old || {})]);
     for (const k of keys) {
@@ -428,18 +428,18 @@ function writeAtomic(abs, data, mode = 0o600) {
     if (mode !== 0o600) fs.chmodSync(tmp, mode);     // umask 会吃掉建文件时给的位，可执行脚本还原后得能照样执行（#151-1）
     fs.renameSync(tmp, abs);
   } catch (e) {
-    if (fd != null) { try { fs.closeSync(fd); } catch {} }
-    try { fs.rmSync(tmp, { force: true }); } catch {}
+    if (fd != null) { try { fs.closeSync(fd); } catch { /* 写入异常回滚阶段句柄已关闭 */ } }
+    try { fs.rmSync(tmp, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[用户配置] 清理写入临时文件失败：${rmErr?.message || rmErr}`); }
     throw e;
   }
 }
 /** 把现在的样子先拷一份进隔离目录（还原会覆盖掉的、看不懂的） */
 function stash(qdir, rel, abs) {
-  try { if (!fs.existsSync(abs)) return; const dst = path.join(qdir, rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(abs, dst); } catch {}
+  try { if (!fs.existsSync(abs)) return; const dst = path.join(qdir, rel); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(abs, dst); } catch (e) { log(`[用户配置] 备份待隔离文件失败 (${rel})：${e?.message || e}`); }
 }
 /** JSON 文件只换回要管的那一块，claude 自己记的其余内容照留。现在的文件不是合法 JSON：先拷进隔离目录，只写回那一块 */
 function restorePart(rel, abs, copyText, qdir) {
-  let curJ = null; try { curJ = JSON.parse(fs.readFileSync(abs, "utf8")); } catch {}
+  let curJ = null; try { curJ = JSON.parse(fs.readFileSync(abs, "utf8")); } catch { /* 文件缺失或非合法 JSON，后续先隔离再重写 */ }
   if (!curJ || typeof curJ !== "object" || Array.isArray(curJ)) { stash(qdir, rel, abs); curJ = {}; }
   const old = JSON.parse(copyText || "{}");
   if (rel === ".claude.json") {
@@ -488,7 +488,7 @@ export function ucRevert(rels) {
       // 设置类 JSON：不管是新出现的还是改了的，都只换回要管的那一块（新出现的就是清掉那一块），其余键照留
       if (isJsonPart(rel)) {
         const copy = was ? getCopy(rel) : "{}";
-        let ok = false; try { ok = copy != null && !!JSON.parse(copy) && copy.startsWith("{"); } catch {}
+        let ok = false; try { ok = copy != null && !!JSON.parse(copy) && copy.startsWith("{"); } catch { /* 备份副本非合法 JSON，后续走原样写回分支 */ }
         if (ok) { restorePart(rel, abs, copy, qdir); continue; }
         if (copy == null) { failed.push(rel); continue; }
         stash(qdir, rel, abs);
@@ -545,7 +545,7 @@ export function ucPutNote(n) { if (n) REVERT_NOTE = REVERT_NOTE ? n + " " + REVE
 export function _ucReset() {
   REC = null; SNAP.clear(); ATTR.clear(); AGAIN.clear(); SEEN.clear(); ACTIVE.clear(); PEND.clear(); REVERT_NOTE = "";
   if (pendT) { clearTimeout(pendT); pendT = null; }
-  for (const { w } of WATCH.values()) try { w.close(); } catch {}
+  for (const { w } of WATCH.values()) try { w.close(); } catch { /* 重置测试状态时监听器可能已关闭 */ }
   WATCH.clear();
 }
 /** 测试用：把攒着的动静马上读掉 */

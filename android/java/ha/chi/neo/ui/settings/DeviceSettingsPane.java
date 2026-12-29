@@ -17,6 +17,7 @@ import ha.chi.neo.ui.model.SettingsDeviceModels.NotifyStatus;
 import ha.chi.neo.ui.net.ParallelNet;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageDialogs;
 
@@ -252,7 +253,7 @@ public final class DeviceSettingsPane extends FrameLayout implements SettingsCat
                     notifyViews.card.setVisibility(VISIBLE);
                     notifyViews.errBox.setVisibility(VISIBLE);
                     if (notifyStatus == null) notifyViews.bodyBox.setVisibility(GONE);
-                    notifyViews.errBanner.setBanner("warn", NativeTheme.t("读取失败") + (res.error().isEmpty() ? "" : "：" + res.error()));
+                    notifyViews.errBanner.setBanner("warn", UiCopy.readFailed() + (res.error().isEmpty() ? "" : "：" + res.error()));
                     if (DeviceShizukuAux.isTransientErr(res.error())) scheduleNotifyRetry(visit);
                     return;
                 }
@@ -278,7 +279,7 @@ public final class DeviceSettingsPane extends FrameLayout implements SettingsCat
                 if (destroyed) return;
                 if (isDone) notifyDoneBusy = false; else notifyAskBusy = false;
                 if (!res.ok()) {
-                    toastIfVisible(visit, NativeTheme.f("保存失败：{0}", res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error()));
+                    toastIfVisible(visit, UiCopy.saveFailed(res.error().isEmpty() ? UiCopy.saveFailed() : res.error()));
                 }
                 sw.setEnabled(true);
                 if (isPaneVisible(visit)) loadNotify(visit);
@@ -314,7 +315,7 @@ public final class DeviceSettingsPane extends FrameLayout implements SettingsCat
                     devViews.card.setVisibility(VISIBLE);
                     devViews.errBox.setVisibility(VISIBLE);
                     if (lastDev == null) devViews.bodyBox.setVisibility(GONE); else devViews.render(lastDev, true);
-                    devViews.errBanner.setBanner("warn", NativeTheme.t("读取失败") + (res.error().isEmpty() ? "" : "：" + res.error()));
+                    devViews.errBanner.setBanner("warn", UiCopy.readFailed() + (res.error().isEmpty() ? "" : "：" + res.error()));
                     if (DeviceShizukuAux.isTransientErr(res.error())) scheduleDevRetry(visit);
                     return;
                 }
@@ -354,7 +355,7 @@ public final class DeviceSettingsPane extends FrameLayout implements SettingsCat
                 if (destroyed || lGen != leaveGen || !paneAttached || mySetSeq != devSetSeq.get()) return;
                 int curVisit = activeVisit;
                 if (!res.ok() || res.status() == null) {
-                    toastIfVisible(curVisit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error());
+                    toastIfVisible(curVisit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error());
                     if (isPaneVisible(curVisit)) loadDev(curVisit);
                     return;
                 }
@@ -412,7 +413,7 @@ public final class DeviceSettingsPane extends FrameLayout implements SettingsCat
         submit(actionIo, () -> {
             SettingsCoreClient.OpResult r = call.get();
             if (!r.ok()) {
-                mainHandler.post(() -> toastIfVisible(visit, NativeTheme.f("操作失败：{0}", r.message().isEmpty() ? "?" : r.message())));
+                mainHandler.post(() -> toastIfVisible(visit, UiCopy.opFailed(r.message().isEmpty() ? "?" : r.message())));
             }
         });
     }

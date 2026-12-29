@@ -14,11 +14,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CFG } from "../gw/config.mjs";
 import { NEXT } from "../gw/http.mjs";
-import { appGuard } from "../gw/appfiles.mjs";
-import { routeExtensions } from "../gw/extensions.mjs";
 import { bindAgyEnginePorts } from "../gw/engine-agy-adapter.mjs";
 bindAgyEnginePorts();
-import { usdCny } from "../gw/providers.mjs";
 import { routeUsage, usageMeter } from "../gw/usage.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -34,13 +31,9 @@ after(() => {
 });
 
 const REQUIRED_CATEGORIES = [
-  "legacy_exchange_rate",
   "usage_meter",
-  "appfiles_list",
   "plugin_install_and_csv",
   "host_d07_d16",
-  "theme_font_compat",
-  "hidden_filter",
   "tree_api",
   "droidhand_legacy",
 ];
@@ -151,8 +144,8 @@ test("R-158 ①：冻结清单覆盖全部 9 类必录项、必填列完整且�
 
   // 反例自检：缺类、缺负责人、未公告误删必须被拦截
   const missingCat = structuredClone(ledger);
-  missingCat.entries = missingCat.entries.filter((e) => e.category !== "hidden_filter");
-  assert.ok(validateLedgerObject(missingCat, REPO).some((m) => m.includes("hidden_filter")));
+  missingCat.entries = missingCat.entries.filter((e) => e.category !== "usage_meter");
+  assert.ok(validateLedgerObject(missingCat, REPO).some((m) => m.includes("usage_meter")));
 
   const missingOwner = structuredClone(ledger);
   missingOwner.entries[0].owner = "";
@@ -238,29 +231,7 @@ test("R-158 ②：旧配置、旧快照及支持版本回滚样本仍可离线�
   meter.result({ type: "result", usage: usageSample }, true);
   assert.deepEqual(sum, { t: 1, i: 140, o: 25, c: 40 }, "usageMeter 历史样本回读与对账不得丢失或翻倍");
 
-  // 3) 旧分段清单 appGuard().list 回读
-  const guardDir = fs.mkdtempSync(path.join(TMP_ROOT, "appfiles-"));
-  const subDir = path.join(guardDir, "web", "app");
-  fs.mkdirSync(subDir, { recursive: true });
-  const f1 = "const a = 1;\n";
-  const f2 = "const b = 2;\n";
-  fs.writeFileSync(path.join(subDir, "01-a.js"), f1);
-  fs.writeFileSync(path.join(subDir, "02-b.js"), f2);
-  const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
-  const filesTxt = `${sha(f1)} web/app/01-a.js\n${sha(f2)} web/app/02-b.js\n`;
-  fs.writeFileSync(path.join(guardDir, "FILES"), filesTxt);
-  const g = appGuard(guardDir, { expect: sha(filesTxt) });
-  assert.ok(g, "隔离 FILES 清单应能通过 appGuard 校验");
-  assert.deepEqual(g.list("web/app/"), ["01-a.js", "02-b.js"], "旧分段清单 appGuard().list 仍可正常回读");
-
-  // 4) 共享契约快照与向量（sched_fx、contract-manifest、12-cross-page-and-unknown）回读
-  const vectors = JSON.parse(
-    fs.readFileSync(path.join(REPO, "gateway", "tests", "fixtures", "settings-projects-vectors.json"), "utf8")
-  );
-  const schedFxVec = (vectors.settings || []).find((v) => v.category === "sched_fx");
-  assert.ok(schedFxVec, "settings-projects-vectors.json 应保留 sched_fx 兼容向量");
-  assert.equal(schedFxVec.expected?.fxIsNull, true, "sched_fx 向量应锁定纯 agy 模式 fx: null");
-
+  // 3) 共享契约快照与向量（contract-manifest、12-cross-page-and-unknown）回读
   const contractManifest = JSON.parse(
     fs.readFileSync(path.join(REPO, "gateway", "tests", "fixtures", "contract-manifest.json"), "utf8")
   );
@@ -275,7 +246,7 @@ test("R-158 ②：旧配置、旧快照及支持版本回滚样本仍可离线�
   );
   assert.equal(blk12.kind, "cross_page_and_unknown");
 
-  // 5) DroidHand 版本分轨镜像清单与 Protocol v3 离线样本回读（严格只读，不修改子树）
+  // 4) DroidHand 版本分轨镜像清单与 Protocol v3 离线样本回读（严格只读，不修改子树）
   const mirror = JSON.parse(fs.readFileSync(path.join(REPO, "scripts", "droidhand-mirror.json"), "utf8"));
   assert.equal(mirror.policy, "Q3=A");
   assert.equal(mirror.versions?.protocol, 3);
@@ -294,23 +265,13 @@ test("R-158 ②：旧配置、旧快照及支持版本回滚样本仍可离线�
   assert.ok(bridgePairs.has("POST /ime/restore"), "DroidHand Protocol v3 必须保留 POST /ime/restore");
 });
 
-test("R-158 ③：尚在 Q2=A 保留窗口的 9 类兼容入口均未被违规删除", async () => {
-  // 1) 网关运行态入口存活：usdCny、usageMeter、appGuard().list、POST /api/ext/plugins/install、POST /api/usage/csv
-  assert.equal(typeof usdCny, "function", "旧汇率入口 usdCny 仍在 Q2=A 窗口内，不得未公告删除");
+test("R-158 ③：尚在 Q2=A 保留窗口的 5 类现役兼容入口均未被违规删除", async () => {
+  // 1) 网关运行态入口存活：usageMeter、POST /api/usage/csv
   assert.equal(typeof usageMeter, "function", "usageMeter 仍在 Q2=A 窗口内，不得未公告删除");
 
-  const srv = await startRouteServer(routeExtensions, routeUsage);
+  const srv = await startRouteServer(routeUsage);
   const exportedFiles = [];
   try {
-    const extRes = await fetch(srv.base + "/api/ext/plugins/install", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "" }),
-    });
-    assert.equal(extRes.status, 200, "POST /api/ext/plugins/install 应仍由 routeExtensions 处理而非 404");
-    const extJson = await extRes.json();
-    assert.equal(extJson.ok, false);
-
     const badCsv = await fetch(srv.base + "/api/usage/csv", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -342,23 +303,7 @@ test("R-158 ③：尚在 Q2=A 保留窗口的 9 类兼容入口均未被违规�
   // 2) Android 与 DroidHand 窗口内符号保留核查（纯只读静态存在性检查，防止误删）
   const retainedSymbols = [
     ["android/java/ha/chi/neo/MainActivity.java", /\bcomputeEdgeInsets\s*\(/, "D08 computeEdgeInsets"],
-    ["android/java/ha/chi/neo/NativeHostBridge.java", /\bshareMimeFor\s*\(/, "D10 shareMimeFor"],
-    ["android/java/ha/chi/neo/NativeHostBridge.java", /\bguardServiceWorkers\s*\(/, "D11 NativeHostBridge.guardServiceWorkers"],
-    ["android/java/ha/chi/neo/MainActivity.java", /\bguardServiceWorkers\s*\(/, "D11 MainActivity.guardServiceWorkers"],
-    ["android/java/ha/chi/neo/ui/web/ToolPanel.java", /\binitializeDevProcess\s*\(/, "D11 ToolPanel.initializeDevProcess"],
-    ["android/java/ha/chi/neo/Priv.java", /\bdevToolRequiresAsk\s*\(/, "D12 Priv.devToolRequiresAsk"],
-    ["android/java/ha/chi/neo/Mark.java", /\bMark\s+once\s*\(/, "D13 Mark.once"],
-    ["android/java/ha/chi/neo/Mark.java", /\bvoid\s+finish\s*\(/, "D13 Mark.finish"],
-    ["android/java/ha/chi/neo/ImageTranscode.java", /\bisOversizedImage\s*\(/, "D14 ImageTranscode.isOversizedImage"],
-    ["android/java/ha/chi/neo/ImageTranscode.java", /\bisOversizedFile\s*\(/, "D14 ImageTranscode.isOversizedFile"],
-    ["android/java/ha/chi/neo/NativeHostBridge.java", /\bbridgeOnly\s*\(/, "D16 NativeHostBridge.bridgeOnly"],
-    ["android/java/ha/chi/neo/ui/theme/ThemePalettes.java", /\bforLegacyPreset\s*\(/, "S5-29 ThemePalettes.forLegacyPreset"],
-    ["android/java/ha/chi/neo/ui/model/SettingsGeneralModels.java", /\bparseFontsList\s*\(/, "S5-29 SettingsGeneralModels.parseFontsList"],
     ["android/java/ha/chi/neo/ui/shell/NativeThemeDialog.java", /\bclass\s+NativeThemeDialog\b/, "S4-03b NativeThemeDialog"],
-    ["android/java/ha/chi/neo/ui/drawer/DrawerSearchFilterBar.java", /\bclass\s+DrawerSearchFilterBar\b/, "S4-09a DrawerSearchFilterBar"],
-    ["android/java/ha/chi/neo/ui/files/WorkspaceFileTree.java", /\bboolean\s+open\s*\(/, "S4-13a WorkspaceFileTree.open"],
-    ["android/java/ha/chi/neo/ui/files/WorkspaceFileTree.java", /\bvoid\s+close\s*\(/, "S4-13a WorkspaceFileTree.close"],
-    ["android/java/ha/chi/neo/ui/files/WorkspaceFileTree.java", /\bvoid\s+completed\s*\(/, "S4-13a WorkspaceFileTree.completed"],
     ["tools/droidhand/droidhand.py", /\bdef\s+uia_tree\s*\(/, "S6-16 droidhand.py uia_tree"],
     ["tools/droidhand/app_memory.py", /\bdef\s+save_memory\s*\(/, "S6-16 app_memory.py save_memory"],
     ["tools/droidhand/droidhand_lib/queries.py", /"not_found"/, "S6-16 queries.py legacy not_found fallback"],

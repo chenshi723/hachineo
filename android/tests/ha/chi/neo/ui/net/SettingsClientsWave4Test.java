@@ -1362,9 +1362,7 @@ public final class SettingsClientsWave4Test {
                 && NativePagesClient.parseProjectMemoryListBody("{\"files\":[]}").ok()
                 && !NativePagesClient.parseProjectMemoryFileBody("{}").ok()
                 && NativePagesClient.parseProjectMemoryFileBody("{\"file\":\"MEMORY.md\",\"text\":\"hi\"}").ok()
-                && !NativePagesClient.parseBrowseModelsBody("{\"error\":\"down\"}").ok()
-                && !NativePagesClient.parseProjectSchedBody("{}").ok()
-                && NativePagesClient.parseProjectSchedBody("{\"tasks\":[]}").ok(),
+                && !NativePagesClient.parseBrowseModelsBody("{\"error\":\"down\"}").ok(),
             "R-121: remaining NativePagesClient endpoints enforce required fields & reject 2xx error");
 
         // 7. SettingsCoreClient & SettingsProviderClient consistency on ok:true+error & diagnostic login status

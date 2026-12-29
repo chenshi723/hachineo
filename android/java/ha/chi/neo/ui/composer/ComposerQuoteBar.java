@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 
 /**
  * 输入框上方的极简划词引用预览条（复用主题 quoteBar / quoteBg，不改变原有输入栏与底栏排版）。
@@ -71,7 +72,7 @@ public final class ComposerQuoteBar extends LinearLayout {
 
         closeBtn = new ImageView(ctx);
         closeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        closeBtn.setContentDescription(NativeTheme.t("取消"));
+        closeBtn.setContentDescription(UiCopy.cancel());
         closeBtn.setPadding(theme.dp(6), theme.dp(6), theme.dp(6), theme.dp(6));
         closeBtn.setOnClickListener(v -> clear());
         LayoutParams clp = new LayoutParams(theme.dp(28), theme.dp(28));
@@ -121,6 +122,7 @@ public final class ComposerQuoteBar extends LinearLayout {
         barBg.setColor(theme.quoteBar);
         barBg.setCornerRadius(theme.dpF(2f));
 
+        tagView.setText(NativeTheme.t("引用"));
         tagView.setTextColor(crisp ? theme.tokens.zyBlue : theme.accent);
         tagView.setTypeface(theme.uiBoldTypeface);
         tagView.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(10.5f));
@@ -128,6 +130,7 @@ public final class ComposerQuoteBar extends LinearLayout {
         bodyView.setTextColor(theme.fgSub);
         bodyView.setTypeface(theme.uiTypeface);
         bodyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(12f));
+        closeBtn.setContentDescription(UiCopy.cancel());
         ThemeIcons.applyTo(closeBtn, "ic_close", theme.fgMuted);
     }
 

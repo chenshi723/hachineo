@@ -66,7 +66,7 @@ final class PrivCommandExec {
         String envStr = e != null ? e.toString() : null;
         String text = execDisplayText(argv, envStr);
         String checkText = execCheckText(argv, envStr);
-        boolean risky = PrivRules.risky(argv, envp != null, req.optString("cwd", "/")) && !(envp == null && PrivAuthGate.shotArmed(argv, req.optString("shot", null)))
+        boolean risky = PrivRules.risky(argv, envp != null, req.optString("cwd", "/"))
             || PrivRules.namesSelf(checkText, ctx.getPackageName());   // 免问的 am force-stop 等点了本应用 / Shizuku 的名：也要问（审查 0601c + P1-02）
         // 免确认：无守卫放行跳过全部弹窗；否则按设置总开关或本会话放行，动到本应用/兄弟应用、Shizuku / Sui 的命令照样问
         boolean ng = PrivAuthGate.isNoGuardBypass(ctx);
@@ -175,7 +175,7 @@ final class PrivCommandExec {
         }
     }
 
-    /** 设备工具（MCP）与终端 CLI 桥接（open_url / clip / device_status / a11y_settings） */
+    /** 设备工具（MCP）与终端 CLI 桥接（open_url / clip / a11y_settings） */
     static JSONObject handleDeviceBridgeOp(Context ctx, String op, JSONObject req, int peerPid) throws Exception {
         switch (op) {
             case "dev": {
@@ -223,17 +223,6 @@ final class PrivCommandExec {
                 return resp;
             }
             case "dev_status": return DeviceTools.status(ctx);
-            // 定时任务的条件（充电 / 电量 / 仅 Wi-Fi）：平铺的几项，不受「设备工具」开关管（那是给 Claude 用的）。
-            // 以前网关问的这个操作根本不存在，Wi-Fi 一直是「不知道」，仅 Wi-Fi 的任务照跑（#108 09-001）
-            case "device_status": {
-                try {
-                    JSONObject d = DeviceTools.deviceStatus(ctx), b = d.optJSONObject("battery"), n = d.optJSONObject("network");
-                    JSONObject resp = new JSONObject().put("ok", true);
-                    if (b != null) resp.put("charging", b.optBoolean("charging")).put("battery", b.optInt("percent"));
-                    if (n != null) resp.put("network", n.optString("type")).put("wifi", "wifi".equals(n.optString("type")) || (n.optBoolean("vpn") && PrivBinderHelper.vpnOverWifi(ctx)));
-                    return resp;
-                } catch (Exception e) { return fail(String.valueOf(e.getMessage())); }
-            }
             case "dev_set": return DeviceTools.set(ctx, req);
             case "a11y_settings":
                 ctx.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

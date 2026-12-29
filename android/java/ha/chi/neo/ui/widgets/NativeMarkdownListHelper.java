@@ -13,9 +13,9 @@ import android.widget.TextView;
 
 import ha.chi.neo.ui.model.CodeBlock;
 import ha.chi.neo.ui.model.InlineSpan;
+import ha.chi.neo.ui.model.MarkdownInlineParser;
 import ha.chi.neo.ui.model.MarkdownLineRules;
 import ha.chi.neo.ui.model.TableBlock;
-import ha.chi.neo.ui.model.WhatsNewDoc;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
@@ -32,7 +32,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * 纯 ui/widgets Markdown 块级解析与 4 皮肤原生渲染器（复用 WhatsNewDoc / ParagraphTextView / TableBlockView / CodeBlockView）。
+ * 纯 ui/widgets Markdown 块级解析与 3 皮肤原生渲染器（复用 MarkdownInlineParser / ParagraphTextView / TableBlockView / CodeBlockView）。
  * 支持 H1-H4 锚点 TOC、段落、列表、任务复选框、引用/Callout、GFM 表格、围栏代码、&lt;details&gt; 折叠卡、图片与 24KiB 分块虚拟化。
  */
 public final class NativeMarkdownListHelper {
@@ -165,7 +165,7 @@ public final class NativeMarkdownListHelper {
             if (MarkdownLineRules.isHorizontalRule(trimmed)) { flushPara(para, out); out.add(blk(BlockKind.DIVIDER, 0, 0, "", "", "", false, List.of())); i++; continue; }
             int hLv = MarkdownLineRules.headingLevel(line);
             if (hLv > 0) {
-                flushPara(para, out); WhatsNewDoc.ParsedInline in = WhatsNewDoc.parseInline(MarkdownLineRules.stripHeadingText(line, hLv));
+                flushPara(para, out); MarkdownInlineParser.ParsedInline in = MarkdownInlineParser.parseInline(MarkdownLineRules.stripHeadingText(line, hLv));
                 if (!in.text().isEmpty()) {
                     String base = slugify(in.text()); int n = slugs.merge(base, 1, Integer::sum);
                     out.add(blk(BlockKind.HEADING, Math.min(4, hLv), 0, "", n == 1 ? base : base + "-" + n, in.text(), false, in.spans()));
@@ -188,10 +188,10 @@ public final class NativeMarkdownListHelper {
                 String callout = !qs.isEmpty() ? matchCallout(qs.get(0).trim()) : null;
                 if (callout != null) {
                     String body = qs.size() > 1 ? String.join("\n", qs.subList(1, qs.size())).trim() : "";
-                    WhatsNewDoc.ParsedInline in = WhatsNewDoc.parseInline(body);
+                    MarkdownInlineParser.ParsedInline in = MarkdownInlineParser.parseInline(body);
                     out.add(blk(BlockKind.CALLOUT, 0, 0, "", callout, in.text(), false, in.spans()));
                 } else {
-                    WhatsNewDoc.ParsedInline in = WhatsNewDoc.parseInline(String.join("\n", qs).trim());
+                    MarkdownInlineParser.ParsedInline in = MarkdownInlineParser.parseInline(String.join("\n", qs).trim());
                     if (!in.text().isEmpty()) out.add(blk(BlockKind.QUOTE, 0, 0, "", "", in.text(), false, in.spans()));
                 }
                 continue;
@@ -200,7 +200,7 @@ public final class NativeMarkdownListHelper {
             if (lm != null) {
                 flushPara(para, out); StringBuilder item = new StringBuilder(lm.body); i++;
                 while (i < lines.length && isListCont(lines[i])) MarkdownLineRules.appendJoined(item, lines[i++].trim());
-                WhatsNewDoc.ParsedInline in = WhatsNewDoc.parseInline(item.toString().trim());
+                MarkdownInlineParser.ParsedInline in = MarkdownInlineParser.parseInline(item.toString().trim());
                 BlockKind k = lm.task ? BlockKind.TASK : (lm.ordered ? BlockKind.ORDERED : BlockKind.BULLET);
                 out.add(blk(k, 0, lm.indent, lm.marker, "", in.text(), lm.checked, in.spans())); continue;
             }
@@ -209,7 +209,7 @@ public final class NativeMarkdownListHelper {
         flushPara(para, out); return List.copyOf(out);
     }
 
-    /** 将 Markdown 文本直接渲染入容器并返回 HeadingAnchor 列表（供 HelpPageView TOC / scroll-spy）。 */
+    /** 将 Markdown 文本直接渲染入容器并返回 HeadingAnchor 列表（供 Markdown 文档预览 / TOC 定位）。 */
     public static List<HeadingAnchor> renderInto(Context ctx, NativeTheme t, LinearLayout box, String md, Consumer<String> onLink) {
         return renderInto(ctx, t, box, md, onLink, null);
     }
@@ -363,7 +363,7 @@ public final class NativeMarkdownListHelper {
 
     private static void flushPara(StringBuilder para, List<MdBlock> out) {
         if (para.length() == 0) return;
-        WhatsNewDoc.ParsedInline in = WhatsNewDoc.parseInline(para.toString().trim()); para.setLength(0);
+        MarkdownInlineParser.ParsedInline in = MarkdownInlineParser.parseInline(para.toString().trim()); para.setLength(0);
         if (!in.text().isEmpty()) out.add(blk(BlockKind.PARAGRAPH, 0, 0, "", "", in.text(), false, in.spans()));
     }
     private static String matchCallout(String line) {

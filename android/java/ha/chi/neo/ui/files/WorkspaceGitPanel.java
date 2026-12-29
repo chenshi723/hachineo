@@ -12,6 +12,7 @@ import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.model.WorkspaceGitModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -191,7 +192,7 @@ public final class WorkspaceGitPanel extends LinearLayout {
         final String reqDir = dir;
         final long gen = ++statusGen;
         bodyGen++;
-        views.showEmpty("ic_git_branch", NativeTheme.t("读取中…"), "", null, null);
+        views.showEmpty("ic_git_branch", UiCopy.reading(), "", null, null);
         submit(() -> backend.status(reqDir, ""), st -> onStatusLoaded(reqDir, gen, st), err -> {
             if (!destroyed && gen == statusGen && reqDir.equals(dir)) {
                 status = null;
@@ -281,7 +282,7 @@ public final class WorkspaceGitPanel extends LinearLayout {
         if (!append) {
             logEntries.clear();
             logHasMore = false;
-            views.showEmpty("ic_git_branch", NativeTheme.t("读取中…"), "", null, null);
+            views.showEmpty("ic_git_branch", UiCopy.reading(), "", null, null);
         }
         submit(() -> backend.log(reqDir, reqFile, 50, append ? logEntries.size() : 0, ""), page -> {
             if (destroyed || gen != bodyGen || !"history".equals(activeTab) || !reqDir.equals(opDir())) return;
@@ -302,7 +303,7 @@ public final class WorkspaceGitPanel extends LinearLayout {
         final String reqDir = opDir();
         final long gen = ++bodyGen;
         views.branchTopBar.setVisibility(VISIBLE);
-        views.showEmpty("ic_git_branch", NativeTheme.t("读取中…"), "", null, null);
+        views.showEmpty("ic_git_branch", UiCopy.reading(), "", null, null);
         submit(() -> backend.branches(reqDir, ""), bl -> {
             if (destroyed || gen != bodyGen || !"branches".equals(activeTab) || !reqDir.equals(opDir())) return;
             views.hideEmpty();
@@ -429,7 +430,7 @@ public final class WorkspaceGitPanel extends LinearLayout {
                 } catch (Exception e) {
                     String m = e.getMessage();
                     String err = (m == null || m.trim().isEmpty())
-                        ? NativeTheme.t("操作失败")
+                        ? UiCopy.opFailed()
                         : (m.length() > 220 ? m.substring(0, 220) + "…" : m);
                     main.post(() -> { if (!destroyed) onErr.accept(err); });
                 }

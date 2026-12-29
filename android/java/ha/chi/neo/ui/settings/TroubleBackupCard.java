@@ -11,6 +11,7 @@ import android.widget.TextView;
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.MiniJson;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -196,7 +197,7 @@ final class TroubleBackupCard {
         }
         boolean ok = MiniJson.bool(ev, "ok", false);
         String msg = MiniJson.str(ev, "message", "");
-        return ok ? NativeTheme.f("完成：{0}", msg) : NativeTheme.f("失败：{0}", msg);
+        return ok ? NativeTheme.f("完成：{0}", msg) : UiCopy.failed(msg);
     }
 
     static String formatBytes(long bytes) {

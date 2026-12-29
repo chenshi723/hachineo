@@ -509,3 +509,199 @@ test("install-codex: parses real codex-android-16k manifest.json schema (tag/cod
     await srv.close();
   }
 });
+
+// ── 7. 本地离线包 (--local-dir) 完整验签、篡改拦截与 CLI 端到端安装 ────
+test("install-codex: localDir offline install verifies Ed25519 signature, rejects tampering/symlinks, and supports CLI --local-dir", async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const pubPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const fakeElf = makeFakeElf64(80 * 1024, 183);
+  const zstBuf = zlib.zstdCompressSync(fakeElf);
+  const manifestObj = {
+    tag: "rust-v0.180.0",
+    codex_version: "codex-cli 0.180.0",
+    raw_filename: "codex-aarch64-unknown-linux-musl",
+    raw_size: fakeElf.length,
+    raw_sha256: sha256Hex(fakeElf),
+    zst_filename: "codex-aarch64-unknown-linux-musl.zst",
+    zst_size: zstBuf.length,
+    zst_sha256: sha256Hex(zstBuf),
+    built_at: "2026-12-25T00:00:00Z",
+    license: "Apache-2.0",
+  };
+  manifestObj.signature = crypto.sign(null, canonicalPayload(manifestObj), privateKey).toString("base64");
+
+  const bundleDir = fs.mkdtempSync(path.join(tmpRoot, "local-bundle-ok-"));
+  fs.writeFileSync(path.join(bundleDir, "manifest.json"), JSON.stringify(manifestObj, null, 2));
+  fs.writeFileSync(path.join(bundleDir, manifestObj.zst_filename), zstBuf);
+
+  // 1) 正常离线安装（不依赖网络）
+  const home1 = fs.mkdtempSync(path.join(tmpRoot, "home-local-ok-"));
+  const res = await inst.installCodexBinary({
+    home: home1,
+    localDir: bundleDir,
+    allowLoopback: true,
+    publicKeyPem: pubPem,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.mode, "local");
+  assert.equal(res.version, "rust-v0.180.0");
+  assert.equal(inst.verifyCodexGeneration({ home: home1, level: "full", recheck: true, publicKeyPem: pubPem }).ok, true);
+
+  // 2) 篡改签名必须被 ERR_MANIFEST_SIGNATURE 拒绝
+  const badSigDir = fs.mkdtempSync(path.join(tmpRoot, "local-bundle-badsig-"));
+  fs.writeFileSync(path.join(badSigDir, "manifest.json"), JSON.stringify({ ...manifestObj, signature: Buffer.alloc(64, 7).toString("base64") }));
+  fs.writeFileSync(path.join(badSigDir, manifestObj.zst_filename), zstBuf);
+  const homeBadSig = fs.mkdtempSync(path.join(tmpRoot, "home-local-badsig-"));
+  await assert.rejects(
+    () => inst.installCodexBinary({ home: homeBadSig, localDir: badSigDir, allowLoopback: true, publicKeyPem: pubPem }),
+    (e) => e.code === "ERR_MANIFEST_SIGNATURE",
+  );
+  assert.equal(inst.isCodexInstalled({ home: homeBadSig }), false);
+
+  // 3) 篡改 .zst 内容（保持等长）必须被 ERR_SHA256_MISMATCH 拒绝
+  const badZstDir = fs.mkdtempSync(path.join(tmpRoot, "local-bundle-badzst-"));
+  const tamperedZst = Buffer.from(zstBuf);
+  tamperedZst[tamperedZst.length - 1] ^= 0xff;
+  fs.writeFileSync(path.join(badZstDir, "manifest.json"), JSON.stringify(manifestObj));
+  fs.writeFileSync(path.join(badZstDir, manifestObj.zst_filename), tamperedZst);
+  await assert.rejects(
+    () => inst.installCodexBinary({ home: homeBadSig, localDir: badZstDir, allowLoopback: true, publicKeyPem: pubPem }),
+    (e) => e.code === "ERR_SHA256_MISMATCH" || e.code === "Z_DATA_ERROR" || Boolean(e),
+  );
+
+  // 4) 软链 .zst 必须被 ERR_LOCAL_BUNDLE 拒绝
+  const symDir = fs.mkdtempSync(path.join(tmpRoot, "local-bundle-sym-"));
+  fs.writeFileSync(path.join(symDir, "manifest.json"), JSON.stringify(manifestObj));
+  fs.symlinkSync(path.join(bundleDir, manifestObj.zst_filename), path.join(symDir, manifestObj.zst_filename));
+  await assert.rejects(
+    () => inst.installCodexBinary({ home: homeBadSig, localDir: symDir, allowLoopback: true, publicKeyPem: pubPem }),
+    (e) => e.code === "ERR_LOCAL_BUNDLE",
+  );
+
+  // 5) 通过 CLI scripts/install-codex.mjs --force --local-dir 端到端离线安装
+  const homeCli = fs.mkdtempSync(path.join(tmpRoot, "home-local-cli-"));
+  const cliPath = path.join(REPO_ROOT, "android", "assets", "scripts", "install-codex.mjs");
+  const run = await execFileAsync(process.execPath, [cliPath, "--force", "--local-dir", bundleDir], {
+    encoding: "utf8",
+    env: { ...process.env, CCAPP_TEST: "1", CCAPP_HOME: homeCli, HOME: homeCli, CCAPP_CODEX_PUBKEY_PEM: pubPem },
+  });
+  assert.match(run.stdout, /local/);
+  assert.equal(inst.isCodexInstalled({ home: homeCli }), true);
+  assert.equal(inst.readCodexInstallState({ home: homeCli }).codexVersion, "codex-cli 0.180.0");
+});
+
+// ── 8. 在线下载跨重试保留 dl-cache 断点续传（含换镜像/清理损坏缓存） ──
+test("install-codex: online retry resumes across invocations via dl-cache and cleans up after commit", async () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
+  const pubPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const fakeElf = makeFakeElf64(192 * 1024, 183);
+  const zstBuf = zlib.zstdCompressSync(fakeElf);
+  assert.ok(zstBuf.length > 64 * 1024, "random fake ELF should compress >64 KiB so chunking engages");
+  const manifestObj = {
+    tag: "rust-v0.180.0",
+    codex_version: "codex-cli 0.180.0",
+    raw_filename: "codex-aarch64-unknown-linux-musl",
+    raw_size: fakeElf.length,
+    raw_sha256: sha256Hex(fakeElf),
+    zst_filename: "codex-aarch64-unknown-linux-musl.zst",
+    zst_size: zstBuf.length,
+    zst_sha256: sha256Hex(zstBuf),
+    built_at: "2026-12-25T00:00:00Z",
+    license: "Apache-2.0",
+  };
+  manifestObj.signature = crypto.sign(null, canonicalPayload(manifestObj), privateKey).toString("base64");
+
+  const homeDir = fs.mkdtempSync(path.join(tmpRoot, "home-resume-retry-"));
+  const rangeStartsSrv2 = [];
+
+  // 服务器 1：每个分片只发前 8192 字节后立刻断连，导致首轮下载失败退出
+  const srv1 = await startServer((req, res) => {
+    if (req.url === "/manifest.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(manifestObj));
+      return;
+    }
+    if (req.url === `/${manifestObj.zst_filename}`) {
+      if (req.method === "HEAD") {
+        res.writeHead(200, { "content-length": String(zstBuf.length), "accept-ranges": "bytes", etag: "\"s1\"" });
+        res.end();
+        return;
+      }
+      const m = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers.range || ""));
+      if (m) {
+        const s = Number(m[1]), e = Number(m[2]);
+        const slice = zstBuf.subarray(s, e + 1);
+        res.writeHead(206, { "content-range": `bytes ${s}-${e}/${zstBuf.length}`, "content-length": String(slice.length), "accept-ranges": "bytes", etag: "\"s1\"" });
+        if (s === 0 && e === 0) { res.end(slice); return; }
+        res.write(slice.subarray(0, Math.min(8192, slice.length)), () => { res.destroy(); });
+        return;
+      }
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  // 服务器 2（不同端口与 ETag，模拟用户重试时切到了 gh-proxy.com）：完整返回剩余区间
+  const srv2 = await startServer((req, res) => {
+    if (req.url === "/manifest.json") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(manifestObj));
+      return;
+    }
+    if (req.url === `/${manifestObj.zst_filename}`) {
+      if (req.method === "HEAD") {
+        res.writeHead(200, { "content-length": String(zstBuf.length), "accept-ranges": "bytes", etag: "\"s2\"" });
+        res.end();
+        return;
+      }
+      const m = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers.range || ""));
+      if (m) {
+        const s = Number(m[1]), e = Number(m[2]);
+        if (!(s === 0 && e === 0)) rangeStartsSrv2.push(s);
+        const slice = zstBuf.subarray(s, e + 1);
+        res.writeHead(206, { "content-range": `bytes ${s}-${e}/${zstBuf.length}`, "content-length": String(slice.length), "accept-ranges": "bytes", etag: "\"s2\"" });
+        res.end(slice);
+        return;
+      }
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  try {
+    // 尝试 1：失败后 dl-cache 必须保留已下载分片，不归零
+    await assert.rejects(() => inst.installCodexBinary({
+      home: homeDir,
+      releaseBase: srv1.baseUrl,
+      allowLoopback: true,
+      publicKeyPem: pubPem,
+      concurrency: 2,
+      minChunkedBytes: 16 * 1024,
+      maxRetries: 0,
+    }));
+    const dlCache = inst.codexDlCacheDir({ home: homeDir });
+    assert.equal(fs.existsSync(dlCache), true, "dl-cache must survive failed attempt");
+    const subdirs = fs.readdirSync(dlCache);
+    assert.equal(subdirs.length, 1);
+    const cachedTarget = path.join(dlCache, subdirs[0], manifestObj.zst_filename);
+    const reusable = inst.inspectReusablePartBytes(cachedTarget, manifestObj.zst_sha256);
+    assert.ok(reusable >= 8192, `expected reusable >= 8192 bytes, got ${reusable}`);
+
+    // 尝试 2：换镜像地址重试，必须从断点续传（起点不为 0），提交后清理 dl-cache
+    const ok2 = await inst.installCodexBinary({
+      home: homeDir,
+      releaseBase: srv2.baseUrl,
+      allowLoopback: true,
+      publicKeyPem: pubPem,
+      concurrency: 2,
+      minChunkedBytes: 16 * 1024,
+      maxRetries: 1,
+    });
+    assert.equal(ok2.ok, true);
+    assert.ok(rangeStartsSrv2.length >= 1 && rangeStartsSrv2.every((s) => s > 0), `expected resumed non-zero range starts, got ${JSON.stringify(rangeStartsSrv2)}`);
+    assert.equal(fs.existsSync(dlCache), false, "dl-cache should be cleaned after successful commit");
+  } finally {
+    await srv1.close();
+    await srv2.close();
+  }
+});

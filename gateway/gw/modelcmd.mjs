@@ -1,5 +1,5 @@
 import { LAST_LANG, log, tr, tz } from "./config.mjs";
-import { SETTINGS, saveSettings } from "./settings-store.mjs";
+import { setAutoCompactWindowSetting, updateGlobalModelSettings } from "./settings-store.mjs";
 import { PROVIDER, providerById, usesAcp } from "./providers.mjs";
 import { clampAutoCompact, defaultCompactLine, defaultAcpCompactLine, effectiveAutoCompact, effortLevelsOf, fetchModels, normEffort } from "./models.mjs";
 import { effectiveModel, setSessModel } from "./sessmodel.mjs";
@@ -54,15 +54,7 @@ export async function handleLocalCommand(name, arg, reply, sid, stopped = () => 
     const n = effectiveModel(sid), nowP = providerById(n.provider) || PROVIDER;
     if (nowP.id !== P.id || n.model !== now.model || n.effort !== now.effort) return false;
     if (sid) { setSessModel(sid, patch); return true; }
-    const prevModel = SETTINGS.model, prevEffort = SETTINGS.effort;
-    if (patch.model !== undefined) SETTINGS.model = patch.model || null;
-    if (patch.effort !== undefined) SETTINGS.effort = patch.effort || null;
-    if (!saveSettings()) {
-      SETTINGS.model = prevModel;
-      SETTINGS.effort = prevEffort;
-      return "write_failed";
-    }
-    return true;
+    return updateGlobalModelSettings(patch, { rollbackOnFail: true }).ok ? true : "write_failed";
   };
   const staleReply = (tag, res) => reply(
     res === "write_failed"
@@ -108,10 +100,9 @@ export async function handleLocalCommand(name, arg, reply, sid, stopped = () => 
       rawN = n;
       n = clampAutoCompact(n);
     }
-    const prevAc = SETTINGS.autoCompactWindow;
-    SETTINGS.autoCompactWindow = n;
-    const persisted = saveSettings();
-    if (SETTINGS.autoCompactWindow !== prevAc) evictCodexShardsForConfigChange("", "auto_compact_changed");
+    const acRes = setAutoCompactWindowSetting(n);
+    const persisted = acRes.saved;
+    if (acRes.changed) evictCodexShardsForConfigChange("", "auto_compact_changed");
     log(`⌘ /autocompact → ${n || "(默认)"}`);
     const codex = engineProfile(getEngineName()).isCodex;
     return reply(

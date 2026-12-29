@@ -122,6 +122,7 @@ export function compJobsDeps() {
 export function compIndex(force) { return index.compIndex(force); }
 export function compBaseDeps(id, sha, rec) { return index.compBaseDeps(id, sha, rec); }
 export function reapComponentRuns() { return manager.reapComponentRuns(); }
+export function compMigrateLegacySkills() { return manager.compMigrateLegacySkills(); }
 export function compHealSkills() { return manager.compHealSkills(); }
 export function compRemove(id) { return manager.compRemove(id); }
 export function compLeftovers() { return manager.compLeftovers(); }
@@ -133,7 +134,7 @@ if (PREFIX && LIVE) reapComponentRuns();
 // 启动后预取一次索引：首次打开「扩展」页时不用干等两份索引下载验签
 export function compPrefetch() {
   if (!PREFIX) return;
-  compHealSkills();
+  compHealSkills().catch((err) => log(`[comp] 组件技能自愈失败：${err?.message || err}`));
   compIndex(false).catch((err) => log(`[comp] 预取组件索引失败：${err?.message || err}`));
 }
 
@@ -162,6 +163,8 @@ export const _compForTest = {
   compUrls: index.compUrls,
   compRecovering: recovery.getRecovering,
   compRemoveFiles: manager.compRemoveFiles,
+  compMigrateLegacySkills: manager.compMigrateLegacySkills,
+  compHealSkills: manager.compHealSkills,
   matchesMarkedProcess,
   createPhaseErrorAggregator,
 };

@@ -506,3 +506,39 @@ test("导入的会话 mtime 改成现在：列表里立刻看得到（196-会话
   assert.ok(Date.now() - fs.statSync(f.file).mtimeMs < 60000, "按导入时间排，而不是包里的旧时间");
   fs.rmSync(f.file, { force: true });   // 导入落在工作区项目目录：清掉，别影响后面的用量补算
 });
+
+test("expireTrash 遇到嵌套子目录（如 .rollouts）递归清理不抛 EISDIR，且运行中会话禁止直接 trashSession", async () => {
+  // 1) 运行中会话禁止直接 trashSession，且 POST /api/sessions/:id/move 必须透传 HTTP 409（不吞成 400）
+  const live = makeSession({ q: "正在运行的会话" });
+  const { RUNS } = await import("../gw/runs.mjs");
+  const { routeProjects } = await import("../gw/projects.mjs");
+  const fakeRun = { id: "r-live-trash-guard", sessionId: live.sid, idle: false, ended: false };
+  RUNS.set(fakeRun.id, fakeRun);
+  try {
+    const busyRes = ops.trashSession(live.sid);
+    assert.equal(busyRes.ok, false);
+    assert.equal(busyRes.error, "busy");
+    assert.equal(fs.existsSync(live.file), true);
+    const mvRes = await request(routeProjects, "POST", `/api/sessions/${live.sid}/move`, { projectId: null });
+    assert.equal(mvRes.code, 409, `忙碌会话 move 必须返回 409 而非 400: ${JSON.stringify(mvRes)}`);
+  } finally {
+    RUNS.delete(fakeRun.id);
+  }
+
+  // 2) .edits/.rollouts 存在过期子目录与较新同级子目录时，仅过期子目录被清理（不因顶层目录 mtime 较新而长期泄漏）
+  const nestedOld = path.join(EDITS, ".rollouts", "old-sub-" + Date.now());
+  const nestedFresh = path.join(EDITS, ".rollouts", "fresh-sub-" + Date.now());
+  fs.mkdirSync(nestedOld, { recursive: true });
+  fs.mkdirSync(nestedFresh, { recursive: true });
+  fs.writeFileSync(path.join(nestedOld, "chunk.jsonl"), "{}\n");
+  fs.writeFileSync(path.join(nestedFresh, "chunk.jsonl"), "{}\n");
+  const ancient = new Date(Date.now() - 40 * 86400e3);
+  fs.utimesSync(path.join(nestedOld, "chunk.jsonl"), ancient, ancient);
+  fs.utimesSync(nestedOld, ancient, ancient);
+
+  await assert.doesNotReject(() => ops.expireTrash());
+  assert.equal(fs.existsSync(nestedOld), false, "过期嵌套 .rollouts 子目录应被清理");
+  assert.equal(fs.existsSync(nestedFresh), true, "未过期 .rollouts 子目录应保留");
+  fs.rmSync(nestedFresh, { recursive: true, force: true });
+  fs.rmSync(live.file, { force: true });
+});

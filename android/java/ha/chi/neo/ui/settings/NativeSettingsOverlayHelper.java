@@ -21,6 +21,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.SkinVisuals;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiColorTokens;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.List;
@@ -200,7 +201,7 @@ final class NativeSettingsOverlayHelper {
     ) {
         SkinRules r = theme.tokens.rules;
         if (wideMode) {
-            overlay.setBackgroundColor(r.isMinimal() && !theme.dark ? 0x2E000000 : (theme.dark ? 0x73000000 : 0x52000000));
+            overlay.setBackgroundColor(UiColorTokens.settingsScrimColor(r, theme.dark));
             overlay.setPadding(insetL, insetT, insetR, insetB);
             int safeW = Math.max(1, totalW - insetL - insetR - theme.dp(48));
             int safeH = Math.max(1, totalH - insetT - insetB - theme.dp(24));
@@ -320,7 +321,6 @@ final class NativeSettingsOverlayHelper {
             @Override public void openTerminal(String cwd, String login) { delegate.closeOverlaySilent(); if (outerHost != null) outerHost.openTerminal(cwd, login); }
             @Override public void openBrowser(String url) { delegate.closeOverlaySilent(); if (outerHost != null) outerHost.openBrowser(url); }
             @Override public void openExternalUrl(String url) { if (outerHost != null) outerHost.openExternalUrl(url); }
-            @Override public void editNavPins() { delegate.closeOverlaySilent(); if (outerHost != null) outerHost.editNavPins(); }
             @Override public void onThemePreferenceChanged() { if (outerHost != null) outerHost.onThemePreferenceChanged(); }
             @Override public void onUiPrefChanged(String key, Object value) { if (outerHost != null) outerHost.onUiPrefChanged(key, value); }
             @Override public void onProfileChanged(String profileJson) { if (outerHost != null) outerHost.onProfileChanged(profileJson); }
@@ -328,6 +328,7 @@ final class NativeSettingsOverlayHelper {
             @Override public void onDataMutated(String apiPath) { if (outerHost != null) outerHost.onDataMutated(apiPath); }
             @Override public void pickFiles(String mime, boolean mult, Consumer<Uri[]> cb) { if (outerHost != null) outerHost.pickFiles(mime, mult, cb); }
             @Override public void requestPickDevkit() { if (outerHost != null) outerHost.requestPickDevkit(); }
+            @Override public void requestPickCodex() { if (outerHost != null) outerHost.requestPickCodex(); }
             @Override public void requestUninstall(String item) { if (outerHost != null) outerHost.requestUninstall(item); }
             @Override public void saveAsBytes(byte[] data, String name, String mime) { if (outerHost != null) outerHost.saveAsBytes(data, name, mime); }
             @Override public void toast(String message) { if (outerHost != null) outerHost.toast(message); }

@@ -7,7 +7,7 @@
 #  认证：优先用 TOKEN 文件（如 ~/.bldtools/gh-token-HachiNeo），没有则回落到 `gh auth token`。
 #  用法:  sh scripts/release.sh                         默认 ENGINE=agy（HachiNeo -> chenshi723/hachineo），先分别出 targetSdk 28 / 36 双包
 #         ENGINE=codex sh scripts/release.sh            发布 Codnexture（-> chenshi723/codnexture，可用 REPO=... 显式覆盖）
-#         NOTES=说明.md NOTES_EN=notes.en.md sh scripts/release.sh   （缺省用 android/assets/whatsnew[-codex]/v<版本>.*.md）
+#         NOTES=说明.md NOTES_EN=notes.en.md sh scripts/release.sh   （可选；未传时仅生成标准安装与校验和说明）
 #  规则（Q4=A）：28/36 双产物均必须存在且通过离线清单校验；缺件立即报错退出，绝不静默降级或推断删除远端资产。
 #  说明是中英双语：中文在前，--- 之后是 ## English。NOTES_EN 缺省时英文部分只有安装与校验
 #  正式版直接发；tag 带后缀（v0.2.0-beta1）的标成预发布，App 内更新检查只认正式版
@@ -21,16 +21,12 @@ case "$ENGINE" in
     APP_LABEL="HachiNeo"
     APK_NAME="hachineo.apk"
     APK36_NAME="hachineo-36.apk"
-    WN_DIR="whatsnew"
-    CL_DIR="changelog"
     DEFAULT_REPO="chenshi723/hachineo"
     ;;
   codex)
     APP_LABEL="Codnexture"
     APK_NAME="codnexture.apk"
     APK36_NAME="codnexture-36.apk"
-    WN_DIR="whatsnew-codex"
-    CL_DIR="changelog-codex"
     DEFAULT_REPO="chenshi723/codnexture"
     ;;
   *)
@@ -64,12 +60,8 @@ ORIGIN_REPO=$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#.*git
 git -C "$ROOT" fetch -q origin main 2>/dev/null || true
 git -C "$ROOT" merge-base --is-ancestor "$COMMIT" origin/main 2>/dev/null || { echo "✗ 提交 ${COMMIT%${COMMIT#???????}} 还没推到 origin/main，先 git push"; exit 1; }
 
-W="$ROOT/android/assets/$WN_DIR"
-[ -z "$NOTES" ] && [ -s "$W/$TAG.zh.md" ] && NOTES="$W/$TAG.zh.md"
-[ -z "$NOTES_EN" ] && [ -s "$W/$TAG.en.md" ] && NOTES_EN="$W/$TAG.en.md"
-[ -z "$NOTES" ] && echo "⚠ 没有更新说明：$W/$TAG.zh.md（App 里也不会弹）"
-[ -n "$NOTES" ] && [ -z "$NOTES_EN" ] && echo "⚠ 只给了中文说明（NOTES），没给英文（NOTES_EN）"
-grep -q "\"v\":\"$VER\"" "$ROOT/gateway/web/$CL_DIR/zh.json" 2>/dev/null || echo "⚠ 更新日志里没有 $TAG：这个包里的「更新日志」页会缺这一版（先更新 gateway/web/$CL_DIR 后重新打包）"
+NOTES=${NOTES:-}
+NOTES_EN=${NOTES_EN:-}
 export ROOT ENGINE APP_ENGINE APP_LABEL APK_NAME APK36_NAME GH_TOKEN_VAL REPO DEVKIT_REPO ORIGIN_REPO TAG COMMIT DEVKIT APK APK36 NOTES NOTES_EN
 node --input-type=module -e '
 import fs from "node:fs";

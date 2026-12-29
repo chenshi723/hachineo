@@ -18,11 +18,11 @@ import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemePrefs;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.theme.UiMotion;
 import ha.chi.neo.ui.theme.UiPrefsStore;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -185,6 +185,7 @@ public final class GeneralSettingsPane extends FrameLayout implements SettingsCa
         renderProfileAvatar();
         ThemePrefs tp = ThemePrefs.read(appCtx);
         v.skinSeg.setSelected(tp.skin); v.modeSeg.setSelected(tp.mode); syncFontBars(tp); v.fsSeg.setSelected(tp.fs);
+        v.syncToneFromPrefs();
         Map<String, Object> uiMap = UiPrefsCodec.parseUiMap(UiPrefsStore.getUiJson(appCtx));
         curMsgActs = SettingsGeneralModels.MsgActsConfig.parse(uiMap.get("msgActs"));
         v.topbarWidget.setConfig(SettingsGeneralModels.TopbarConfig.parse(uiMap.get("topbar")));
@@ -288,9 +289,9 @@ public final class GeneralSettingsPane extends FrameLayout implements SettingsCa
         host.pickFiles("*/*", false, uris -> {
             if (destroyed || eGen != enterGen || uris == null || uris.length == 0 || uris[0] == null) return;
             Uri uri = uris[0];
-            String name = NativeHostBridge.readContentDisplayName(appCtx, uri);
-            host.toast(NativeTheme.f("正在导入 {0}…", name));
             runIo(() -> {
+                String name = NativeHostBridge.readContentDisplayName(appCtx, uri);
+                mainHandler.post(() -> { if (!destroyed && eGen == enterGen) host.toast(NativeTheme.f("正在导入 {0}…", name)); });
                 SettingsCoreClient.FontUploadResult up = SettingsCoreClient.uploadFont(appCtx, uri, name, GeneralDialogsHelper.FONT_CACHE_SINK);
                 SettingsCoreClient.FontsResult list = up.ok() ? SettingsCoreClient.fetchFonts(appCtx) : null;
                 mainHandler.post(() -> {
@@ -309,7 +310,7 @@ public final class GeneralSettingsPane extends FrameLayout implements SettingsCa
     private void confirmDeleteFont(SettingsDeviceModels.UserFontItem item) {
         String msg = GeneralSettingsHelper.deleteFontConfirmMessage(ThemePrefs.read(appCtx), item);
         showTrackedDialog(onDis -> GeneralDialogsHelper.showConfirmDialog(
-            getContext(), theme, NativeTheme.t("删除"), msg, NativeTheme.t("删除"), true, () -> performDeleteFont(item), onDis));
+            getContext(), theme, UiCopy.delete(), msg, UiCopy.delete(), true, () -> performDeleteFont(item), onDis));
     }
 
     private void performDeleteFont(SettingsDeviceModels.UserFontItem item) {
@@ -319,7 +320,7 @@ public final class GeneralSettingsPane extends FrameLayout implements SettingsCa
             SettingsCoreClient.FontsResult list = del.ok() ? SettingsCoreClient.fetchFonts(appCtx) : null;
             mainHandler.post(() -> {
                 if (destroyed) return;
-                if (!del.ok()) { host.toast(NativeTheme.f("删除失败：{0}", del.message())); return; }
+                if (!del.ok()) { host.toast(UiCopy.deleteFailed(del.message())); return; }
                 boolean same = eGen == enterGen;
                 if (same && list != null && list.ok() && list.data() != null) userFonts = list.data().items();
                 String pref = "u:" + item.id();
@@ -415,7 +416,14 @@ public final class GeneralSettingsPane extends FrameLayout implements SettingsCa
         String url = curProfile.avatarDataUrl();
         if (url.equals(lastAvatarDataUrl)) return;
         lastAvatarDataUrl = url;
-        swapAvatarBitmap(url.isEmpty() ? null : GeneralDialogsHelper.decodeAvatarDataUrl(url));
+        if (url.isEmpty()) { swapAvatarBitmap(null); return; }
+        runIo(() -> {
+            Bitmap decoded = GeneralDialogsHelper.decodeAvatarDataUrl(url);
+            mainHandler.post(() -> {
+                if (destroyed || !url.equals(lastAvatarDataUrl)) { GeneralSettingsHelper.recycleSafe(decoded); return; }
+                swapAvatarBitmap(decoded);
+            });
+        });
     }
 
     private void swapAvatarBitmap(Bitmap next) {

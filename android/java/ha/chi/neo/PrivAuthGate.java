@@ -12,7 +12,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Collections;
 import java.util.Map;
@@ -20,7 +19,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
@@ -41,13 +39,6 @@ final class PrivAuthGate {
     // 免得自己把「允许」点了。
     private static final ConcurrentHashMap<String, Long> TRUST = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Object[]> ASKS = new ConcurrentHashMap<>();
-
-    // 「截屏给 Claude」是用户在界面上点的：界面经原生桥（带口令，外面的脚本拿不到）领一个一次性截屏码，
-    // 网关直接经套接字把它连同请求递过来（不经命令行和环境变量，别的进程看不到）；码只放行 sh -c "screencap -p"，
-    // 25 秒＋延时内最多两次（失败会重试一次）
-    private static volatile String shotCode;
-    private static volatile long shotUntil;
-    private static final AtomicInteger shotLeft = new AtomicInteger();
 
     // ── 免确认 ──
     // 总开关（设置页，打开时原生对话框给免责说明、用户点头才生效）与「本会话都允许」的会话口令（只在内存里）
@@ -72,23 +63,6 @@ final class PrivAuthGate {
     );
 
     private PrivAuthGate() {}
-
-    static String armShot(int delaySec) {
-        byte[] b = new byte[16];
-        new SecureRandom().nextBytes(b);
-        StringBuilder sb = new StringBuilder();
-        for (byte x : b) sb.append(String.format("%02x", x & 0xff));
-        shotLeft.set(2);
-        shotUntil = PrivBinderHelper.monoMs() + (Math.max(0, Math.min(30, delaySec)) + 25) * 1000L;
-        return shotCode = sb.toString();
-    }
-
-    static boolean shotArmed(String[] argv, String code) {
-        if (!(argv.length == 3 && "-c".equals(argv[1]) && "screencap -p".equals(argv[2]) && ("/system/bin/sh".equals(argv[0]) || "sh".equals(argv[0])))) return false;
-        String want = shotCode;
-        if (want == null || code == null || !MessageDigest.isEqual(want.getBytes(), code.getBytes())) return false;
-        return PrivBinderHelper.monoMs() < shotUntil && shotLeft.getAndDecrement() > 0;
-    }
 
     static boolean asking() { return !ASKS.isEmpty(); }
 
@@ -203,13 +177,6 @@ final class PrivAuthGate {
         if (ppidFn.applyAsInt(pid) != myPid) return false;
         String cmd = procFn.apply(pid, "cmdline");
         return cmd != null && cmd.contains("server.mjs");
-    }
-
-    static boolean devToolRequiresAsk(String tool) {
-        return "clipboard_read".equals(tool)
-            || "clipboard_write".equals(tool)
-            || "open".equals(tool)
-            || "share_file".equals(tool);
     }
 
     static boolean requiresGatewayPeer(String op) { return op != null && GATEWAY_ONLY_OPS.contains(op); }

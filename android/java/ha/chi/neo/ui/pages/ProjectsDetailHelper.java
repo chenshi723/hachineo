@@ -11,13 +11,14 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** 项目详情页分区视图渲染（顶栏、默认设置/MCP、文件、记忆、对话与定时任务；从 ProjectsPageView 拆分）。 */
+/** 项目详情页分区视图渲染（顶栏、默认设置/MCP、文件、记忆与对话；从 ProjectsPageView 拆分）。 */
 final class ProjectsDetailHelper {
     private static final int MP = ProjectsPageHelper.MP;
     private static final int WC = ProjectsPageHelper.WC;
@@ -33,7 +34,6 @@ final class ProjectsDetailHelper {
         void onPatchField(String pid, String key, String sel, boolean refreshProv);
         void onOpenPath(String path);
         void onOpenSession(String sid);
-        void onOpenSched(String sub);
     }
 
     private ProjectsDetailHelper() {}
@@ -48,7 +48,6 @@ final class ProjectsDetailHelper {
         ProjectModels.ProviderModelsOption globalModels,
         Map<String, ProjectModels.ProviderModelsOption> browseCache,
         String loadingBrowseProv,
-        ProjectModels.SchedBriefData schedData,
         DetailActions actions
     ) {
         LinearLayout bar = ProjectDialogs.hBox(ctx);
@@ -61,7 +60,7 @@ final class ProjectsDetailHelper {
             bar.addView(f, ProjectDialogs.llp(theme.dp(18), theme.dp(18), 0, 0, theme.dp(6), 0));
         }
         TextView tt = ProjectDialogs.tv(ctx, theme, 17f, true, theme.fg);
-        tt.setText(summary != null ? summary.name() : NativeTheme.t("项目"));
+        tt.setText(summary != null ? summary.name() : UiCopy.navProjects());
         tt.setSingleLine(true);
         tt.setEllipsize(TextUtils.TruncateAt.END);
         bar.addView(tt, new LinearLayout.LayoutParams(0, WC, 1f));
@@ -78,7 +77,7 @@ final class ProjectsDetailHelper {
         if (detail == null) {
             View status = !detailErr.isEmpty()
                 ? ProjectsPageHelper.banner(ctx, theme, "err", detailErr, actions::onRetryDetail)
-                : ProjectDialogs.noticeTv(ctx, theme, NativeTheme.t("加载中…"));
+                : ProjectDialogs.noticeTv(ctx, theme, UiCopy.loading());
             root.addView(status, ProjectDialogs.llp(MP, WC, 0, theme.dp(12), 0, 0));
             return;
         }
@@ -94,7 +93,7 @@ final class ProjectsDetailHelper {
         actions.onBuildInstr(ctx, root);
         buildDefaultsAndMcpSection(ctx, theme, root, detail, proj, globalModels, browseCache, loadingBrowseProv, actions);
         buildFilesSection(ctx, theme, root, detail, proj, actions);
-        buildMemoryAndSessionsAndSched(ctx, theme, root, detail, proj, schedData, actions);
+        buildMemoryAndSessions(ctx, theme, root, detail, proj, actions);
     }
 
     private static void buildDefaultsAndMcpSection(
@@ -139,7 +138,7 @@ final class ProjectsDetailHelper {
             if (mc.id().equals(proj.model())) hasM = true;
         }
         if (!hasM) mo.add(new ProjectDialogs.PickOption(proj.model(), ProjectModels.prettyModel(proj.model())));
-        String mLbl = modelsLoading ? NativeTheme.t("加载中…")
+        String mLbl = modelsLoading ? UiCopy.loading()
             : (proj.model().isEmpty() ? follow : ProjectModels.prettyModel(proj.model()));
         if (modelsLoading) {
             card.addRow(ProjectDialogs.makeDropdownRow(ctx, theme, NativeTheme.t("型号"), mLbl, null));
@@ -241,10 +240,10 @@ final class ProjectsDetailHelper {
         }
     }
 
-    private static void buildMemoryAndSessionsAndSched(
+    private static void buildMemoryAndSessions(
         Context ctx, NativeTheme theme, LinearLayout root,
         ProjectModels.ProjectDetail detail, ProjectModels.ProjectSummary proj,
-        ProjectModels.SchedBriefData schedData, DetailActions actions
+        DetailActions actions
     ) {
         PageShellKit.CardList mem = ProjectsPageHelper.addSecCard(
             ctx, theme, root, "ic_bookmark", NativeTheme.isCodex() ? NativeTheme.t("指令与记忆") : NativeTheme.t("记忆"), null, null, null);
@@ -258,35 +257,20 @@ final class ProjectsDetailHelper {
 
         List<ProjectModels.ProjectSession> ss = detail.sessions();
         PageShellKit.CardList sc = ProjectsPageHelper.addSecCard(
-            ctx, theme, root, "ic_sessions", NativeTheme.t("对话"), NativeTheme.f("{0} 个", ss.size()), null, null);
+            ctx, theme, root, "ic_sessions", UiCopy.navSessions(), NativeTheme.f("{0} 个", ss.size()), null, null);
         if (ss.isEmpty()) {
             sc.addRow(ProjectDialogs.noticeTv(ctx, theme, NativeTheme.t("还没有对话")));
         } else {
             for (int i = 0, lim = Math.min(MAX_SESSIONS, ss.size()); i < lim; i++) {
                 ProjectModels.ProjectSession s = ss.get(i);
                 LinearLayout row = ProjectDialogs.clickable(ProjectDialogs.twoLineRow(
-                    ctx, theme, schedData.sids().contains(s.id()) ? "ic_tool_clock" : null, theme.tokens.fg3Decor,
+                    ctx, theme, null, theme.tokens.fg3Decor,
                     s.title().isEmpty() ? NativeTheme.t("(无标题)") : s.title(), false, ProjectDialogs.formatRelTime(s.mtime()), null));
                 row.setOnClickListener(v -> actions.onOpenSession(s.id()));
                 sc.addRow(row);
             }
             if (ss.size() > MAX_SESSIONS) {
                 sc.addRow(ProjectDialogs.noticeTv(ctx, theme, NativeTheme.f("还有 {0} 个", ss.size() - MAX_SESSIONS)));
-            }
-        }
-        PageShellKit.CardList tc = ProjectsPageHelper.addSecCard(
-            ctx, theme, root, "ic_tool_clock", NativeTheme.t("定时任务"), null, NativeTheme.t("新建"),
-            () -> actions.onOpenSched("new:" + proj.id()));
-        List<ProjectModels.SchedTaskBrief> tasks = detail.schedTasks();
-        if (tasks.isEmpty()) {
-            tc.addRow(ProjectDialogs.noticeTv(ctx, theme, NativeTheme.t("没有")));
-        } else {
-            for (ProjectModels.SchedTaskBrief tk : tasks) {
-                LinearLayout row = ProjectDialogs.clickable(ProjectDialogs.twoLineRow(
-                    ctx, theme, "ic_tool_clock", theme.tokens.fg3Decor, tk.name(), true, ProjectDialogs.formatFreqText(tk.freq()),
-                    new PageShellKit.StatusPill(ctx, theme, tk.on() ? "acc" : "neutral", NativeTheme.t(tk.on() ? "开" : "关"), false)));
-                row.setOnClickListener(v -> actions.onOpenSched(tk.id()));
-                tc.addRow(row);
             }
         }
     }

@@ -147,10 +147,10 @@ public final class QiusuoFontTokensTest {
 
         String fontSrc = readRepoFile("android/java/ha/chi/neo/ui/theme/NativeFontLoader.java");
         check(fontSrc.contains("CustomFallbackBuilder")
-                && fontSrc.contains("inter-400.otf") && fontSrc.contains("hei-400.otf")
-                && fontSrc.contains("spectral-400.otf") && fontSrc.contains("song-400.otf")
+                && fontSrc.contains("inter-400.otf") && !fontSrc.contains("hei-400.otf")
+                && fontSrc.contains("spectral-400.otf") && !fontSrc.contains("song-400.otf")
                 && fontSrc.contains("ccmono.ttf"),
-            "NativeFontLoader wires bundled CC Inter+Hei, CC Spectral+Song, and CC Mono fallback chains");
+            "NativeFontLoader wires bundled CC Inter, CC Spectral, and CC Mono with system CJK fallbacks");
     }
 
     private static void testBlockBindContextCompactUserImages() {
@@ -188,18 +188,17 @@ public final class QiusuoFontTokensTest {
 
     private static void testComposerCallbacksDefaults() throws Exception {
         Method onNewSession = ComposerCallbacks.class.getMethod("onNewSession");
-        Method onOpenCapabilities = ComposerCallbacks.class.getMethod("onOpenCapabilities");
+        Method onOpenExtensionsTools = ComposerCallbacks.class.getMethod("onOpenExtensionsTools");
         check(onNewSession.isDefault() && onNewSession.getReturnType() == void.class,
             "ComposerCallbacks.onNewSession() is a void default method");
-        check(onOpenCapabilities.isDefault() && onOpenCapabilities.getReturnType() == void.class,
-            "ComposerCallbacks.onOpenCapabilities() is a void default method");
+        check(onOpenExtensionsTools.isDefault() && onOpenExtensionsTools.getReturnType() == void.class,
+            "ComposerCallbacks.onOpenExtensionsTools() is a void default method");
 
         ComposerCallbacks stub = new ComposerCallbacks() {
             @Override public void onSendMessage(String typedText, List<ComposerModels.AttachmentItem> attachments, String idem, String mode) {}
             @Override public void onAbortRun() {}
             @Override public void onPickFiles() {}
             @Override public void onTakePhoto() {}
-            @Override public void onTakeScreenshot() {}
             @Override public void onQuickAllowPerm(String permId) {}
             @Override public void onBatchAllowPerms(List<String> permIds) {}
             @Override public void onJumpToPerm(String permId) {}
@@ -218,7 +217,7 @@ public final class QiusuoFontTokensTest {
             @Override public void onOpenQuotaHint() {}
         };
         stub.onNewSession();
-        stub.onOpenCapabilities();
+        stub.onOpenExtensionsTools();
         check(true, "ComposerCallbacks default methods execute cleanly on legacy implementations");
     }
 

@@ -6,6 +6,7 @@ import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.model.UsageModels;
 import ha.chi.neo.ui.net.NativeUsageClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -73,7 +74,7 @@ final class UsagePageLoader {
         if (acctBusy) {
             acctBusy = false;
             p.views.acctRefBtn.setEnabled(true);
-            p.views.acctRefBtn.setText(NativeTheme.t("刷新"));
+            p.views.acctRefBtn.setText(UiCopy.refresh());
         }
     }
 
@@ -195,7 +196,7 @@ final class UsagePageLoader {
                 if (force) {
                     acctBusy = false;
                     p.views.acctRefBtn.setEnabled(true);
-                    p.views.acctRefBtn.setText(NativeTheme.t("刷新"));
+                    p.views.acctRefBtn.setText(UiCopy.refresh());
                 }
                 if (!res.ok() || res.overview() == null) {
                     if (force && !quiet && p.host != null) {
@@ -283,7 +284,7 @@ final class UsagePageLoader {
                     p.sysStats = res.sys();
                     sysErr = "";
                 } else {
-                    sysErr = res.message().isEmpty() ? NativeTheme.t("失败") : res.message();
+                    sysErr = res.message().isEmpty() ? UiCopy.failed() : res.message();
                 }
                 p.bindEnergyCard();
             });
@@ -362,7 +363,7 @@ final class UsagePageLoader {
                 first
                         ? NativeTheme.f("用量读取失败：{0}", usageErr)
                         : NativeTheme.f("刷新失败，显示的是上次读到的数：{0}", usageErr));
-        p.views.errBanner.setAction(NativeTheme.t("重试"), () -> loadUsage(false));
+        p.views.errBanner.setAction(UiCopy.retry(), () -> loadUsage(false));
     }
 
     void renderKpis() {
@@ -418,7 +419,7 @@ final class UsagePageLoader {
             return;
         }
         String sub = UsagePageHelper.formatHeaderSubtitle(usageData, usageErr, cachedLimits, accountOv, quotaGroupKey);
-        p.host.setPageHeader("usage", NativeTheme.t("用量"), sub);
+        p.host.setPageHeader("usage", UiCopy.navUsage(), sub);
     }
 
     boolean dayMoved() {

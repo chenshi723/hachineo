@@ -51,9 +51,9 @@ import ha.chi.neo.ui.theme.ThemeDialogControls;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.theme.UiMotion;
 import ha.chi.neo.ui.theme.UiToast;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -97,7 +97,7 @@ public final class FormControlsKit {
             input.setIncludeFontPadding(false); input.setGravity(Gravity.CENTER_VERTICAL);
             input.setImeOptions(EditorInfo.IME_ACTION_SEARCH); input.setPadding(0, 0, t.dp(4), 0);
             if (hint != null) input.setHint(hint); addView(input, new LayoutParams(0, MP, 1f));
-            clearBtn = makeIconButton(ctx, NativeTheme.t("清空"), t.dp(6), () -> { input.setText(""); input.requestFocus(); });
+            clearBtn = makeIconButton(ctx, UiCopy.clear(), t.dp(6), () -> { input.setText(""); input.requestFocus(); });
             clearBtn.setBackground(clearBg); clearBtn.setVisibility(GONE); addView(clearBtn, new LayoutParams(t.dp(24), t.dp(24)));
             input.setOnFocusChangeListener((v, has) -> { focused = has; syncChrome(); });
             input.addTextChangedListener(new TextWatcher() {
@@ -159,7 +159,7 @@ public final class FormControlsKit {
             if (checked == next && Float.compare(progress, next ? 1f : 0f) == 0) return;
             checked = next; float target = next ? 1f : 0f; cancelAnim();
             if (animate && UiMotion.enabled() && isAttachedToWindow()) {
-                anim = ValueAnimator.ofFloat(progress, target); anim.setDuration(160L);
+                anim = ValueAnimator.ofFloat(progress, target); anim.setDuration(180L); anim.setInterpolator(UiMotion.fastOutSlowIn());
                 anim.addUpdateListener(a -> { progress = (float) a.getAnimatedValue(); invalidate(); }); anim.start();
             } else { progress = target; invalidate(); }
         }
@@ -199,7 +199,7 @@ public final class FormControlsKit {
             } else {
                 trackR.set(l, t, ri, b); fillP.setColor(SkinRules.mixColors(theme.accent, theme.tokens.bg4, p)); c.drawRoundRect(trackR, cr, cr, fillP);
                 float rad = theme.dpF(9f), pad = theme.dpF(3f), cx = l + pad + rad + (w - 2f * (pad + rad)) * p;
-                fillP.setColor(SkinRules.mixColors(theme.tokens.onAccent, 0xFFFFFFFF, p)); c.drawCircle(cx, t + h * 0.5f, rad, fillP);
+                fillP.setColor(SkinRules.mixColors(theme.tokens.onAccent, ha.chi.neo.ui.theme.UiColorTokens.INK_WHITE, p)); c.drawCircle(cx, t + h * 0.5f, rad, fillP);
             }
         }
     }
@@ -387,7 +387,7 @@ public final class FormControlsKit {
             theme = t; compactMode = compact; DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
             boolean wide = isWideScreen(dm.widthPixels, t.density), cardMode = shouldUseCardMode(dm.widthPixels, t.density, compact);
             SkinRules r = t.tokens.rules;
-            dialog = new Dialog(ctx, ThemeDialogHelper.resolveNoAnimDialogTheme(ctx, t.dark));
+            dialog = ThemeDialogHelper.createDialog(ctx, ThemeDialogHelper.resolveNoAnimDialogTheme(ctx, t.dark));
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); dialog.setCancelable(true); dialog.setCanceledOnTouchOutside(cardMode);
             FrameLayout outer = new FrameLayout(ctx); outer.setClipChildren(false); outer.setClipToPadding(false);
             int cardW = cardMode ? computeCardWidthPx(dm.widthPixels, t.density, maxWidthDp, compact) : MP;
@@ -405,11 +405,11 @@ public final class FormControlsKit {
             titleView = PageShellKit.uiTv(ctx, t, 17f, true, t.fg); titleView.setText(title == null ? "" : title);
             titleView.setSingleLine(true); titleView.setEllipsize(TextUtils.TruncateAt.END);
             header.addView(titleView, new LinearLayout.LayoutParams(0, WC, 1f));
-            ImageView closeBtn = makeIconButton(ctx, NativeTheme.t("关闭"), t.dp(8), dialog::dismiss);
+            ImageView closeBtn = makeIconButton(ctx, UiCopy.close(), t.dp(8), dialog::dismiss);
             closeBtn.setBackground(ThemeDialogControls.makePressableBg(Color.TRANSPARENT, ThemeTokens.withAlpha(t.fg, t.dark ? 0x1A : 0x10), 0, 0, t.dpF(999f)));
             ThemeIcons.applyTo(closeBtn, "ic_close", t.fgMuted); header.addView(closeBtn, new LinearLayout.LayoutParams(t.dp(34), t.dp(34)));
             card.addView(header, new LinearLayout.LayoutParams(MP, WC)); if (!compact) card.addView(makeDivider(ctx, t));
-            bodyHost = new FrameLayout(ctx); ScrollView sv = new ScrollView(ctx); sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            bodyHost = new FrameLayout(ctx); ScrollView sv = new ScrollView(ctx); sv.setOverScrollMode(View.OVER_SCROLL_NEVER); sv.setVerticalScrollBarEnabled(false);
             body = new LinearLayout(ctx); body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(t.dp(wide ? 21 : 16), t.dp(compact ? 4 : 12), t.dp(wide ? 21 : 16), t.dp(compact ? 16 : (cardMode && !wide ? 16 : 21)));
             sv.addView(body, new ViewGroup.LayoutParams(MP, WC)); bodyHost.addView(sv, new FrameLayout.LayoutParams(MP, MP));

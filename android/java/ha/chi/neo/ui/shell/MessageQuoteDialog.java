@@ -42,7 +42,9 @@ import ha.chi.neo.ui.theme.SkinVisuals;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiColorTokens;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 import java.util.function.BiConsumer;
@@ -82,11 +84,11 @@ public final class MessageQuoteDialog {
         SkinRules rules = theme.tokens.rules;
         int cardBg = resolveCardSurfaceColor(theme);
         int softFill = theme.dark ? theme.tokens.bg3 : theme.tokens.bg2;
-        int accentFill = rules.isCrispMono() ? theme.tokens.zyBlue : theme.tokens.accentBtn;
-        int accentOn = rules.isCrispMono() ? 0xFFFFFFFF : theme.tokens.onAccent;
-        int accentInk = rules.isCrispMono() ? theme.tokens.zyBlue : theme.accent;
+        int accentFill = rules.emphasisFill(theme.tokens);
+        int accentOn = rules.onEmphasisFill(theme.tokens);
+        int accentInk = rules.emphasisInk(theme.tokens);
 
-        Dialog dlg = new Dialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, theme.dark));
+        Dialog dlg = ThemeDialogHelper.createDialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, theme.dark));
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setCancelable(true);
         dlg.setCanceledOnTouchOutside(true);
@@ -235,8 +237,7 @@ public final class MessageQuoteDialog {
 
     static void softenDialogBackdrop(Window w, NativeTheme theme) {
         if (w == null || theme == null) return;
-        SkinRules r = theme.tokens.rules;
-        w.setDimAmount(theme.dark ? 0.42f : ((r.isMinimal() || r.isCrispMono()) ? 0.18f : 0.20f));
+        w.setDimAmount(UiColorTokens.quoteDialogDimAmount(theme.tokens.rules, theme.dark));
     }
 
     public static boolean useBottomSheetLayout(int screenWidthPx, float density) {
@@ -257,8 +258,7 @@ public final class MessageQuoteDialog {
     public static String collectMessageText(List<UiBlock> blocks, String msgId) { return MessageQuoteAnchor.collectMessageText(blocks, msgId); }
     public static MessageQuoteAnchor.Target resolveAnchor(List<UiBlock> blocks, String msgId, String blockId, int charOff) { return MessageQuoteAnchor.resolve(blocks, msgId, blockId, charOff); }
     private static int resolveCardSurfaceColor(NativeTheme theme) {
-        if (theme.dark) return theme.tokens.bg2;
-        return (theme.tokens.rules.isCrispMono() || theme.tokens.rules.isMinimal()) ? 0xFFFFFFFF : theme.bg;
+        return theme.tokens.rules.dialogCardBg(theme.tokens, theme.dark);
     }
 
     private static void applyCardSurface(View card, NativeTheme theme, int bgColor, boolean bottomSheet) {
@@ -363,7 +363,7 @@ public final class MessageQuoteDialog {
         int pad = theme.dp(7);
         closeBtn.setPadding(pad, pad, pad, pad);
         closeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        closeBtn.setContentDescription(NativeTheme.t("关闭"));
+        closeBtn.setContentDescription(UiCopy.close());
         closeBtn.setClickable(true); closeBtn.setFocusable(true); closeBtn.setStateListAnimator(null);
         ThemeIcons.applyTo(closeBtn, "ic_close", theme.fgSub);
         closeBtn.setOnClickListener(v -> onClose.run());

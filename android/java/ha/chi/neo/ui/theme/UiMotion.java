@@ -1,11 +1,8 @@
 package ha.chi.neo.ui.theme;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.os.SystemClock;
 import android.view.View;
-import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
@@ -13,9 +10,10 @@ import android.view.animation.PathInterpolator;
 import ha.chi.neo.ui.model.UiPrefsCodec;
 
 /**
- * 原生轻量动效辅助（对齐 Web 01-core.js MO + style.css 动效体系）：
+ * 原生轻量动效辅助（纯血 Android / Material 2 官方原版零回弹曲线体系）：
  * - 三档模式："auto"（遵循系统 ValueAnimator.areAnimatorsEnabled()）、"on"（强制开启）、"off"（强制关闭）；
- * - 纯 ViewPropertyAnimator / 轻量属性动画，不触碰 WindowManager 窗口动画，0 内存泄漏。
+ * - 统一提供 Android Decelerate(1.5)（抽屉）、LinearOutSlowIn（进场）、FastOutLinearIn（退场）与 FastOutSlowIn（屏内切换）；
+ * - 纯轻量属性动画，不触碰 WindowManager 窗口动画，0 内存泄漏。
  */
 public final class UiMotion {
     public static final String MODE_AUTO = "auto";
@@ -23,16 +21,48 @@ public final class UiMotion {
     public static final String MODE_OFF = "off";
 
     private static final int TAG_PULSE = 0x7F0A1901;
-    private static final int TAG_DRAWER_GEN = 0x7F0A1902;
-    private static final class Interp {
-        static final Interpolator EASE_OUT_SNAP = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
-        static final Interpolator EASE_IN_OUT = new DecelerateInterpolator();
-        static final Interpolator EASE_IN_EXIT = new AccelerateInterpolator();
-    }
 
     private static volatile String motionMode = MODE_AUTO;
 
+    /** 懒加载插值器：避免纯 JVM 单测加载 UiMotion.class 时触发 Android Stub 异常。 */
+    private static final class Interp {
+        static final Interpolator ANDROID_DECELERATE = safeDecelerate(1.5f);
+        static final Interpolator LINEAR_OUT_SLOW_IN = safePath(0f, 0f, 0.2f, 1f);
+        static final Interpolator FAST_OUT_LINEAR_IN = safePath(0.4f, 0f, 1f, 1f);
+        static final Interpolator FAST_OUT_SLOW_IN = safePath(0.4f, 0f, 0.2f, 1f);
+
+        private static Interpolator safePath(float x1, float y1, float x2, float y2) {
+            try {
+                return new PathInterpolator(x1, y1, x2, y2);
+            } catch (RuntimeException e) {
+                if ("Stub!".equals(e.getMessage())) return null;
+                throw e;
+            }
+        }
+
+        private static Interpolator safeDecelerate(float factor) {
+            try {
+                return new DecelerateInterpolator(factor);
+            } catch (RuntimeException e) {
+                if ("Stub!".equals(e.getMessage())) return null;
+                throw e;
+            }
+        }
+    }
+
     private UiMotion() {}
+
+    /** Android SDK 原生 DecelerateInterpolator(1.5)（1 - (1 - t)^3）：抽屉开合滑行。 */
+    public static Interpolator androidDecelerate() { return Interp.ANDROID_DECELERATE; }
+
+    /** Google Material 2 官方原版 LinearOutSlowIn (0, 0, 0.2, 1)：弹窗/卡片/菜单/提示条进场。 */
+    public static Interpolator linearOutSlowIn() { return Interp.LINEAR_OUT_SLOW_IN; }
+
+    /** Google Material 2 官方原版 FastOutLinearIn (0.4, 0, 1, 1)：弹窗/卡片/提示条退场。 */
+    public static Interpolator fastOutLinearIn() { return Interp.FAST_OUT_LINEAR_IN; }
+
+    /** Google Material 2 官方原版 FastOutSlowIn (0.4, 0, 0.2, 1)：开关与列表排序等屏内切换。 */
+    public static Interpolator fastOutSlowIn() { return Interp.FAST_OUT_SLOW_IN; }
 
     public static void setMode(String mode) {
         motionMode = UiPrefsCodec.normalizeMotionMode(mode);
@@ -59,98 +89,66 @@ public final class UiMotion {
         }
     }
 
-    private static int nextGen(View v, int tag) {
-        int next = (v.getTag(tag) instanceof Integer g ? g : 0) + 1;
-        v.setTag(tag, next);
-        return next;
+    private static float resolveDrawerWidthPx(View panel, float widthPx) {
+        if (widthPx > 0f) return widthPx;
+        return panel.getWidth() > 0 ? panel.getWidth() : panel.getResources().getDisplayMetrics().density * 300f;
     }
 
-    /** 浮层抽屉滑入（对齐 Web mo-drawer + mo-fade-in）。 */
+    /** 立即取消正在执行的抽屉动画与遮罩过渡（用于手势中途接管或销毁）。 */
+    public static void cancelDrawerAnim(View panel, View scrim) {
+        DrawerCurveAnim.cancel(panel, scrim);
+    }
+
+    /** 浮层抽屉平滑减速滑入（遮罩逐帧严格跟随位移进度）。 */
     public static void drawerSlideIn(View panel, View scrim, boolean rtl) {
         drawerSlideIn(panel, scrim, rtl, 0f);
     }
 
-    /** 浮层抽屉滑入（可显式传入当前抽屉宽，避免首次展开布局前按 300dp 估算）。 */
+    /** 浮层抽屉平滑减速滑入（可显式传入当前抽屉宽，支持中途平滑折返）。 */
     public static void drawerSlideIn(View panel, View scrim, boolean rtl, float widthPx) {
         if (panel == null) return;
-        nextGen(panel, TAG_DRAWER_GEN);
-        panel.animate().setListener(null).cancel();
-        if (scrim != null) scrim.animate().setListener(null).cancel();
-        if (!enabled()) { panel.setTranslationX(0f); if (scrim != null) scrim.setAlpha(1f); return; }
-        if (scrim != null) {
-            scrim.setAlpha(0f);
-            scrim.animate().alpha(1f).setDuration(180L).setInterpolator(Interp.EASE_IN_OUT).start();
-        }
-        float w = widthPx > 0f ? widthPx
-            : (panel.getWidth() > 0 ? panel.getWidth() : panel.getResources().getDisplayMetrics().density * 300f);
-        panel.setTranslationX(rtl ? w : -w);
-        panel.animate().translationX(0f).setDuration(220L).setInterpolator(Interp.EASE_OUT_SNAP).start();
+        boolean wasRunning = DrawerCurveAnim.isRunning(panel);
+        DrawerCurveAnim.cancel(panel, scrim);
+        float w = resolveDrawerWidthPx(panel, widthPx);
+        float startX = wasRunning ? panel.getTranslationX() : (rtl ? w : -w);
+        DrawerCurveAnim.start(panel, scrim, startX, 0f, w, rtl, 0f, true, false, null);
     }
 
-    /** 浮层抽屉滑出（对齐 Web mo-slide-out）。 */
+    /** 浮层抽屉平滑减速滑出（遮罩逐帧跟随，零起步发愣）。 */
     public static void drawerSlideOut(View panel, View scrim, boolean rtl, Runnable onEnd) {
-        if (panel == null) { if (onEnd != null) onEnd.run(); return; }
-        final int gen = nextGen(panel, TAG_DRAWER_GEN);
-        panel.animate().setListener(null).cancel();
-        if (scrim != null) scrim.animate().setListener(null).cancel();
-        if (!enabled()) { panel.setTranslationX(0f); if (scrim != null) scrim.setAlpha(1f); if (onEnd != null) onEnd.run(); return; }
-        if (scrim != null) scrim.animate().alpha(0f).setDuration(160L).setInterpolator(Interp.EASE_IN_EXIT).start();
-        float w = panel.getWidth() > 0 ? panel.getWidth() : panel.getResources().getDisplayMetrics().density * 300f;
-        panel.animate().translationX(rtl ? w : -w).setDuration(170L).setInterpolator(Interp.EASE_IN_EXIT)
-            .setListener(new AnimatorListenerAdapter() {
-                private boolean cancelled;
-                @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
-                @Override public void onAnimationEnd(Animator animation) {
-                    if (cancelled || !Integer.valueOf(gen).equals(panel.getTag(TAG_DRAWER_GEN))) return;
-                    panel.animate().setListener(null);
-                    panel.setTranslationX(0f);
-                    if (scrim != null) scrim.setAlpha(1f);
-                    if (onEnd != null) onEnd.run();
-                }
-            }).start();
+        drawerSlideOut(panel, scrim, rtl, 0f, onEnd);
     }
 
-    /** 浮层抽屉从当前跟手位置平滑落定（展开回 0 或收起至屏外），避免松手跳帧或重播整段动画。 */
-    public static void drawerSettle(View panel, View scrim, boolean open, boolean rtl, float widthPx, Runnable onEnd) {
+    /** 浮层抽屉平滑减速滑出（显式抽屉宽版本）。 */
+    public static void drawerSlideOut(View panel, View scrim, boolean rtl, float widthPx, Runnable onEnd) {
         if (panel == null) { if (onEnd != null) onEnd.run(); return; }
-        final int gen = nextGen(panel, TAG_DRAWER_GEN);
-        panel.animate().setListener(null).cancel();
-        if (scrim != null) scrim.animate().setListener(null).cancel();
-        float w = widthPx > 0f ? widthPx
-            : (panel.getWidth() > 0 ? panel.getWidth() : panel.getResources().getDisplayMetrics().density * 300f);
+        DrawerCurveAnim.cancel(panel, scrim);
+        float w = resolveDrawerWidthPx(panel, widthPx);
+        float targetX = rtl ? w : -w;
+        DrawerCurveAnim.start(panel, scrim, panel.getTranslationX(), targetX, w, rtl, 0f, false, true, onEnd);
+    }
+
+    /** 浮层抽屉从当前跟手位置平滑落定（无初速度兼容重载）。 */
+    public static void drawerSettle(View panel, View scrim, boolean open, boolean rtl, float widthPx, Runnable onEnd) {
+        drawerSettle(panel, scrim, open, rtl, widthPx, 0f, onEnd);
+    }
+
+    /** 浮层抽屉从当前跟手位置承接松手瞬时速度（px/s）平滑落定。 */
+    public static void drawerSettle(
+        View panel, View scrim, boolean open, boolean rtl, float widthPx, float velocityPxPerSec, Runnable onEnd
+    ) {
+        if (panel == null) { if (onEnd != null) onEnd.run(); return; }
+        DrawerCurveAnim.cancel(panel, scrim);
+        float w = resolveDrawerWidthPx(panel, widthPx);
         float targetX = open ? 0f : (rtl ? w : -w);
-        float targetAlpha = open ? 1f : 0f;
-        float remain = Math.min(1f, Math.abs(targetX - panel.getTranslationX()) / Math.max(1f, w));
-        if (!enabled() || remain <= 0.005f) {
-            if (onEnd != null) onEnd.run();
-            panel.setTranslationX(0f);
-            if (scrim != null) scrim.setAlpha(1f);
-            return;
-        }
-        long dur = open
-            ? Math.max(110L, Math.min(220L, Math.round(remain * 220f)))
-            : Math.max(95L, Math.min(180L, Math.round(remain * 180f)));
-        Interpolator interp = open ? Interp.EASE_OUT_SNAP : Interp.EASE_IN_EXIT;
-        if (scrim != null) scrim.animate().alpha(targetAlpha).setDuration(dur).setInterpolator(interp).start();
-        panel.animate().translationX(targetX).setDuration(dur).setInterpolator(interp)
-            .setListener(new AnimatorListenerAdapter() {
-                private boolean cancelled;
-                @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
-                @Override public void onAnimationEnd(Animator animation) {
-                    if (cancelled || !Integer.valueOf(gen).equals(panel.getTag(TAG_DRAWER_GEN))) return;
-                    panel.animate().setListener(null);
-                    if (onEnd != null) onEnd.run();
-                    panel.setTranslationX(0f);
-                    if (scrim != null) scrim.setAlpha(1f);
-                }
-            }).start();
+        DrawerCurveAnim.start(panel, scrim, panel.getTranslationX(), targetX, w, rtl, velocityPxPerSec, open, !open, onEnd);
     }
 
     private static final long PULSE_PERIOD_MS = 1400L;
     private static final long PULSE_FRAME_MS = 48L;
     private static final long PULSE_HIDDEN_POLL_MS = 500L;
 
-    /** 呼吸圆点（对齐 Web sr-pulse：1.4s 1.0 ↔ 0.3；隐藏/离屏 0 帧零空转，可见时 ~20fps 节流）。 */
+    /** 呼吸圆点（1.4s 1.0 ↔ 0.3；隐藏/离屏 0 帧零空转，可见时 ~20fps 节流）。 */
     public static void setPulseRunning(View v, boolean running) {
         if (v == null) return;
         Object existing = v.getTag(TAG_PULSE);

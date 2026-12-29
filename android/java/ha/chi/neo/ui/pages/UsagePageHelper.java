@@ -12,6 +12,7 @@ import ha.chi.neo.ui.model.UsageModels;
 import ha.chi.neo.ui.net.NativeUsageClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -111,13 +112,13 @@ final class UsagePageHelper {
         v.todayTile.setLabel(NativeTheme.t("今天"));
         v.todayTile.setValue(errEmpty ? "—" : UsageModels.formatCompactTokens(td.totalTokens()));
         v.todayTile.setSub(errEmpty
-                ? NativeTheme.t("读取失败")
+                ? UiCopy.readFailed()
                 : NativeTheme.f("tokens · {0} 轮对话", UsageModels.formatGrouped(td.t())));
 
         v.monthTile.setLabel(NativeTheme.t("本月"));
         v.monthTile.setValue(errEmpty ? "—" : UsageModels.formatCompactTokens(mo.totalTokens()));
         v.monthTile.setSub(errEmpty
-                ? NativeTheme.t("读取失败")
+                ? UiCopy.readFailed()
                 : NativeTheme.f("tokens · {0} 个会话", UsageModels.formatGrouped(mo.sessions().size())));
 
         v.cacheTile.setLabel(NativeTheme.t("缓存命中"));
@@ -198,7 +199,7 @@ final class UsagePageHelper {
                     : NativeTheme.f("5 小时已用 {0}%", q.usedPercentRounded());
         }
         if (usageData == null && !usageErr.isEmpty()) {
-            return NativeTheme.t("读取失败");
+            return UiCopy.readFailed();
         }
         long todayTok = UsageModels.todayTotals(usageData, System.currentTimeMillis(), TimeZone.getDefault())
                 .totalTokens();

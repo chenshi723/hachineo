@@ -12,6 +12,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.SettingsDeviceModels;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -123,7 +124,7 @@ final class RunSettingsMemHelper {
             memHost.showConfirm(
                 NativeTheme.t("内存管家"),
                 NativeTheme.t("开启内存管家？\n\n开启后，清理时会停掉白名单以外的后台应用：它们要等你再打开、或被系统重新唤起才会恢复，这段时间可能收不到它们的消息。要一直收消息的应用（比如聊天软件）请加进白名单。"),
-                NativeTheme.t("确定"),
+                UiCopy.confirm(),
                 () -> {
                     memSwitch.setChecked(true, false);
                     memHost.saveMemGuard(Map.of("enabled", true), () -> setMemResult("ok", NativeTheme.t("✓ 已开启")), () -> memSwitch.setChecked(false, false));
@@ -157,7 +158,7 @@ final class RunSettingsMemHelper {
                 memStatusBusy = false;
                 memStatusBtn.setEnabled(true);
                 if (!res.ok() || res.status() == null) {
-                    setMemResult("err", "✗ " + (res.error().isEmpty() ? NativeTheme.t("失败") : res.error()));
+                    setMemResult("err", "✗ " + (res.error().isEmpty() ? UiCopy.failed() : res.error()));
                     return;
                 }
                 setMemResult("ok", RunSettingsHelper.formatMemStatus(res.status()));
@@ -185,7 +186,7 @@ final class RunSettingsMemHelper {
                 memClearing = false;
                 memClearBtn.setEnabled(true);
                 if (!out.ok() || out.result() == null) {
-                    String err = out.error().isEmpty() ? NativeTheme.t("失败") : out.error();
+                    String err = out.error().isEmpty() ? UiCopy.failed() : out.error();
                     setMemResult("err", "✗ " + err);
                     memHost.toastIfVisible(visit, err);
                     return;

@@ -10,7 +10,7 @@ const WRITE_TOOLS = new Set([
   "ApplyPatch", "apply_patch", "FileChange", "file_change",
 ]);
 const NOTES = new Map();          // sessionId → 下一轮要带的文件全路径提醒
-const HISTORY_NOTES = new Map();  // sessionId → 下一轮要带的分叉/撤回历史对齐提醒（独立于 NOTES，避免被 settlePathNote 清掉）
+const HISTORY_NOTES = new Map();  // sessionId → 下一轮要带的撤回/恢复历史对齐提醒（独立于 NOTES，避免被 settlePathNote 清掉）
 const HISTORY_NOTES_MAX = 500;
 
 // 与 ui-blocks.js 的 CODE_WROTE_RE / WROTE_RE 保持同一套自动链接口径（classic 脚本不可跨层 import，保持同步规则）
@@ -144,7 +144,7 @@ export function putPathNote(sid, n) {
   if (sid && n && !NOTES.has(sid)) NOTES.set(sid, n);
 }
 
-/** 写入一次性历史对齐提醒（如 AGY 历史分叉截断或按轮撤回后告知模型丢弃后续上下文） */
+/** 写入一次性历史对齐提醒（如按轮撤回或超大上下文恢复后告知模型对齐上下文） */
 export function putHistorySyncNote(sid, n) {
   if (!sid || !n) return;
   HISTORY_NOTES.delete(sid);

@@ -19,14 +19,19 @@ const TOKEN_FILE = process.env.CCAPP_TOKEN_FILE || path.join(CFG.home, ".gateway
 export const TOKEN = (() => {
   try {
     const t = fs.readFileSync(TOKEN_FILE, "utf8").trim();
-    if (/^[0-9a-f]{64}$/.test(t)) { try { fs.chmodSync(TOKEN_FILE, 0o600); } catch {} return t; }
-  } catch {}
+    if (/^[0-9a-f]{64}$/.test(t)) return t;
+  } catch (e) { if (e?.code !== "ENOENT") log(`[访问] 读取既有令牌失败，将重新生成：${e?.message || e}`); }
   const t = crypto.randomBytes(32).toString("hex");
   if (!writeAtomic(TOKEN_FILE, t + "\n", { mode: 0o600 })) {
     throw new Error(`failed to persist gateway token: ${TOKEN_FILE}`);
   }
   return t;
 })();
+/** 收紧既有令牌文件权限为 0600（延后至 server.listen 启动时调用，避免模块顶层写副作用） */
+export function tightenTokenFileMode() {
+  try { fs.chmodSync(TOKEN_FILE, 0o600); return true; }
+  catch (e) { if (e?.code !== "ENOENT") log(`[访问] 收紧令牌文件权限失败：${e?.message || e}`); return false; }
+}
 // Cookie 不按端口隔离：同一个浏览器里开着两个网关（HachiNeo 9893 与 cccodroid 8791）时，同名 Cookie 会互相覆盖，
 // 所以名字里带上端口
 export const COOKIE = `cc_t_${CFG.port}`;
@@ -109,15 +114,15 @@ const SPAWN = (() => {
     }
   };
   let rfd = -1;
-  try { rfd = fs.openSync("/proc/self/fd/0", fs.constants.O_RDONLY | fs.constants.O_NONBLOCK); } catch {}
+  try { rfd = fs.openSync("/proc/self/fd/0", fs.constants.O_RDONLY | fs.constants.O_NONBLOCK); } catch { /* 非 Linux/受限环境无 /proc/self/fd/0 时改用下方 fstat 探测 */ }
   if (rfd >= 0) {
-    try { pump(rfd, true); } finally { try { fs.closeSync(rfd); } catch {} }
+    try { pump(rfd, true); } finally { try { fs.closeSync(rfd); } catch { /* 启动令牌读取句柄释放兜底 */ } }
   } else {
     // 应用给的是真管道，重开得了；重开不了的是 Node 自己起的子进程（stdio: "pipe" / spawnSync 的 input），
     // stdin 是 socketpair。它要么数据已经到了、要么父进程写完就关，退回阻塞读不会像应用那样一直挂着；
     // 别的类型（重开失败的真管道）照旧不读，宁可认不出也不挂死。
     let sock = false;
-    try { sock = (fs.fstatSync(0).mode & fs.constants.S_IFMT) === fs.constants.S_IFSOCK; } catch {}
+    try { sock = (fs.fstatSync(0).mode & fs.constants.S_IFMT) === fs.constants.S_IFSOCK; } catch { /* fd 0 已关闭或不可 fstat，跳过控制通道读取 */ }
     if (sock) pump(0, false);
   }
   const k = got.split("\n")[0].trim();

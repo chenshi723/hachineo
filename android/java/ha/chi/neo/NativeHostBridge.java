@@ -39,7 +39,6 @@ public final class NativeHostBridge {
 
     // ── 编译期配置（AppConfig） ──
 
-    public static boolean bridgeOnly() { return AppConfig.BRIDGE_ONLY; }
     public static boolean withDevBridge() { return AppConfig.WITH_DEV_BRIDGE; }
     public static String appLabel() { return AppConfig.APP_LABEL; }
     public static String appEngine() { return AppConfig.APP_ENGINE; }
@@ -163,11 +162,11 @@ public final class NativeHostBridge {
     public static HttpURLConnection openGatewayWithBodySha(String method, String path, String bodySha256Hex) throws IOException { return Env.gatewayWithBodySha(method, path, bodySha256Hex); }
     public static WebResourceResponse fetchStatic(String pathAndQuery) { return Env.fetchStatic(pathAndQuery); }
     public static void requestPickDevkit(Activity act) { if (act instanceof MainActivity ma) ma.requestPickDevkitFromUi(); }
+    public static void requestPickCodex(Activity act) { if (act instanceof MainActivity ma) ma.requestPickCodexFromUi(); }
     public static void requestUninstall(Activity act, String item) { if (act instanceof MainActivity ma) ma.requestUninstallFromUi(item); }
     public static void syncThemePrefs(Activity act) { if (act instanceof MainActivity ma) ma.syncThemePrefs(); }
 
     // ── 多语言（Tr） ──
-
     public static void setLang(String code) { Tr.set(code); }
     public static String t(String zh) { return Tr.t(zh); }
     public static String f(String zh, Object... args) { return Tr.f(zh, args); }
@@ -194,22 +193,11 @@ public final class NativeHostBridge {
 
     // ── 分享、拍照、通知、主题与安全守卫（Share / Camera / Notify / UiPaletteCompat / MainActivity） ──
 
-    public static Uri shareUriFor(Context ctx, File file) throws IOException {
-        return Share.uriFor(ctx, file);
-    }
-
-    public static String sanitizeShareFileName(String rawName) {
-        return Share.sanitizeShareName(rawName);
-    }
-
-    public static String shareMimeFor(String fileName, String mimeHint) {
-        String raw = (mimeHint == null || mimeHint.isEmpty()) ? Share.mimeOfName(fileName) : mimeHint;
-        return Share.sendMime(raw);
-    }
-
-    public static File prepareLocalShareFile(Context ctx, File file) throws Exception {
-        return Share.shareable(ctx, file);
-    }
+    public static Uri shareUriFor(Context ctx, File file) throws IOException { return Share.uriFor(ctx, file); }
+    public static String sanitizeShareFileName(String rawName) { return Share.sanitizeShareName(rawName); }
+    public static File prepareLocalShareFile(Context ctx, File file) throws Exception { return Share.shareable(ctx, file); }
+    public static File createShareStagingSubdir(Context ctx, String subDir, long ttlMs) throws IOException { return ShareCleanupHelper.prepareShareSubdir(ctx.getFilesDir(), subDir, ttlMs); }
+    public static void deleteShareStagingNoFollow(File target) { ShareCleanupHelper.deletePathNoFollow(target); }
 
     public static void sendSharedFile(Context ctx, File stagedFile, String mimeHint) throws Exception {
         org.json.JSONObject res = Share.send(ctx, stagedFile, mimeHint);
@@ -272,13 +260,11 @@ public final class NativeHostBridge {
             case "ic_work_error" -> R.drawable.ic_work_error;
             case "ic_puzzle" -> R.drawable.ic_puzzle;
             case "ic_term" -> R.drawable.ic_term;
-            case "ic_palette" -> R.drawable.ic_palette;
             case "ic_settings" -> R.drawable.ic_settings;
             case "ic_swap" -> R.drawable.ic_swap;
             case "ic_logout" -> R.drawable.ic_logout;
             case "ic_usage" -> R.drawable.ic_usage;
             case "ic_help" -> R.drawable.ic_help;
-            case "ic_changelog" -> R.drawable.ic_changelog;
             case "ic_clip" -> R.drawable.ic_clip;
             case "ic_open_in_new" -> R.drawable.ic_open_in_new;
             case "ic_send" -> R.drawable.ic_send;
@@ -286,7 +272,6 @@ public final class NativeHostBridge {
             case "ic_file" -> R.drawable.ic_file;
             case "ic_paperclip" -> R.drawable.ic_paperclip;
             case "ic_camera" -> R.drawable.ic_camera;
-            case "ic_shot" -> R.drawable.ic_shot;
             case "ic_folder" -> R.drawable.ic_folder;
             case "ic_sliders" -> R.drawable.ic_sliders;
             case "ic_copy" -> R.drawable.ic_copy;
@@ -322,7 +307,6 @@ public final class NativeHostBridge {
             case "ic_tool_clock" -> R.drawable.ic_tool_clock;
             case "ic_tool_ask" -> R.drawable.ic_tool_ask;
             case "ic_hourglass" -> R.drawable.ic_hourglass;
-            case "ic_stopwatch" -> R.drawable.ic_stopwatch;
             case "ic_plug" -> R.drawable.ic_plug;
             case "ic_sessions" -> R.drawable.ic_sessions;
             case "ic_half" -> R.drawable.ic_half;
@@ -382,14 +366,6 @@ public final class NativeHostBridge {
         if (act instanceof MainActivity ma) ma.applyBars(dark);
     }
 
-    public static String armPrivShot(int delaySec) {
-        try {
-            return Priv.armShot(delaySec);
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
     public static Intent pickFilesIntent(boolean multiple) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -419,37 +395,12 @@ public final class NativeHostBridge {
         return "upload.bin";
     }
 
-    /** 截获当前应用窗口画面并缩放到长边 <= 1600 的 PNG 字节（供无 priv 桥接模式截屏兜底）。 */
-    public static byte[] captureWindowPngBytes(Activity act) {
-        if (act == null || act.getWindow() == null) return null;
-        android.view.View decor = act.getWindow().getDecorView();
-        int w = decor.getWidth(), h = decor.getHeight();
-        if (w <= 0 || h <= 0) return null;
-        float scale = Math.min(1f, 1600f / Math.max(w, h));
-        int bw = Math.max(1, Math.round(w * scale));
-        int bh = Math.max(1, Math.round(h * scale));
-        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
-        try {
-            android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
-            cv.scale(scale, scale);
-            decor.draw(cv);
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, out)) return null;
-            return out.toByteArray();
-        } catch (Exception e) {
-            return null;
-        } finally {
-            bmp.recycle();
-        }
-    }
-
     public static boolean isGatewayUrl(String url) { return HostUrlPolicy.isGatewayUrl(url, Env.port()); }
     public static boolean isUiHost(String host) { return HostUrlPolicy.isUiHost(host, Env.host()); }
     public static boolean isUiHostUrl(String url) { return HostUrlPolicy.isUiHostUrl(url, Env.host()); }
     /** 内置浏览器硬拦截：拒绝 file/content/javascript/vbscript/view-source/filesystem、控制字符、缺斜杠/反斜杠主机混淆、127.0.0.2（含变形/尾点）及本机网关地址。 */
     public static boolean isForbiddenBrowserUrl(String url) { return HostUrlPolicy.isForbiddenBrowserUrl(url, Env.port()); }
     public static Intent fileChooserIntent(android.webkit.WebChromeClient.FileChooserParams params) { return params == null ? pickFilesIntent(false) : MainActivity.chooserIntent(params); }
-    public static void guardServiceWorkers() { MainActivity.guardServiceWorkers(); }
 
     /** 流式上传 Content Uri 到主力网关：Pass 1 边算 SHA-256 边落受限 cacheDir/upload_tmp/*.part，Pass 2 固定长度直传。 */
     public static UploadedGatewayFile uploadContentStreamViaGateway(Context ctx, Uri uri, String displayName) throws IOException {

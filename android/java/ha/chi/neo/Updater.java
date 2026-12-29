@@ -292,7 +292,8 @@ final class Updater {
             } else {
                 try { UpdaterClaudeFlow.checkClaude(this); } catch (Exception e) {
                     synchronized (this) {
-                        if (canOverwriteClaudeOnCheck(claude.state) && !(env.claudeOff() && !env.claudeReady())) {
+                        boolean cliReady = CodexFirstRunHelper.isCodexEngine() ? env.codexReady() : env.claudeReady();
+                        if (canOverwriteClaudeOnCheck(claude.state) && !(env.claudeOff() && !cliReady)) {
                             claude.set("error", UpdaterCodexHelper.cliUpdateCheckErrorPrefix() + e.getMessage());
                         }
                     }

@@ -28,7 +28,7 @@ function setup() {
   const home = fs.mkdtempSync(path.join(process.env.CCAPP_TMP, "ship-home-")), w = path.join(home, ".work/ship", VER);
   fs.mkdirSync(w, { recursive: true });
   const at = new Date().toISOString(), done = {};
-  for (const s of ["preflight", "bump", "changelog", "commit", "build", "verify"]) done[s] = at;
+  for (const s of ["preflight", "bump", "commit", "build", "verify"]) done[s] = at;
   fs.writeFileSync(path.join(w, "state.json"), JSON.stringify({ ver: VER, done, head: git("rev-parse", "HEAD"), sha: sha(apk), size: 1, sha36: sha(apk36), size36: 1 }));
   const run = () => spawnSync(process.execPath, [path.join(root, "scripts/ship.mjs"), VER, "--publish"], { cwd: root, encoding: "utf8", env: { ...process.env, HOME: home } });
   const state = () => JSON.parse(fs.readFileSync(path.join(w, "state.json"), "utf8"));

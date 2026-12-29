@@ -23,6 +23,7 @@ import ha.chi.neo.ui.net.DevBridgeClient;
 import ha.chi.neo.ui.net.ParallelNet;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeCompactDialog;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.IsolatedTextView;
 
 import java.util.ArrayList;
@@ -178,10 +179,9 @@ final class NativeWelcomeHelper {
         return tv;
     }
 
-    void configure(Runnable onOpenSetup, Consumer<String> onOpenUrl, Runnable onOpenCommunity) {
+    void configure(Runnable onOpenSetup, Consumer<String> onOpenUrl) {
         this.onOpenSetup = onOpenSetup;
         this.onOpenUrl = onOpenUrl;
-        feedbackNudge.setOnOpenCommunity(onOpenCommunity);
     }
 
     void onRunLifecycleEnded(String kind, boolean aborted, String runId, boolean hasPendingPerm) {
@@ -422,7 +422,7 @@ final class NativeWelcomeHelper {
         if (link.isEmpty()) return;
         if (onOpenUrl != null) { onOpenUrl.accept(link); return; }
         ThemeCompactDialog.showConfirm(
-            act, theme, NativeTheme.t("打开外部链接"), link, NativeTheme.t("打开"), false, () -> {
+            act, theme, NativeTheme.t("打开外部链接"), link, UiCopy.open(), false, () -> {
                 try { act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link))); }
                 catch (RuntimeException ignored) { /* 无可用浏览器 */ }
             });

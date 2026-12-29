@@ -207,7 +207,7 @@ public final class Share extends ContentProvider {
         }
     }
 
-    /** 保留中文与常规标点的安全分享文件名：只剔除路径分隔符、控制字符与前导点，避免把中文名洗成下划线。 */
+    /** 保留中文与常规标点的安全分享文件名：剔除路径分隔符、控制字符与前导点，并按 UTF-8 字节预算截断。 */
     static String sanitizeShareName(String rawName) {
         String s = rawName == null ? "" : rawName.trim();
         int slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
@@ -215,20 +215,23 @@ public final class Share extends ContentProvider {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
-            if (ch < 0x20 || ch == 0x7f || ch == '/' || ch == '\\' || ch == '\0') sb.append('_');
-            else sb.append(ch);
+            sb.append((ch < 0x20 || ch == 0x7f || ch == '/' || ch == '\\' || ch == '\0') ? '_' : ch);
         }
         s = sb.toString().trim();
         while (s.startsWith(".")) s = s.substring(1).trim();
         if (s.isEmpty() || ".".equals(s) || "..".equals(s)) return "file";
-        if (s.length() > 180) {
-            int dot = s.lastIndexOf('.');
-            String ext = (dot > 0 && s.length() - dot <= 16) ? s.substring(dot) : "";
-            int keep = Math.max(1, 180 - ext.length());
-            if (keep < s.length() && Character.isHighSurrogate(s.charAt(keep - 1))) keep--;
-            s = s.substring(0, Math.max(1, keep)) + ext;
+        if (s.getBytes(StandardCharsets.UTF_8).length <= 200) return s;
+        int dot = s.lastIndexOf('.');
+        String ext = (dot > 0 && s.length() - dot <= 16 && s.substring(dot).getBytes(StandardCharsets.UTF_8).length <= 64) ? s.substring(dot) : "";
+        String stem = ext.isEmpty() ? s : s.substring(0, dot);
+        int maxStem = Math.max(1, 200 - ext.getBytes(StandardCharsets.UTF_8).length), used = 0, i = 0;
+        while (i < stem.length()) {
+            int cp = stem.codePointAt(i), b = cp <= 0x7F ? 1 : (cp <= 0x7FF ? 2 : (cp <= 0xFFFF ? 3 : 4));
+            if (used + b > maxStem) break;
+            used += b;
+            i += Character.charCount(cp);
         }
-        return s;
+        return (i > 0 ? stem.substring(0, i) : "file") + ext;
     }
 
     /** 不在允许目录里的文件（工作区、/sdcard、brain 产物）：拷一份到 exports/shared 再分享，别的应用拿到的是这一份的只读授权 */
@@ -237,23 +240,19 @@ public final class Share extends ContentProvider {
         guard(c, f, true);
         if (uriFor(c, f) != null) return f;
         if (f.length() > 512L << 20) throw new IOException(Tr.t("文件超过 512 MB，不分享"));
-        File dir = new File(new Env(c).home, "exports/shared");
-        dir.mkdirs();
-        // 拷出来的副本放一天就清：以前分享过什么就永远留一份
-        File[] old = dir.listFiles();
-        long cut = System.currentTimeMillis() - 24L * 3600 * 1000;
-        if (old != null) for (File o : old) if (o.lastModified() < cut) {
-            File[] in = o.isDirectory() ? o.listFiles() : null;
-            if (in != null) for (File x : in) x.delete();
-            o.delete();
-        }
+        java.nio.file.Path dir = ShareCleanupHelper.ensureRealSubdir(new Env(c).home, "exports", "shared");
+        // 拷出来的副本放一天就清（严格 NOFOLLOW_LINKS，绝不跟随目录软链清理外部文件，R2-M07）
+        ShareCleanupHelper.pruneExpiredChildrenNoFollow(dir, System.currentTimeMillis() - 24L * 3600 * 1000);
         // 每次分享一个新的子目录：同名的两次分享以前共用一个副本，后一次会把前一次接收方还没读的内容换掉（审查 v0.5.20 09-004）
-        File sub;
-        do { sub = new File(dir, Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toHexString(new java.security.SecureRandom().nextInt())); } while (sub.exists());
-        if (!sub.mkdirs()) throw new IOException(Tr.t("建不了分享目录"));
-        File dst = new File(sub, sanitizeShareName(f.getName()));
-        java.nio.file.Files.copy(f.toPath(), dst.toPath());
-        return dst;
+        java.nio.file.Path sub = ShareCleanupHelper.createUniqueSubdir(dir);
+        java.nio.file.Path dst = sub.resolve(sanitizeShareName(f.getName()));
+        try {
+            java.nio.file.Files.copy(f.toPath(), dst);
+            return dst.toFile();
+        } catch (Exception e) {
+            ShareCleanupHelper.deleteNoFollow(sub, 1);
+            throw e;
+        }
     }
 
     /** 按扩展名猜类型；猜不出就当二进制 */
@@ -411,16 +410,14 @@ public final class Share extends ContentProvider {
     static File bundleLogs(Context c) throws Exception {
         Env env = new Env(c);
         boolean isCodex = EngineMeta.currentIsCodex();
-        File dir = new File(env.files, "cache/share");
-        dir.mkdirs();
-        File[] old = dir.listFiles();
         long cutoff = System.currentTimeMillis() - 10 * 60_000L;
-        if (old != null) for (File o : old) if (ShareCodexHelper.isOldLogZipName(o.getName()) && o.lastModified() < cutoff) o.delete();
+        File dir = ShareCleanupHelper.ensureRealLogShareDir(env.files, cutoff, name -> ShareCodexHelper.isOldLogZipName(name));
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.ROOT).format(new Date());
         File out = new File(dir, ShareCodexHelper.logZipPrefix() + stamp + ".zip");
         WebViewInfo wv = webViewInfo();
         JSONObject parts = new JSONObject();
-        try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
+        try (ZipOutputStream z = new ZipOutputStream(java.nio.file.Files.newOutputStream(
+                out.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE))) {
             parts.put("README.txt", put(z, "README.txt", ShareCodexHelper.readmeHeader(EngineMeta.currentAppLabel()) + contents()));
             parts.put("diagnostics.txt", put(z, "diagnostics.txt", diagnostics(c, env, wv)));
             parts.put("logcat.txt", put(z, "logcat.txt", scrub(logcat())));
@@ -602,7 +599,6 @@ public final class Share extends ContentProvider {
 
     // ── ContentProvider ────────────────────────────────────────────────
     @Override public boolean onCreate() { return true; }
-
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if ("r".equals(mode)) {
             // 交出去之前照「分享」的规矩再查一遍（凭据、私有目录、硬链接），不只看在不在分享根下面（11-03 审查 L-12）
@@ -615,7 +611,6 @@ public final class Share extends ContentProvider {
             return ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.parseMode(mode));
         throw new FileNotFoundException("只读");
     }
-
     @Override public Cursor query(Uri uri, String[] proj, String sel, String[] args, String sort) {
         File f;
         try { f = fileFor(uri); } catch (FileNotFoundException e) { return null; }
@@ -629,7 +624,6 @@ public final class Share extends ContentProvider {
         c.addRow(row);
         return c;
     }
-
     @Override public String getType(Uri uri) {
         // 和发出去时 Intent 里写的类型同一套（月报 PNG、PDF 以前在这里都报成二进制，按类型打开的接收方会被系统拒掉，#147-3）
         return mimeOfName(uri.getLastPathSegment());

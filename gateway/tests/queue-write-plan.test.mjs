@@ -1,10 +1,12 @@
-// R-75 回归：显式化 queue.mjs 与 sched.mjs 的写序决策与回滚判定（queue-plan.mjs / sched-plan.mjs），
+// R-75 回归：显式化 queue.mjs 的写序决策与回滚判定（queue-plan.mjs），
 // 对照 formal/QueueReconcile.lean 历史/现行语义，覆盖非空/清空、clear/dismiss 及故障点 ACK/重启回归。
 import "../gw/config.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { scanJsModule } from "../../scripts/gw-lint.mjs";
 import {
@@ -20,34 +22,74 @@ import {
   resolveClearInterruptedOutcome,
   resolveDismissOutcome,
   resolveEnqueueDurableOutcome,
-  resolveEnqueueHandoffOutcome,
 } from "../gw/queue-plan.mjs";
-import {
-  computeNextAlarmAt,
-  planOccurrenceSettle,
-  planSchedDelete,
-  planSchedMissed,
-  planSchedPatch,
-  planSchedPause,
-  resolveOccurrenceCommitOutcome,
-  resolveSchedWriteOutcome,
-  schedShape,
-} from "../gw/sched-plan.mjs";
-import { AT, DB, INTR, MARK, NOW, fixture } from "./queue-sched-fixture.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GW_DIR = path.resolve(HERE, "..", "gw");
+const MARK = "ccapp-run-mark.json";
+const INTR = "ccapp-interrupted.json";
 
-test("1. 分层边界：queue-plan.mjs 与 sched-plan.mjs 为纯零依赖叶模块且无模块级 IO", () => {
-  for (const name of ["queue-plan.mjs", "sched-plan.mjs"]) {
-    const lex = scanJsModule(fs.readFileSync(path.join(GW_DIR, name), "utf8"));
-    assert.equal(lex.staticImportLines.size, 0, `${name} 必须为零导入纯决策模块`);
-    assert.equal(lex.dynamicImports.length, 0, `${name} 不得包含动态 import()`);
-  }
+function fixture(t) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "queue-plan-home-")));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const put = (file, data) => fs.writeFileSync(path.join(home, file), JSON.stringify(data));
+  const gwUrl = new URL("../gw/", import.meta.url).href;
+  const boot = (code) => {
+    const runtimeEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(?:LD_|ANDROID_|TERMUX_)/.test(k)));
+    const env = {
+      ...runtimeEnv, HOME: home, CCAPP_HOME: home, CCAPP_TEST: "1", CCAPP_TMP: home, TMPDIR: home, TZ: "UTC", PATH: home,
+      XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home,
+      CCAPP_WORKSPACE: path.join(home, "workspace"), CCAPP_RUNTIME: path.join(home, "runtime"),
+      CCAPP_PREFIX: path.join(home, "prefix"), CCAPP_CLAUDE: path.join(home, "does-not-exist"),
+    };
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
+      import assert from 'node:assert/strict';
+      import fs from 'node:fs';
+      import net from 'node:net';
+      import path from 'node:path';
+      import { Readable } from 'node:stream';
+      globalThis.fetch = net.Socket.prototype.connect = () => { throw new Error('unexpected connection from fixture'); };
+      const gw = ${JSON.stringify(gwUrl)};
+      await import(new URL('providers.mjs', gw));
+      const Q = await import(new URL('queue.mjs', gw));
+      const { bindAgyEnginePorts } = await import(new URL('engine-agy-adapter.mjs', gw));
+      bindAgyEnginePorts();
+      const MARK = ${JSON.stringify(MARK)}, INTR = ${JSON.stringify(INTR)};
+      const get = (file) => JSON.parse(fs.readFileSync(file));
+      const openSession = (sid) => {
+        fs.mkdirSync('.claude/projects/fixture', { recursive: true });
+        fs.writeFileSync(path.join('.claude/projects/fixture', sid + '.jsonl'), '{}\\n');
+      };
+      const failingRename = (files) => {
+        const previous = fs.renameSync;
+        fs.renameSync = (a, b) => {
+          if (files(path.basename(b), a)) throw Object.assign(new Error('synthetic I/O failure'), { code: 'EIO' });
+          return previous(a, b);
+        };
+        return () => { fs.renameSync = previous; };
+      };
+      async function route(fn, method, url, payload, expected = 200) {
+        const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(payload))]), { method, headers: {} });
+        let status, out;
+        await fn(req, { writeHead: (code) => { status = code; }, end: (data) => { out = JSON.parse(data); } }, new URL(url, 'http://fixture.invalid'), url);
+        assert.equal(status, expected);
+        return out;
+      }
+      ${code}
+      process.exit(0);
+    `], { cwd: home, env, encoding: "utf8", timeout: 15_000 });
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, r.stderr || r.stdout || String(r.signal));
+  };
+  return { boot, put };
+}
+
+test("1. 分层边界：queue-plan.mjs 为纯零依赖叶模块且无模块级 IO", () => {
+  const lex = scanJsModule(fs.readFileSync(path.join(GW_DIR, "queue-plan.mjs"), "utf8"));
+  assert.equal(lex.staticImportLines.size, 0, "queue-plan.mjs 必须为零导入纯决策模块");
+  assert.equal(lex.dynamicImports.length, 0, "queue-plan.mjs 不得包含动态 import()");
   const qLex = scanJsModule(fs.readFileSync(path.join(GW_DIR, "queue.mjs"), "utf8"));
   assert.equal(qLex.staticImportLines.has("./queue-plan.mjs"), true);
-  const sLex = scanJsModule(fs.readFileSync(path.join(GW_DIR, "sched.mjs"), "utf8"));
-  assert.equal(sLex.staticImportLines.has("./sched-plan.mjs"), true);
   assert.deepEqual(fs.readdirSync(GW_DIR).filter((n) => n.endsWith(".md")), []);
 });
 
@@ -126,20 +168,11 @@ test("2. 对照 QueueReconcile.lean：显式双写序（非空先 INTR、清空�
     ok: false, status: 500, error: "write_failed", rollback: true, republish: true, next: prev, authority: "none",
   });
 
-  // (e) 入队交接、requireDurable 与 saveRunMark / writeRunMark 决策
-  assert.deepEqual(resolveEnqueueHandoffOutcome({ markOk: false, handoffOk: false }), {
-    ok: false, failedAt: "mark", rollback: true, publishState: false, pump: false,
-  });
-  assert.deepEqual(resolveEnqueueHandoffOutcome({ markOk: true, handoffOk: false }), {
-    ok: false, failedAt: "handoff", rollback: true, publishState: false, pump: false,
-  });
-  assert.deepEqual(resolveEnqueueHandoffOutcome({ markOk: true, handoffOk: true }), {
-    ok: true, failedAt: null, rollback: false, publishState: true, pump: true,
-  });
+  // (e) requireDurable 与 saveRunMark / writeRunMark 决策
   assert.deepEqual(resolveEnqueueDurableOutcome({ saved: false, requireDurable: true }), { ok: false, rollback: true, pump: false });
   assert.deepEqual(resolveEnqueueDurableOutcome({ saved: false, requireDurable: false }), { ok: true, rollback: false, pump: true });
 
-  assert.deepEqual(planRunMarkWrite({ hasRuns: false, hasQueue: false, interrupted: null, hasHandoffs: false }), { op: "remove", nextMarked: null });
+  assert.deepEqual(planRunMarkWrite({ hasRuns: false, hasQueue: false, interrupted: null }), { op: "remove", nextMarked: null });
   const sm = planSaveRunMark({ hasRuns: false, hasActiveQueue: false, hasActiveAcpWork: true, interrupted: nonEmptyNext, savedInterrupted: prev });
   assert.equal(sm.runFlagOn, true);
   assert.equal(sm.needPersistInterrupted, true);
@@ -149,7 +182,7 @@ test("2. 对照 QueueReconcile.lean：显式双写序（非空先 INTR、清空�
   // (f) 载荷与恢复纯函数边界
   assert.equal(normalizeInterruptedList({ id: "single" }).length, 1);
   const payload = buildRunMarkPayload({
-    appId: "a1", stopping: true, interrupted: [r1], recoveryHandoffs: [{ taskId: "t1", scheduledAt: 100 }],
+    appId: "a1", stopping: true, interrupted: [r1],
     liveRuns: [{ id: "run1", sessionId: "S1", text: "hi", startedAt: 10 }],
     queue: [{ id: "q1", message: "next", follow: "run1" }],
     resolveSid: () => "S1",
@@ -254,92 +287,5 @@ test("3. 真实队列故障点 ACK 与重启回归：非空 clearInterrupted 避
     Q.recoverRunMark();
     assert.deepEqual(Q.INTERRUPTED, [], "经 MARK 兜底 200 ACK 后重启绝不得复活已忽略卡片");
     assert.equal(Q.QUEUE[0].id, "q-keep");
-  `);
-});
-
-test("4. sched-plan 纯决策与真实 PATCH/pause 写失败回滚：保对象身份、pending、重试定时器与重启一致性", (t) => {
-  // 纯函数决策断言
-  assert.equal(computeNextAlarmAt({
-    tasks: [{ id: "a", on: true, nextAt: 5000 }, { id: "b", on: false, nextAt: 1000 }],
-    retries: [{ taskId: "b", at: 2000 }, { taskId: "ghost", at: 500 }],
-    hasTaskById: (id) => id === "a" || id === "b",
-  }), 2000);
-
-  const delRunning = planSchedDelete({ taskId: "a", isRunning: true, tasks: [], missed: [], pending: [], retries: [] });
-  assert.equal(delRunning.allowed, false);
-  assert.equal(delRunning.status, 409);
-
-  const delIdle = planSchedDelete({
-    taskId: "a", isRunning: false,
-    tasks: [{ id: "a" }, { id: "b" }],
-    missed: [{ taskId: "a", at: 1 }],
-    pending: [{ taskId: "a", at: 2 }],
-    retries: [{ taskId: "a", at: 3 }],
-  });
-  assert.equal(delIdle.allowed, true);
-  assert.equal(delIdle.next.tasks.length, 1);
-  assert.equal(delIdle.resolveOutcome({ storeOk: false }).cancelPending, false);
-  assert.equal(delIdle.resolveOutcome({ storeOk: true }).cancelPending, true);
-
-  const patchOff = planSchedPatch({ taskId: "a", bodyOn: false, pending: [{ taskId: "a", at: 1 }, { taskId: "b", at: 2 }] });
-  assert.deepEqual(patchOff.nextPending, [{ taskId: "b", at: 2 }]);
-  assert.equal(patchOff.resolveOutcome({ saveOk: false }).cancelPending, false);
-  assert.equal(patchOff.resolveOutcome({ saveOk: true }).cancelPending, true);
-
-  const pauseSkip = planSchedPause({ taskId: "a", mode: "skip", now: 1000, pending: [{ taskId: "a", at: 1 }] });
-  assert.equal(pauseSkip.pausedUntil, 0);
-  assert.equal(pauseSkip.resolveSkipAt(5000), 5000);
-  assert.equal(pauseSkip.resolveOutcome({ saveOk: false }).rollback, true);
-
-  const missedPlan = planSchedMissed({
-    missed: [{ taskId: "a", at: 2000 }],
-    task: { id: "a", skipNext: true, skipAt: 1500 },
-    taskId: "a", at: 2000, act: "run",
-  });
-  assert.equal(missedPlan.found, true);
-  assert.equal(missedPlan.hadSkip, true);
-  assert.equal(missedPlan.resolveOutcome({ saveOk: false }).rollback, true);
-  assert.equal(missedPlan.resolveOutcome({ saveOk: true }).action, "fire_manual");
-
-  assert.equal(resolveOccurrenceCommitOutcome({ storeOk: false }).blockLastTick, true);
-  assert.equal(resolveOccurrenceCommitOutcome({ storeOk: true }).dispatch, true);
-  assert.equal(planOccurrenceSettle({ task: { freq: { kind: "once" }, nextAt: null }, occurrence: { taskId: "a", at: 1 }, missed: [], ask: true }).resolveOutcome({ retireOk: true }).publishMissed, true);
-  assert.equal(resolveSchedWriteOutcome({ ok: false, pushNextOnRollback: true }).status, 500);
-  assert.equal(schedShape("bad"), undefined);
-
-  // 真实 sched.mjs 故障点回归：PATCH(on:false) 与 POST /pause(mode:1d) 写盘失败返回 500 且不撤重试定时器、不丢 pending、不破对象身份
-  const f = fixture(t, { sched: true });
-  const retryAt = NOW + 120_000;
-  f.put(DB, {
-    tasks: [{ id: "t-plan", name: "plan", prompt: "run", on: true, nextAt: NOW + 3600_000, freq: { kind: "daily", time: "09:00" }, busy: "run", missed: "ask", notify: "none", retry: 2 }],
-    allowLogin: true, monthlySeeded: true, lastTick: NOW - 30_000,
-    pending: [{ taskId: "t-plan", at: AT }],
-    retries: [{ taskId: "t-plan", at: retryAt, attempt: 1, allowAutoOff: false }],
-  });
-  f.boot(`
-    assert.equal(S.hasRetry("t-plan"), true);
-    const refBefore = S.DB.tasks[0];
-    const undo = failingRename((file) => file === DB);
-    let rPatch, rPause;
-    try {
-      rPatch = await route(routeSched, "PATCH", "/api/sched/t-plan", { on: false }, 500);
-      rPause = await route(routeSched, "POST", "/api/sched/t-plan/pause", { mode: "1d" }, 500);
-    } finally {
-      undo();
-    }
-    assert.equal(rPatch.error, "write_failed");
-    assert.equal(rPause.error, "write_failed");
-    assert.strictEqual(S.DB.tasks[0], refBefore, "回滚后必须保留任务对象身份以维系 WeakMap cancelEpochs");
-    assert.equal(S.DB.tasks[0].on, true);
-    assert.equal(S.DB.tasks[0].pausedUntil || 0, 0);
-    assert.deepEqual(S.DB.pending, [{ taskId: "t-plan", at: AT }]);
-    assert.equal(S.hasRetry("t-plan"), true, "写失败绝不能撤掉活跃重试定时器");
-    assert.equal(Number(fs.readFileSync("ccapp-sched-next")), ${retryAt});
-  `);
-  f.boot(`
-    const snap = S.snapshot();
-    assert.equal(snap.tasks[0].on, true);
-    assert.deepEqual(snap.pending, [{ taskId: "t-plan", at: AT }]);
-    assert.equal(S.hasRetry("t-plan"), true);
   `);
 });

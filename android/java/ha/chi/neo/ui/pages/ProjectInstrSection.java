@@ -14,6 +14,7 @@ import ha.chi.neo.ui.model.ProjectInstrModels;
 import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.net.NativePagesClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -102,7 +103,7 @@ final class ProjectInstrSection {
             ctx, t, "ic_file", t.accent, NativeTheme.t("项目说明") + " · " + fname, NativeTheme.t("新对话生效"));
         if (readonly) {
             dirtyPill = null;
-            hdr.addView(new PageShellKit.StatusPill(ctx, t, "neutral", NativeTheme.t("只读"), false),
+            hdr.addView(new PageShellKit.StatusPill(ctx, t, "neutral", UiCopy.readOnly(), false),
                 ProjectDialogs.llp(WC, WC, t.dp(8), 0, 0, 0));
         } else {
             dirtyPill = new PageShellKit.StatusPill(ctx, t, "warn", NativeTheme.t("保存修改"), false);
@@ -141,7 +142,7 @@ final class ProjectInstrSection {
             if (!draftText.isEmpty()) {
                 LinearLayout row = ProjectDialogs.hBox(ctx);
                 row.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-                row.addView(PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("复制"), "ghost", true,
+                row.addView(PageShellKit.StyledButton.makeButton(ctx, t, UiCopy.copy(), "ghost", true,
                     () -> host.copyText(host.projectName(), draftText)));
                 root.addView(row, ProjectDialogs.llp(MP, WC, 0, t.dp(8), 0, 0));
             }
@@ -152,13 +153,13 @@ final class ProjectInstrSection {
         act.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         deleteBtn = null;
         if (instr != null && instr.exists() && !readErr) {
-            deleteBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("删除"), "danger", true, this::requestDelete);
+            deleteBtn = PageShellKit.StyledButton.makeButton(ctx, t, UiCopy.delete(), "danger", true, this::requestDelete);
             act.addView(deleteBtn, ProjectDialogs.llp(WC, WC, 0, 0, t.dp(8), 0));
         }
         act.addView(PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("还原"), "ghost", true, () -> {
             if (instr != null && !instr.hasError()) { resetDraftFromServer(); et.setText(draftText); syncButtons(); }
         }));
-        saveBtn = PageShellKit.StyledButton.makeButton(ctx, t, saving ? NativeTheme.t("正在保存…") : NativeTheme.t("保存"), "primary", true, this::save);
+        saveBtn = PageShellKit.StyledButton.makeButton(ctx, t, saving ? NativeTheme.t("正在保存…") : UiCopy.save(), "primary", true, this::save);
         act.addView(saveBtn, ProjectDialogs.llp(WC, WC, t.dp(8), 0, 0, 0));
         actionsRow = act;
         root.addView(act, ProjectDialogs.llp(MP, WC, 0, t.dp(8), 0, 0));
@@ -173,7 +174,7 @@ final class ProjectInstrSection {
         if (saveBtn != null) {
             saveBtn.setVisibility(dirty || saving ? View.VISIBLE : View.GONE);
             saveBtn.setEnabled(!saving); saveBtn.setAlpha(saving ? 0.5f : 1f);
-            saveBtn.setText(saving ? NativeTheme.t("正在保存…") : NativeTheme.t("保存"));
+            saveBtn.setText(saving ? NativeTheme.t("正在保存…") : UiCopy.save());
         }
     }
 
@@ -186,7 +187,7 @@ final class ProjectInstrSection {
         for (int i = 0; i < sources.size(); i++) {
             ProjectInstrModels.InstrSource s = sources.get(i);
             boolean active = s.targetId().equals(activeId);
-            String label = s.name() + (!s.editable() ? (" · " + NativeTheme.t("只读")) : (s.exists() ? " ●" : ""));
+            String label = s.name() + (!s.editable() ? (" · " + UiCopy.readOnly()) : (s.exists() ? " ●" : ""));
             TextView chip = ProjectDialogs.clickable(ProjectDialogs.tv(ctx, t, 12f, active, active ? t.accent : t.fgSub));
             chip.setTypeface(t.monoTypeface); chip.setText(label); chip.setPadding(ph, pv, ph, pv);
             GradientDrawable bg = new GradientDrawable();
@@ -236,40 +237,51 @@ final class ProjectInstrSection {
         msg.setText(NativeTheme.f("确定删除 {0}？删除后新对话将不再加载它。", fname));
         msg.setLineSpacing(host.theme().dpF(2f), 1f);
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
-        dlg.addFooterButton(NativeTheme.t("删除"), "danger", () -> { dlg.dismiss(); commitMutation("", true); });
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.delete(), "danger", () -> { dlg.dismiss(); commitMutation("", true); });
         host.showDialog(dlg);
     }
 
     private void commitMutation(String overrideRev, boolean delete) {
         String pid = host.projectId();
         if (saving || pid.isEmpty() || instr == null || instr.hasError() || !instr.editable()) return;
-        final String text = delete ? "" : draftText, tid = instr.targetId();
+        commitMutationFor(pid, instr.targetId(), delete ? "" : draftText, overrideRev, delete);
+    }
+
+    private void commitMutationFor(String pid, String tid, String text, String overrideRev, boolean delete) {
+        if (saving || pid.isEmpty() || instr == null || instr.hasError() || !instr.editable()
+            || !pid.equals(host.projectId()) || !tid.equals(instr.targetId())) return;
         final String rev = (overrideRev != null && !overrideRev.isEmpty()) ? overrideRev : (!baseRev.isEmpty() ? baseRev : instr.revision());
         final int startEditGen = editGen, startDetailGen = host.currentDetailGen();
         saving = true; syncButtons();
         host.runAsync(() -> NativePagesClient.saveProjectInstrDetailed(host.appContext(), pid, text, tid, rev, delete), r -> {
             saving = false;
+            boolean sameContext = pid.equals(host.projectId()) && instr != null
+                && tid.equals(instr.targetId()) && startDetailGen == host.currentDetailGen();
             if (!r.ok()) {
                 syncButtons();
-                if (r.conflict()) showConflictDialog(r.currentRevision(), delete);
-                else host.toast(NativeTheme.f("保存失败：{0}", r.error()));
+                if (r.conflict()) {
+                    if (sameContext) showConflictDialog(pid, tid, startDetailGen, r.currentRevision(), delete);
+                    else host.toast(NativeTheme.t("项目说明已被外部修改"));
+                } else host.toast(UiCopy.saveFailed(r.error()));
                 return;
             }
-            if (pid.equals(host.projectId()) && instr != null && tid.equals(instr.targetId()) && startDetailGen == host.currentDetailGen()) {
+            if (sameContext) {
                 String saved = delete ? "" : text;
                 List<ProjectInstrModels.InstrSource> nextSources = !r.sources().isEmpty() ? r.sources() : instr.sources();
                 instr = new ProjectModels.ProjectInstr(saved, instr.path(), r.exists(), "", tid, r.revision(), instr.editable(), nextSources);
                 origText = saved; baseRev = r.revision();
                 if (editGen == startEditGen) { draftText = saved; host.render(); }
                 else syncButtons();
+            } else {
+                syncButtons();
             }
             host.notifyMutated(pid);
-            host.toast(delete ? NativeTheme.t("已删除") : NativeTheme.t("已保存"));
+            host.toast(delete ? NativeTheme.t("已删除") : UiCopy.saved());
         }, () -> { saving = false; syncButtons(); });
     }
 
-    private void showConflictDialog(String latestRev, boolean delete) {
+    private void showConflictDialog(String expectedPid, String expectedTid, int expectedGen, String latestRev, boolean delete) {
         FormControlsKit.GoldenDialog dlg = FormControlsKit.GoldenDialog.compact(host.context(), host.theme(), NativeTheme.t("项目说明已被外部修改"), 420);
         TextView msg = ProjectDialogs.tv(host.context(), host.theme(), 13.5f, false, host.theme().fgSub);
         msg.setText(delete
@@ -277,11 +289,22 @@ final class ProjectInstrSection {
             : NativeTheme.t("这个说明文件在别处被改过了，你的草稿仍然保留。请选择刷新查看最新内容，或用草稿覆盖远端。"));
         msg.setLineSpacing(host.theme().dpF(2f), 1f);
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         String refreshLabel = delete ? NativeTheme.t("刷新并查看远端") : NativeTheme.t("放弃草稿并加载远端");
-        dlg.addFooterButton(refreshLabel, "ghost", () -> { dlg.dismiss(); origText = draftText; host.reloadDetail(); });
+        dlg.addFooterButton(refreshLabel, "ghost", () -> {
+            dlg.dismiss();
+            if (expectedPid.equals(host.projectId()) && expectedGen == host.currentDetailGen()) {
+                origText = draftText; host.reloadDetail();
+            }
+        });
         String forceLabel = delete ? NativeTheme.t("确认再次删除") : NativeTheme.t("用草稿覆盖远端");
-        dlg.addFooterButton(forceLabel, "danger", () -> { dlg.dismiss(); commitMutation(latestRev, delete); });
+        dlg.addFooterButton(forceLabel, "danger", () -> {
+            dlg.dismiss();
+            if (expectedPid.equals(host.projectId()) && expectedGen == host.currentDetailGen()
+                && instr != null && expectedTid.equals(instr.targetId())) {
+                commitMutationFor(expectedPid, expectedTid, delete ? "" : draftText, latestRev, delete);
+            }
+        });
         host.showDialog(dlg);
     }
 }

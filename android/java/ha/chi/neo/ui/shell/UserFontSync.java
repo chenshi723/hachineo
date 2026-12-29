@@ -30,7 +30,11 @@ final class UserFontSync {
         t.setDaemon(true);
         return t;
     });
-    private static final Map<String, List<Runnable>> IN_FLIGHT = new HashMap<>();
+    private static final class Flight {
+        boolean needSans, needSerif;
+        final List<Runnable> waiters = new ArrayList<>(2);
+    }
+    private static final Map<String, Flight> IN_FLIGHT = new HashMap<>();
 
     private UserFontSync() {}
 
@@ -40,44 +44,71 @@ final class UserFontSync {
         ThemePrefs p = ThemePrefs.read(app);
         String uiId = UserFontStore.userFontId(p.uifont);
         String readId = UserFontStore.userFontId(p.readfont);
-        if (!uiId.isEmpty() && !UserFontStore.isCached(app, uiId)) downloadAsync(app, uiId, onReady, 0);
-        if (!readId.isEmpty() && !readId.equals(uiId) && !UserFontStore.isCached(app, readId)) {
-            downloadAsync(app, readId, onReady, 0);
-        }
+        if (uiId.isEmpty() && readId.isEmpty()) return;
+        // 磁盘存在性探测与 Typeface 预热统一下沉到 IO 线程，主线程零磁盘同步 I/O
+        IO.execute(() -> {
+            boolean warmed = false;
+            if (!uiId.isEmpty()) {
+                if (UserFontStore.isCached(app, uiId)) warmed |= UserFontStore.prewarmSync(app, uiId, false);
+                else downloadAsync(app, uiId, true, uiId.equals(readId), onReady, 0);
+            }
+            if (!readId.isEmpty()) {
+                if (UserFontStore.isCached(app, readId)) warmed |= UserFontStore.prewarmSync(app, readId, true);
+                else if (!readId.equals(uiId)) downloadAsync(app, readId, false, true, onReady, 0);
+            }
+            if (warmed && onReady != null) MAIN.post(onReady);
+        });
     }
 
-    private static void downloadAsync(Context app, String id, Runnable onReady, int attempt) {
+    private static void downloadAsync(Context app, String id, boolean needSans, boolean needSerif, Runnable onReady, int attempt) {
         synchronized (IN_FLIGHT) {
-            List<Runnable> waiters = IN_FLIGHT.get(id);
-            if (waiters != null) { if (onReady != null) waiters.add(onReady); return; }
-            List<Runnable> created = new ArrayList<>(2);
-            if (onReady != null) created.add(onReady);
+            Flight existing = IN_FLIGHT.get(id);
+            if (existing != null) {
+                existing.needSans |= needSans;
+                existing.needSerif |= needSerif;
+                if (onReady != null && !existing.waiters.contains(onReady)) existing.waiters.add(onReady);
+                return;
+            }
+            Flight created = new Flight();
+            created.needSans = needSans;
+            created.needSerif = needSerif;
+            if (onReady != null) created.waiters.add(onReady);
             IN_FLIGHT.put(id, created);
         }
         IO.execute(() -> {
+            int idGenBefore = UserFontStore.idGeneration(id);
             boolean ok = false;
             try {
                 File target = UserFontStore.cacheFile(app, id);
                 if (target != null) {
                     File dir = target.getParentFile();
                     if (dir != null && !dir.exists()) dir.mkdirs();
-                    File tmp = new File(dir, id + ".tmp");
+                    File tmp = new File(dir, id + "." + System.nanoTime() + ".tmp");
                     try {
                         ok = downloadToFile(id, tmp) && tmp.length() >= 12 && tmp.length() <= MAX_FONT_BYTES;
-                        if (ok) UserFontStore.replaceFileAtomically(tmp, target);
+                        if (ok && UserFontStore.idGeneration(id) == idGenBefore) {
+                            UserFontStore.replaceFileAtomically(tmp, target);
+                        } else {
+                            ok = false;
+                        }
                     } finally {
                         if (!ok && tmp.exists() && !tmp.delete()) { /* 忽略清理临时字体文件失败 */ }
                     }
                 }
             } catch (Exception ignored) { /* 网络或读写异常，保留内置字体回落 */ }
-            List<Runnable> callbacks;
-            synchronized (IN_FLIGHT) { callbacks = IN_FLIGHT.remove(id); }
-            if (ok) {
+            Flight done;
+            synchronized (IN_FLIGHT) { done = IN_FLIGHT.remove(id); }
+            List<Runnable> callbacks = done == null ? null : done.waiters;
+            boolean wantSans = done != null ? done.needSans : needSans;
+            boolean wantSerif = done != null ? done.needSerif : needSerif;
+            if (ok && UserFontStore.idGeneration(id) == idGenBefore) {
                 UserFontStore.invalidate(id);
+                if (wantSans) UserFontStore.prewarmSync(app, id, false);
+                if (wantSerif) UserFontStore.prewarmSync(app, id, true);
                 if (callbacks != null && !callbacks.isEmpty()) MAIN.post(() -> callbacks.forEach(Runnable::run));
-            } else if (attempt == 0 && !UserFontStore.isCached(app, id)) {
+            } else if (!ok && attempt == 0 && UserFontStore.idGeneration(id) == idGenBefore && !UserFontStore.isCached(app, id)) {
                 Runnable retryCb = (callbacks == null || callbacks.isEmpty()) ? null : () -> callbacks.forEach(Runnable::run);
-                MAIN.postDelayed(() -> downloadAsync(app, id, retryCb, 1), 1500L);
+                MAIN.postDelayed(() -> downloadAsync(app, id, wantSans, wantSerif, retryCb, 1), 1500L);
             }
         });
     }

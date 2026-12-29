@@ -20,6 +20,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import java.util.ArrayList;
@@ -103,11 +104,11 @@ final class WorkspaceViewerPanelViews {
         hdr.addView(titleCol, WorkspaceViewerPanelHelper.llp(0, WC, 0, 0, theme.dp(4), 0, 1f));
 
         saveBtn = PageShellKit.StyledButton.makeButton(
-            ctx, theme, NativeTheme.t("保存"), "primary", true, hooks::onSave);
+            ctx, theme, UiCopy.save(), "primary", true, hooks::onSave);
         saveBtn.setVisibility(View.GONE);
         hdr.addView(saveBtn, WorkspaceViewerPanelHelper.llp(WC, WC, theme.dp(4), 0, theme.dp(2), 0, 0f));
         moreBtn = WorkspaceViewerPanelHelper.iconBtn(ctx, theme, "ic_more_horiz", NativeTheme.t("更多"), hooks::onShowMore);
-        closeBtn = WorkspaceViewerPanelHelper.iconBtn(ctx, theme, "ic_close", NativeTheme.t("关闭"), hooks::onClose);
+        closeBtn = WorkspaceViewerPanelHelper.iconBtn(ctx, theme, "ic_close", UiCopy.close(), hooks::onClose);
         hdr.addView(moreBtn, new LinearLayout.LayoutParams(theme.dp(34), theme.dp(34)));
         hdr.addView(closeBtn, new LinearLayout.LayoutParams(theme.dp(34), theme.dp(34)));
         col.addView(hdr, WorkspaceViewerPanelHelper.mw());
@@ -270,7 +271,7 @@ final class WorkspaceViewerPanelViews {
         saveBtn.setVisibility(hasTextDoc && !ro && (dirty || saving) ? View.VISIBLE : View.GONE);
         saveBtn.setEnabled(!saving);
         saveBtn.setAlpha(saving ? 0.5f : 1f);
-        saveBtn.setText(saving ? (NativeTheme.t("保存") + "…") : NativeTheme.t("保存"));
+        saveBtn.setText(saving ? (UiCopy.save() + "…") : UiCopy.save());
         String baseMeta = fileSize > 0L
             ? WorkspaceFiles.formatSize(fileSize)
             : WorkspaceViewerPanelHelper.kindLabel(currentKind);
@@ -278,10 +279,10 @@ final class WorkspaceViewerPanelViews {
         if (hasTextDoc) {
             String enc = encLabel.isEmpty() ? "UTF-8" : encLabel;
             pillKind = (ro || !"UTF-8".equals(enc)) ? "warn" : "neutral";
-            pillText = ro ? (enc + " · " + NativeTheme.t("只读")) : enc;
+            pillText = ro ? (enc + " · " + UiCopy.readOnly()) : enc;
         } else if (hostReadOnly) {
             pillKind = "warn";
-            pillText = NativeTheme.t("只读");
+            pillText = UiCopy.readOnly();
         }
         if (pillKind != null && !compactHeader) {
             statusPill.setStatus(pillKind, pillText);
@@ -329,7 +330,7 @@ final class WorkspaceViewerPanelViews {
             mdAdapter.submit(List.of());
             showMdPreviewPane(true);
         } else if (!hasCachedChunks) {
-            showEmpty("ic_tool_read", NativeTheme.t("读取中…"), title, null, null);
+            showEmpty("ic_tool_read", UiCopy.reading(), title, null, null);
         } else {
             emptyState.setVisibility(View.GONE);
             mdPreviewList.setVisibility(View.VISIBLE);
@@ -418,7 +419,7 @@ final class WorkspaceViewerPanelViews {
         String kLbl = WorkspaceViewerPanelHelper.kindLabel(kind);
         if (!kLbl.isEmpty()) meta.append(" · ").append(kLbl);
         if (!mime.isEmpty()) meta.append(" · ").append(mime);
-        if (hostReadOnly) meta.append(" · ").append(NativeTheme.t("只读"));
+        if (hostReadOnly) meta.append(" · ").append(UiCopy.readOnly());
         infoMetaTv.setText(meta.toString());
         String desc = kind == ViewerModels.FileKind.TOO_LARGE
             ? NativeTheme.f("文件太大（{0}），只能下载查看。", WorkspaceFiles.formatSize(size))
@@ -437,6 +438,6 @@ final class WorkspaceViewerPanelViews {
         if (apkInstallBtn == null) return;
         apkInstallBtn.setEnabled(enabled);
         apkInstallBtn.setAlpha(enabled ? 1f : 0.5f);
-        apkInstallBtn.setText(enabled ? (NativeTheme.t("安装") + " APK") : (NativeTheme.t("安装中") + "…"));
+        apkInstallBtn.setText(enabled ? (UiCopy.install() + " APK") : (NativeTheme.t("安装中") + "…"));
     }
 }

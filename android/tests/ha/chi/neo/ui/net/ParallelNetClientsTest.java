@@ -390,13 +390,19 @@ public final class ParallelNetClientsTest {
             null);
         check(mr.ok() && mr.off().mod().contains("m1"), "fetchModulesWith runs in parallel and returns both payloads");
 
-        // Partial failure: ext/off throws -> modules still succeed with ExtOffState.EMPTY
+        // Partial failure: ext/off throws -> modules still succeed with ExtOffState.EMPTY & offOk=false (M10)
         NativeExtClient.ModulesResult mrPartial = NativeExtClient.fetchModulesWith(
             () -> new DevBridgeClient.FetchResult(true, 200, "{\"modules\":[]}", "", ""),
             () -> { throw new RuntimeException("ext/off unavailable"); },
             null);
-        check(mrPartial.ok() && mrPartial.off() == ExtCoreModels.ExtOffState.EMPTY,
-            "fetchModulesWith isolates ext/off failure");
+        check(mrPartial.ok() && mrPartial.off() == ExtCoreModels.ExtOffState.EMPTY && !mrPartial.offOk(),
+            "fetchModulesWith isolates ext/off failure and marks offOk=false");
+        NativeExtClient.ComponentsResult crPartialOff = NativeExtClient.fetchComponentsStrict(
+            () -> new DevBridgeClient.FetchResult(true, 200, "{\"items\":[]}", "", ""),
+            () -> new NativeExtClient.ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, "off timeout"),
+            null);
+        check(crPartialOff.ok() && !crPartialOff.offOk() && "off timeout".equals(crPartialOff.offError()),
+            "fetchComponentsStrict exposes ext/off failure instead of silently treating as all-enabled");
 
         CountDownLatch compBarrier = new CountDownLatch(2);
         NativeExtClient.ComponentsResult cr = NativeExtClient.fetchComponentsWith(
@@ -425,7 +431,7 @@ public final class ParallelNetClientsTest {
     }
 
     private static void testPagesDrawerAndSettingsBundlesParallel() {
-        // 1. CapsPageView bundle (2-way)
+        // 1. ExtCapabilitiesSection bundle (2-way)
         CountDownLatch capsBarrier = new CountDownLatch(2);
         var capsBundle = NativePagesClient.fetchCapabilitiesAndPermWith(
             () -> { capsBarrier.countDown(); awaitLatch(capsBarrier); return new NativePagesClient.CapsResult(true, CapsModels.CapsData.EMPTY, ""); },
@@ -438,7 +444,7 @@ public final class ParallelNetClientsTest {
         CountDownLatch projBarrier = new CountDownLatch(2);
         ProjectModels.ProjectDetail stubDetail = new ProjectModels.ProjectDetail(
             new ProjectModels.ProjectSummary("p1", "Demo", "/ws/demo", "", "", "", "", "", 0L, true, 0, 0L, 0),
-            List.of(), List.of(), List.of(), "", List.of(), List.of());
+            List.of(), List.of(), List.of(), "", List.of());
         ProjectModels.ProjectInstr stubInstr = new ProjectModels.ProjectInstr("# rules", "/ws/demo/CLAUDE.md", true, "");
         var projOk = NativePagesClient.fetchProjectDetailBundleWith(
             () -> { projBarrier.countDown(); awaitLatch(projBarrier); return new NativePagesClient.ProjectDetailResult(true, stubDetail, ""); },
@@ -454,16 +460,7 @@ public final class ParallelNetClientsTest {
         check(!projFail.detail().ok() && projFail.instr() == null,
             "fetchProjectDetailBundleWith drops instr when detail fails");
 
-        // 3. SessionsPageView aux bundle (2-way)
-        CountDownLatch auxBarrier = new CountDownLatch(2);
-        var aux = NativeDrawerClient.fetchSessionsAuxWith(
-            () -> { auxBarrier.countDown(); awaitLatch(auxBarrier); return new NativeDrawerClient.ProjectsResult(true, List.of(), "/ws", ""); },
-            () -> { auxBarrier.countDown(); awaitLatch(auxBarrier); return Set.of("s1", "s2"); },
-            null);
-        check(aux.projects().ok() && aux.schedSids().equals(Set.of("s1", "s2")),
-            "fetchSessionsAuxWith runs projects + schedSids concurrently");
-
-        // 4. RunSettingsPane bundle (3-way!)
+        // 3. RunSettingsPane bundle (3-way!)
         CountDownLatch runBarrier = new CountDownLatch(3);
         var runBundle = SettingsCoreClient.fetchRunPaneBundleWith(
             () -> { runBarrier.countDown(); awaitLatch(runBarrier); return SettingsCoreClient.parseSettingsBody("{\"maxParallel\":3}"); },
@@ -473,7 +470,7 @@ public final class ParallelNetClientsTest {
         check(runBundle.settings().ok() && !runBundle.execMode().ok() && runBundle.privStatus().ok(),
             "fetchRunPaneBundleWith runs all 3 calls concurrently and isolates middle failure");
 
-        // 5. GeneralSettingsPane bundle (2-way)
+        // 4. GeneralSettingsPane bundle (2-way)
         CountDownLatch genBarrier = new CountDownLatch(2);
         var genBundle = SettingsCoreClient.fetchGeneralPaneBundleWith(
             () -> { genBarrier.countDown(); awaitLatch(genBarrier); return new SettingsCoreClient.FontsResult(true, SettingsDeviceModels.UserFontList.EMPTY, ""); },
@@ -484,12 +481,12 @@ public final class ParallelNetClientsTest {
     }
 
     private static void testSecondaryPageWiringContracts() throws IOException {
-        check(readRepoFile("android/java/ha/chi/neo/ui/pages/CapsPageView.java").contains("NativePagesClient.fetchCapabilitiesAndPerm("),
-            "CapsPageView wires parallel fetchCapabilitiesAndPerm");
+        check(readRepoFile("android/java/ha/chi/neo/ui/pages/ExtCapabilitiesSection.java").contains("NativePagesClient.fetchCapabilitiesAndPerm("),
+            "ExtCapabilitiesSection wires parallel fetchCapabilitiesAndPerm");
         check(readRepoFile("android/java/ha/chi/neo/ui/pages/ProjectsPageView.java").contains("NativePagesClient.fetchProjectDetailBundle("),
             "ProjectsPageView wires parallel fetchProjectDetailBundle");
-        check(readRepoFile("android/java/ha/chi/neo/ui/pages/SessionsPageView.java").contains("NativeDrawerClient.fetchSessionsAux("),
-            "SessionsPageView wires parallel fetchSessionsAux");
+        check(readRepoFile("android/java/ha/chi/neo/ui/pages/SessionsPageView.java").contains("NativeDrawerClient.fetchProjects("),
+            "SessionsPageView wires fetchProjects");
         check(readRepoFile("android/java/ha/chi/neo/ui/pages/UsagePageView.java").contains("NativeUsageClient.fetchEnergyPair("),
             "UsagePageView wires parallel fetchEnergyPair");
         check(readRepoFile("android/java/ha/chi/neo/ui/settings/RunSettingsPane.java").contains("SettingsCoreClient.fetchRunPaneBundle("),

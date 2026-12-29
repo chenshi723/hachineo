@@ -113,6 +113,12 @@ On certain Android 13–16 vendor ROMs, `getPackageArchiveInfo` called with only
 - **Fix ([`Apk.java`](../android/java/ha/chi/neo/Apk.java))**: Signature lookup now requests `GET_SIGNING_CERTIFICATES | GET_SIGNATURES` and falls back through `getSigningCertificateHistory()` tail → `getApkContentsSigners()[0]` → legacy `signatures[0]`.
 - **If you still hit it**: Report your device and Android version via [GitHub Issues](https://github.com/chenshi723/hachineo/issues) and install the matching APK directly over your existing installation from [GitHub Releases](https://github.com/chenshi723/hachineo/releases) (your data is preserved).
 
+### 10. Upstream disconnects and session-resume stalls on weak networks or proxy switches
+
+- **Symptom**: On unstable cellular networks, Wi-Fi/cellular handoffs, or mid-turn proxy/VPN node switches, the underlying `agy` connection to Google endpoints can drop mid-stream or hang; cold-start session recovery (`session/resume` / `session/load`) can also time out or stall during such transitions — a real-device network edge case that offline tests cannot fully replicate.
+- **Mitigation ([`acp-handshake.mjs`](../gateway/gw/acp-handshake.mjs))**: When `session/resume` hits `ETIMEDOUT`, the subprocess exits, or the user aborts, the gateway now fails fast instead of chaining another 90-second `session/load` onto the same wedged subprocess while holding the global settings lock, and preserves `ETIMEDOUT` + the original `sessionId`.
+- **Workaround**: If a turn appears stuck waiting after a network/proxy switch, tap Stop to terminate the stalled turn and resend once the network stabilizes; export a diagnostics bundle if the session stays stuck.
+
 ---
 
 ## For developers: test tooling can create fake bugs

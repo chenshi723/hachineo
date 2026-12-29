@@ -20,6 +20,13 @@ final class ComposerMetaLayout {
     static final int IDX_DRAFT = 8;
     static final int CHILD_COUNT = 9;
 
+    // 响应式字号档位：平板/宽屏（availW >= 540dp）适当放大更顺眼，手机/窄栏保持原尺寸不动
+    static final int WIDE_TYPOGRAPHY_MIN_DP = 540;
+    static final float COMPACT_MAIN_SP = 10.5f;
+    static final float COMPACT_STATS_SP = 9.5f;
+    static final float WIDE_MAIN_SP = 12.5f;
+    static final float WIDE_STATS_SP = 11.5f;
+
     // Pass 1（柔和收窄至保底宽）：先缩长项目名与长模型名，优先保住权限与耗时/token 完整不截断
     static final int[] SHRINK_ORDER = { IDX_PROJECT, IDX_MODEL, IDX_DRAFT, IDX_TIMER, IDX_PERM };
     // Pass 2（极端超窄屏跌破保底宽）：先让位可选的项目胶囊与恢复草稿，绝不让可选次要项把模型名/权限压到不可读
@@ -42,6 +49,12 @@ final class ComposerMetaLayout {
     }
 
     private ComposerMetaLayout() {}
+
+    /** 按栏内可用宽度判定是否启用平板大字档（UNSPECIFIED 按紧凑档，保证测量确定性）。 */
+    static boolean isWideTypography(int availWidthPx, float density) {
+        if (availWidthPx <= 0 || availWidthPx == Integer.MAX_VALUE) return false;
+        return availWidthPx >= Math.round(WIDE_TYPOGRAPHY_MIN_DP * Math.max(1f, density));
+    }
 
     /** 统一计算锁定单行槽高：仅依赖静态字体与图标上限，绝不随运行时文案或权限加粗状态跳变。 */
     static int computeSingleRowHeight(

@@ -13,7 +13,7 @@ import {
   isAcpToolDisallowed, pickAcpAllowOption, resolveAcpToolName,
 } from "./acp-events.mjs";
 import {
-  armBgExpiryTimer, clearAllBgExpiryTimers, pruneExpiredBgTasks,
+  armBgExpiryTimer, clearAllBgExpiryTimers, closeAcpEntryIfQuietAndMarked, ensureEntryPoolScope, pruneExpiredBgTasks,
   registerAcpPoolEntry, revokeAcpPoolEntry,
 } from "./acp-pool.mjs";
 import { ensureEntryPermSync, mirrorPermSyncToEntry } from "./acp-handshake.mjs";
@@ -47,11 +47,11 @@ function handleIdlePermissionRequest(entry, method, params) {
   const guardHit = judge(gPair.tool, gPair.input);
   const isHumanTool = isAcpHumanTool(toolTitle, toolRaw, rawTitle);
   const isDeviceTool = isAcpDeviceTool(toolTitle, toolRaw, rawTitle) || Boolean(guardHit && /^device:/.test(String(guardHit.cat || "")));
-  const canNoGuardIdle = !entry.restrictedRun && !entry.unattended && !entry.sched && !(Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0) && !safeMode() && noGuardBypass() && entry.permMode === "bypassPermissions";
+  const canNoGuardIdle = !entry.restrictedRun && !entry.unattended && !(Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0) && !safeMode() && noGuardBypass() && entry.permMode === "bypassPermissions";
   if (isHumanTool || ((isDeviceTool || guardHit) && !canNoGuardIdle)) {
     return rejectOpt ? { outcome: { outcome: "selected", optionId: rejectOpt.optionId } } : { outcome: { outcome: "cancelled" } };
   }
-  if (entry.restrictedRun || entry.unattended || entry.sched || (Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0)) {
+  if (entry.restrictedRun || entry.unattended || (Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0)) {
     if (
       !safeMode() && entry.unattended && Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0 && allowOpt
       && (isAcpToolAllowed(toolTitle, toolKind, entry.allowedTools) || (toolRaw && isAcpToolAllowed(toolRaw, toolKind, entry.allowedTools)))
@@ -77,7 +77,7 @@ export function parkAcpEntryInPool({
   ignoreAgentWindow = false, provider = null,
 }) {
   const entry = poolEntry || { client, sessionId: activeSessionId, key: pKey, knownToolIds: new Set(), originRunId, originStart };
-  const poolScope = `pool:${activeSessionId}`;
+  const poolScope = ensureEntryPoolScope(activeSessionId, entry);
   return registerAcpPoolEntry(activeSessionId, entry, {
     prevBeforePool,
     setup: (_committed, mountEpoch) => {
@@ -120,7 +120,6 @@ export function parkAcpEntryInPool({
       entry.restrictedRun = !!restrictedRun;
       entry.restrictMode = Boolean(restrictMode || entry.disallowedTools.length > 0);
       entry.unattended = !!run?.unattended;
-      entry.sched = !!run?.sched;
       entry.ignoreAgentWindow = !!ignoreAgentWindow;
       entry.provider = provider || run?.provider || poolEntry?.provider || entry.provider || null;
       entry.knownToolIds = state.knownToolIds;
@@ -134,6 +133,8 @@ export function parkAcpEntryInPool({
       entry.bgTasks = bgTasks;
       entry.subagentScanCursor = subagentScanCursor;
 
+      // H04：将后台列表发布（emitPoolBg）与静默销毁（closeAcpEntryIfQuietAndMarked）解耦，
+      // 严禁在 emitPoolBg 回调中同步关池打断 openIdleBurst 或吞掉补唤醒。
       const emitPoolBg = () => {
         pruneExpiredBgTasks(poolScope, entry.bgTasks);
         const list = [...entry.bgTasks.values()];
@@ -147,9 +148,13 @@ export function parkAcpEntryInPool({
         }
         onBgChange?.(list);
       };
+      const onBgExpired = () => {
+        emitPoolBg();
+        closeAcpEntryIfQuietAndMarked(activeSessionId, entry);
+      };
       clearAllBgExpiryTimers(poolScope);
       for (const item of entry.bgTasks.values()) {
-        armBgExpiryTimer(poolScope, entry.bgTasks, item, emitPoolBg);
+        armBgExpiryTimer(poolScope, entry.bgTasks, item, onBgExpired);
       }
 
       entry.acpAgents = state.acpAgents || entry.acpAgents || new Map();
@@ -210,7 +215,7 @@ export function parkAcpEntryInPool({
         onBgWake,
         emitPoolBg,
         onBgChange,
-        hasActiveIdleBurst: () => Boolean(burst?.isActive() || entry.idleBurstActive || entry.idleRun),
+        hasActiveIdleBurst: () => Boolean(burst?.hasPendingWork?.() || burst?.isActive() || entry.idleBurstActive || entry.idleBurstOpening || entry.idleDraining || entry.idleRun),
         probeBgShell,
         isPidAlive,
       });

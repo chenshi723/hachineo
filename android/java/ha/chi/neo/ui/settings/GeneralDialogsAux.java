@@ -24,6 +24,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.SettingsGeneralModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.Locale;
@@ -73,7 +74,7 @@ final class GeneralDialogsAux {
         hexEdit.setTypeface(t.monoTypeface);
         hexEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, t.uiSp(14.5f));
         hexEdit.setTextColor(t.fg);
-        hexEdit.setHint("#4285f4");
+        hexEdit.setHint(SettingsGeneralModels.DEFAULT_ACCENT_HEX);
         hexEdit.setHintTextColor(t.tokens.fg3Decor);
         hexEdit.setFilters(new InputFilter[] { new InputFilter.LengthFilter(7) });
         hexEdit.setPadding(t.dp(10), t.dp(8), t.dp(10), t.dp(8));
@@ -130,8 +131,8 @@ final class GeneralDialogsAux {
         body.addView(rgbTv, GeneralDialogsHelper.llp(MP, WC, 0, t.dp(6), 0, 0));
         sync.run();
 
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> GeneralDialogsHelper.safeDismiss(dlg));
-        dlg.addFooterButton(NativeTheme.t("确定"), "primary", () -> {
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", () -> GeneralDialogsHelper.safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.confirm(), "primary", () -> {
             String typed = SettingsGeneralModels.normalizeHex6(hexEdit.getText() == null ? "" : hexEdit.getText().toString());
             GeneralDialogsHelper.safeDismiss(dlg);
             if (onApply != null) {
@@ -163,10 +164,10 @@ final class GeneralDialogsAux {
             borderP.setColor(t.border);
             ringOut.setStyle(Paint.Style.STROKE);
             ringOut.setStrokeWidth(t.dpF(2.5f));
-            ringOut.setColor(0xCC000000);
+            ringOut.setColor(ha.chi.neo.ui.theme.UiColorTokens.PICKER_RING_OUTER);
             ringIn.setStyle(Paint.Style.STROKE);
             ringIn.setStrokeWidth(t.dpF(1.5f));
-            ringIn.setColor(0xFFFFFFFF);
+            ringIn.setColor(ha.chi.neo.ui.theme.UiColorTokens.PICKER_RING_INNER);
         }
 
         void setHsv(float h, float s, float v) {
@@ -250,7 +251,7 @@ final class GeneralDialogsAux {
             borderP.setColor(t.border);
             thumbP.setStyle(Paint.Style.STROKE);
             thumbP.setStrokeWidth(t.dpF(2.5f));
-            thumbP.setColor(0xFFFFFFFF);
+            thumbP.setColor(ha.chi.neo.ui.theme.UiColorTokens.PICKER_THUMB);
         }
 
         void setHue(float h) {

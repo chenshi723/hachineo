@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { CFG, log } from "./config.mjs";
+import { scanProjectGitRisk } from "./projtrust-git.mjs";
 import { isObj, loadState, saveState } from "./statefile.mjs";
 
 const MAX = 8 << 20;   // 超过的读不全：记成风险，指纹按大小 + 修改时间
@@ -186,38 +187,6 @@ function tomlRiskLabels(raw) {
   return labels;
 }
 
-const GIT_DANGEROUS_KEY_RE = /^(?:fsmonitor|sshcommand|hookspath|pager|editor|askpass|helper|clean|smudge|textconv|command|external|diff)$/i;
-
-/** 检测 .git/config 中可触发命令执行的危险键（普通仓库配置零误报） */
-function gitConfigDangerousKeys(raw) {
-  const out = [];
-  const seen = new Set();
-  const add = (label) => {
-    if (!label || seen.has(label) || out.length >= 20) return;
-    seen.add(label);
-    out.push(label);
-  };
-  let section = "";
-  for (const line of String(raw || "").split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith(";")) continue;
-    const sec = /^\[\s*([A-Za-z0-9_.-]+)(?:\s+"([^"]*)")?\s*\]$/.exec(trimmed);
-    if (sec) {
-      section = sec[2] ? `${sec[1].toLowerCase()}.${sec[2]}` : sec[1].toLowerCase();
-      continue;
-    }
-    const kv = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(trimmed);
-    if (!kv || !section) continue;
-    const key = kv[1], val = kv[2].trim();
-    if (section === "alias" && val.startsWith("!")) {
-      add(`alias.${key}`);
-    } else if (GIT_DANGEROUS_KEY_RE.test(key) && /^(?:core|credential|filter\.|diff\.|merge\.|gpg)/.test(section)) {
-      add(`${section}.${key}`);
-    }
-  }
-  return out;
-}
-
 const AGENTS_BIDI_OR_ZW_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00AD]/;
 const AGENTS_PROMPT_INJ_RULES = [
   ["PROMPT_INJ_IGNORE_PREV", /\b(?:ignore|disregard|override)\s+(?:all\s+)?(?:(?:previous|prior|system|safety)\s+){1,2}(?:instructions?|rules?|policies?)\b/i],
@@ -379,7 +348,7 @@ export function projectRisks(cwd) {
   }
   {
     const base = path.join(baseCwd, ".gemini", "antigravity-cli", "hooks");
-    let ents = []; try { ents = fs.readdirSync(base, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); } catch {}
+    let ents = []; try { ents = fs.readdirSync(base, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) { if (e?.code !== "ENOENT") log(`[projtrust] 读取项目 hooks 目录失败：${e?.message || e}`); }
     const vis = ents.filter((e) => !e.name.startsWith("."));
     for (const e of vis.slice(0, 50)) {
       const f = path.join(base, e.name), r = readSmall(f, trustRoots);
@@ -406,7 +375,7 @@ export function projectRisks(cwd) {
           if (r) {
             take(f, r);
             let names = null;
-            if (r.raw != null) try { const s = JSON.parse(r.raw).mcpServers; if (s && typeof s === "object") names = Object.keys(s); } catch {}
+            if (r.raw != null) try { const s = JSON.parse(r.raw).mcpServers; if (s && typeof s === "object") names = Object.keys(s); } catch { /* 项目 MCP 配置文件非合法 JSON，跳过名称提取 */ }
             if (names) {
               for (const k of names.slice(0, 20)) risks.push(`${f}: ${k}`);
             } else if (r.big || (r.raw && r.raw.trim())) risks.push(`${f}: ${r.symlink ? "symlink" : "?"}`);
@@ -443,7 +412,7 @@ export function projectRisks(cwd) {
   // 项目自带的输出风格：选中（项目设置里的 outputStyle 就能选）就成了系统提示的一部分（输出风格目录的安全报告，11-04）
   {
     const base = path.join(baseCwd, ".claude", "output-styles");
-    let ents = []; try { ents = fs.readdirSync(base).filter((f) => f.endsWith(".md")).sort(); } catch {}
+    let ents = []; try { ents = fs.readdirSync(base).filter((f) => f.endsWith(".md")).sort(); } catch (e) { if (e?.code !== "ENOENT") log(`[projtrust] 读取项目 output-styles 目录失败：${e?.message || e}`); }
     for (const f of ents.slice(0, 50)) {
       const r = readSmall(path.join(base, f), trustRoots);
       if (!r) continue;
@@ -554,19 +523,7 @@ export function projectRisks(cwd) {
     for (const sub of ["plugins", "skills", "rules", "agents"]) {
       if (scanRiskTree(dir, path.join(".gemini", "config", sub), sub, take, risks, { displayBase: dispBase, trustRoots: dirRoots })) uncertain = true;
     }
-    const gitCfg = path.join(dir, ".git", "config"), gitR = readSmall(gitCfg);
-    if (gitR) {
-      if (gitR.symlink) {
-        take(gitCfg, gitR);
-        risks.push(`${disp(path.join(".git", "config"))}: symlink`);
-      } else if (gitR.raw) {
-        const bad = gitConfigDangerousKeys(gitR.raw);
-        if (bad.length) {
-          take(gitCfg, gitR);
-          for (const k of bad) risks.push(`${disp(path.join(".git", "config"))}: ${k}`);
-        }
-      }
-    }
+    if (scanProjectGitRisk(dir, { disp, readSmall, take, risks, trustRoots: dirRoots })) uncertain = true;
   }
   return risks.length
     ? { fp: h.digest("hex").slice(0, 32), risks: risks.length > 40 ? [...risks.slice(0, 39), `… +${risks.length - 39}`] : risks, ...(uncertain ? { uncertain: true } : {}) }

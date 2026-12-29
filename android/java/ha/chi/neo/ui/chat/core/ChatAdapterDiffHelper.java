@@ -27,12 +27,16 @@ import ha.chi.neo.ui.chat.blocks.UserClusterHelper;
 import ha.chi.neo.ui.chat.blocks.UserImageGridBinder;
 import ha.chi.neo.ui.chat.contract.BlockBinder;
 import ha.chi.neo.ui.chat.contract.BlockHostCallbacks;
+import ha.chi.neo.ui.model.ImageBlock;
+import ha.chi.neo.ui.model.ParagraphBlock;
 import ha.chi.neo.ui.model.ToolEntry;
 import ha.chi.neo.ui.model.ToolGroupBlock;
 import ha.chi.neo.ui.model.ToolPageBlock;
 import ha.chi.neo.ui.model.ToolPageWindow;
 import ha.chi.neo.ui.model.ToolStepRowBlock;
 import ha.chi.neo.ui.model.UiBlock;
+import ha.chi.neo.ui.model.UserBubbleClusterBlock;
+import ha.chi.neo.ui.model.UserImageGridBlock;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.widgets.ToolGroupHeadHelper;
 import ha.chi.neo.ui.widgets.ToolStepBatchHelper;
@@ -272,11 +276,21 @@ public final class ChatAdapterDiffHelper {
         return currentList.isEmpty() ? List.of() : currentList;
     }
 
-    static int findBlockPosition(List<UiBlock> list, String blockId) {
+    public static int findBlockPosition(List<UiBlock> list, String blockId) {
         if (list == null || blockId == null || blockId.isEmpty()) return -1;
         for (int i = 0; i < list.size(); i++) {
             UiBlock b = list.get(i);
-            if (b != null && blockId.equals(b.blockId())) return i;
+            if (b == null) continue;
+            if (blockId.equals(b.blockId())) return i;
+            if (b instanceof UserBubbleClusterBlock cluster) {
+                for (ParagraphBlock p : cluster.items()) {
+                    if (p != null && blockId.equals(p.blockId())) return i;
+                }
+            } else if (b instanceof UserImageGridBlock grid) {
+                for (ImageBlock img : grid.images()) {
+                    if (img != null && blockId.equals(img.blockId())) return i;
+                }
+            }
         }
         return -1;
     }

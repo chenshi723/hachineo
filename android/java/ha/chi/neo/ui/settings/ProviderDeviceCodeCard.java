@@ -14,6 +14,7 @@ import ha.chi.neo.ui.model.CodexLoginModels.DeviceCodePhase;
 import ha.chi.neo.ui.model.CodexLoginModels.DeviceCodeState;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -396,7 +397,7 @@ public final class ProviderDeviceCodeCard extends LinearLayout {
             case EXPIRED -> NativeTheme.t("设备码已过期");
             case SUCCEEDED -> NativeTheme.t("已登录");
             case FAILED -> NativeTheme.t("登录失败");
-            case CANCELLED -> NativeTheme.t("已取消");
+            case CANCELLED -> UiCopy.cancelled();
         };
     }
 

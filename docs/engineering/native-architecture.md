@@ -9,6 +9,8 @@
 
 ## English Executive Summary
 
+> **Historical snapshot (frozen at `v0.2.18`)**: The counts below (`9` center management pages, `4` skins, `9` i18n dictionaries, `gateway/web/{help,changelog}/`, `7` Lean 4 models / `304` theorems, file/LOC counts) capture the `v0.2.18` native-migration milestone. Subsequent releases (notably `v0.4.3`) streamlined the app to `5` center pages, `3` skins, built-in Chinese + English (`java-en.json` + `lang-en.js`, extensible via `i18n/`), removed `help/`/`changelog/` and scheduled tasks, and added active PBT suites; see [RULES.md](../../RULES.md), [RULES-NATIVE.md](../../RULES-NATIVE.md), and [verify/README.md](../../verify/README.md) for live invariants.
+
 HachiNeo is a single-APK (`ha.chi.neo`), Gradle-free Android client and local AI agent workbench built on four strictly decoupled layers:
 
 1. **100% Pure-Java Android Native Business UI (`android/java/ha/chi/neo/ui/*`, 15 subpackages, 354 files / 92,771 LOC)**: Renders 100% of core & management workflows natively—responsive three-column workspace, 144Hz block-granular `RecyclerView` chat stream, native `EditText` composer, session drawer, workspace file tree, Git repository panel, archive manager, file `#viewer` code/Markdown editor, all 9 full-bleed center management pages (`ui/pages/*`), and the responsive 9-category settings overlay (`ui/settings/*`)—across 4 skins × 2 modes with **zero persistent WebViews** and **zero Docked Web Surface residue**.

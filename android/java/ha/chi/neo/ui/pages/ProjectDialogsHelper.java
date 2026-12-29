@@ -17,26 +17,25 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import ha.chi.neo.ui.model.ProjectModels;
+import ha.chi.neo.ui.theme.AccentAdjuster;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.NativeMarkdownListHelper;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.text.DateFormat;
-import java.text.DateFormatSymbols;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-/** 项目弹窗的记忆查看器、弹出菜单/选择器、单选卡、色板行与时间频率格式化辅助（从 ProjectDialogs 拆分）。 */
+/** 项目弹窗的记忆查看器、弹出菜单/选择器、单选卡、色板行与时间格式化辅助（从 ProjectDialogs 拆分）。 */
 final class ProjectDialogsHelper {
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -51,8 +50,8 @@ final class ProjectDialogsHelper {
         et.setText(p.name());
         et.setSelection(p.name().length());
         dlg.body().addView(et, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
-        dlg.addFooterButton(NativeTheme.t("保存"), "primary", () -> {
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.save(), "primary", () -> {
             String n = et.getText() == null ? "" : et.getText().toString().trim();
             if (!n.isEmpty()) {
                 dlg.dismiss();
@@ -70,8 +69,8 @@ final class ProjectDialogsHelper {
         msg.setLineSpacing(t.dpF(2f), 1f);
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
         boolean[] fired = { false };
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
-        dlg.addFooterButton(NativeTheme.t("确定"), "danger", () -> {
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.confirm(), "danger", () -> {
             if (fired[0]) return;
             fired[0] = true;
             dlg.dismiss();
@@ -98,15 +97,15 @@ final class ProjectDialogsHelper {
         BiConsumer<Runnable, Runnable> setFoot = (backFn, copyFn) -> {
             dlg.footer().removeAllViews();
             if (backFn != null) dlg.addFooterButton(NativeTheme.t("返回"), "ghost", backFn);
-            if (copyFn != null) dlg.addFooterButton(NativeTheme.t("复制"), "ghost", copyFn);
-            dlg.addFooterButton(NativeTheme.t("关闭"), copyFn != null ? "primary" : "ghost", dlg::dismiss);
+            if (copyFn != null) dlg.addFooterButton(UiCopy.copy(), "ghost", copyFn);
+            dlg.addFooterButton(UiCopy.close(), copyFn != null ? "primary" : "ghost", dlg::dismiss);
         };
         showList[0] = () -> {
             dlg.setTitle(NativeTheme.t("记忆"));
             LinearLayout b = dlg.body();
             b.removeAllViews();
             setFoot.accept(null, null);
-            String desc = NativeTheme.t("只读") + " · " + (NativeTheme.isCodex()
+            String desc = UiCopy.readOnly() + " · " + (NativeTheme.isCodex()
                 ? NativeTheme.t("Codex 在这个项目里记下的事")
                 : NativeTheme.t("Claude 在这个项目里记下的事"));
             b.addView(ProjectDialogs.subTv(ctx, t, desc), ProjectDialogs.llp(MP, WC, 0, 0, 0, t.dp(10)));
@@ -151,7 +150,7 @@ final class ProjectDialogsHelper {
             LinearLayout b = dlg.body();
             b.removeAllViews();
             setFoot.accept(null, null);
-            b.addView(ProjectDialogs.noticeTv(ctx, t, NativeTheme.t("加载中…")));
+            b.addView(ProjectDialogs.noticeTv(ctx, t, UiCopy.loading()));
             loader.loadList(
                 files -> {
                     if (!dismissed[0] && q == seq[0]) {
@@ -178,7 +177,7 @@ final class ProjectDialogsHelper {
             LinearLayout b = dlg.body();
             b.removeAllViews();
             setFoot.accept(goBack, null);
-            b.addView(ProjectDialogs.noticeTv(ctx, t, NativeTheme.t("加载中…")));
+            b.addView(ProjectDialogs.noticeTv(ctx, t, UiCopy.loading()));
             loader.loadFile(
                 file,
                 ct -> {
@@ -186,7 +185,7 @@ final class ProjectDialogsHelper {
                     curText[0] = ct.text();
                     dlg.setTitle(ct.isIndex() ? ct.file() : ct.name());
                     b.removeAllViews();
-                    String meta = joinMeta(NativeTheme.t("只读"), ct.file(), ProjectModels.formatSize(ct.size()), formatRelTime(ct.mtime()));
+                    String meta = joinMeta(UiCopy.readOnly(), ct.file(), ProjectModels.formatSize(ct.size()), formatRelTime(ct.mtime()));
                     b.addView(ProjectDialogs.subTv(ctx, t, meta), ProjectDialogs.llp(MP, WC, 0, 0, 0, t.dp(10)));
                     if (curText[0].trim().isEmpty()) {
                         b.addView(ProjectDialogs.noticeTv(ctx, t, NativeTheme.t("（空）")));
@@ -299,10 +298,11 @@ final class ProjectDialogsHelper {
             FrameLayout chip = ProjectDialogs.clickable(new FrameLayout(ctx));
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
-            bg.setColor(ProjectModels.parseHexColor(hex, t.accent));
+            int chipColor = ProjectModels.parseHexColor(hex, t.accent);
+            bg.setColor(chipColor);
             chip.setBackground(bg);
             ImageView ck = ProjectDialogs.iv(ctx);
-            ThemeIcons.applyTo(ck, "ic_check", 0xFFFFFFFF);
+            ThemeIcons.applyTo(ck, "ic_check", AccentAdjuster.contrastInk(chipColor));
             chip.addView(ck, new FrameLayout.LayoutParams(t.dp(14), t.dp(14), Gravity.CENTER));
             chip.setOnClickListener(v -> {
                 chosen[0] = hex;
@@ -369,37 +369,6 @@ final class ProjectDialogsHelper {
         if (d < 86_400_000L) return NativeTheme.f("{0} 小时前", d / 3_600_000L);
         if (d < 2_592_000_000L) return NativeTheme.f("{0} 天前", d / 86_400_000L);
         return DateFormat.getDateInstance(DateFormat.SHORT, ProjectDialogs.appLocale()).format(new Date(ms));
-    }
-
-    static String formatFreqText(ProjectModels.SchedFreq f) {
-        if (f == null) return "";
-        String tm = f.time();
-        return switch (f.kind()) {
-            case "daily" -> NativeTheme.f("每天 {0}", tm);
-            case "weekly" -> {
-                List<Integer> ds = new ArrayList<>(f.days());
-                Collections.sort(ds);
-                if (ds.size() == 7) yield NativeTheme.f("每天 {0}", tm);
-                if (ds.equals(List.of(1, 2, 3, 4, 5))) yield NativeTheme.f("工作日 {0}", tm);
-                Locale loc = ProjectDialogs.appLocale();
-                String[] wds = DateFormatSymbols.getInstance(loc).getShortWeekdays();
-                List<String> ns = new ArrayList<>(ds.size());
-                for (int d : ds) {
-                    int i = (d % 7) + 1;
-                    String s = i >= 1 && i < wds.length ? wds[i] : String.valueOf(d);
-                    ns.add("zh".equals(loc.getLanguage()) ? s.replaceFirst("^(周|週|星期)", "") : s);
-                }
-                String sep = ("zh".equals(loc.getLanguage()) || "ja".equals(loc.getLanguage())) ? "、" : ", ";
-                yield NativeTheme.f("每周{0} {1}", String.join(sep, ns), tm);
-            }
-            case "monthly" -> "last".equals(f.day())
-                ? NativeTheme.f("每月最后一天 {0}", tm)
-                : NativeTheme.f("每月 {0} 号 {1}", f.day().isEmpty() ? "1" : f.day(), tm);
-            case "every" -> NativeTheme.f("每隔 {0} 小时（{1}–{2}）", f.hours(), f.from(), f.to());
-            case "once" -> NativeTheme.f("仅一次 · {0} {1}", f.date(), tm);
-            case "cron" -> "cron " + f.cron();
-            default -> "";
-        };
     }
 
     private static String joinMeta(String... parts) {

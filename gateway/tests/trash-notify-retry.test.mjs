@@ -1,5 +1,66 @@
 import { test } from "node:test";
-import { DB, INTR, MARK, fixture } from "./queue-sched-fixture.mjs";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const MARK = "ccapp-run-mark.json";
+const INTR = "ccapp-interrupted.json";
+
+function fixture(t, { queueFirst = false } = {}) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "trash-retry-home-")));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const gwUrl = new URL("../gw/", import.meta.url).href;
+  const boot = (code) => {
+    const runtimeEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(?:LD_|ANDROID_|TERMUX_)/.test(k)));
+    const env = {
+      ...runtimeEnv, HOME: home, CCAPP_HOME: home, CCAPP_TEST: "1", CCAPP_TMP: home, TMPDIR: home, TZ: "UTC", PATH: home,
+      XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home,
+      CCAPP_WORKSPACE: path.join(home, "workspace"), CCAPP_RUNTIME: path.join(home, "runtime"),
+      CCAPP_PREFIX: path.join(home, "prefix"), CCAPP_CLAUDE: path.join(home, "does-not-exist"),
+    };
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
+      import assert from 'node:assert/strict';
+      import fs from 'node:fs';
+      import net from 'node:net';
+      import path from 'node:path';
+      globalThis.fetch = net.Socket.prototype.connect = () => { throw new Error('unexpected connection from fixture'); };
+      const gw = ${JSON.stringify(gwUrl)};
+      let Q;
+      if (${queueFirst}) {
+        Q = await import(new URL('queue.mjs', gw));
+        await import(new URL('providers.mjs', gw));
+      } else {
+        await import(new URL('providers.mjs', gw));
+        Q = await import(new URL('queue.mjs', gw));
+      }
+      const { bindAgyEnginePorts } = await import(new URL('engine-agy-adapter.mjs', gw));
+      bindAgyEnginePorts();
+      const MARK = ${JSON.stringify(MARK)}, INTR = ${JSON.stringify(INTR)};
+      const get = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+      const openSession = (sid) => {
+        fs.mkdirSync('.claude/projects/fixture', { recursive: true });
+        fs.writeFileSync(path.join('.claude/projects/fixture', sid + '.jsonl'), '{}\\n');
+      };
+      const failingRename = (pred) => {
+        const previous = fs.renameSync;
+        fs.renameSync = (a, b) => {
+          const rel = path.relative(process.cwd(), b);
+          if (pred(rel, path.basename(b), a)) throw Object.assign(new Error('synthetic I/O failure'), { code: 'EIO' });
+          return previous(a, b);
+        };
+        return () => { fs.renameSync = previous; };
+      };
+      ${code}
+      process.exit(0);
+    `], { cwd: home, env, encoding: "utf8", timeout: 15_000 });
+    assert.ifError(r.error);
+    assert.equal(r.status, 0, r.stderr || r.stdout || String(r.signal));
+  };
+  return { boot };
+}
 
 const SID = "trash-retry-session";
 const INCOMPLETE = "ccapp-incomplete.json";
@@ -11,9 +72,8 @@ const setup = `
 `;
 
 test("回收通知的写盘失败可以重试，不把仅在内存里的移除当作完成", (t) => {
-  for (const file of [MARK, INTR, INCOMPLETE, DB]) {
-    const f = fixture(t, { sched: true });
-    f.put(DB, { tasks: [{ id: "task", on: false, lastSid: SID, lostSid: "previous" }], monthlySeeded: true });
+  for (const file of [MARK, INTR, INCOMPLETE]) {
+    const f = fixture(t);
     f.boot(setup + `
       openSession(sid);
       const keep = { id: 'keep', message: 'another session', held: true };
@@ -30,10 +90,6 @@ test("回收通知的写盘失败可以重试，不把仅在内存里的移除�
       assert.deepEqual(Q.QUEUE, [keep]);
       assert.deepEqual(Q.INTERRUPTED, [receipt]);
       assert.equal(incompleteOf(sid), null);
-      if (file === DB) {
-        assert.equal(S.DB.tasks[0].lastSid, sid);
-        assert.equal(S.DB.tasks[0].lostSid, 'previous');
-      }
       assert.throws(() => ops.restoreSession(sid), undefined, file);
       assert.equal(get(meta).tx.phase, 'notify', file);
       undo();
@@ -42,8 +98,6 @@ test("回收通知的写盘失败可以重试，不把仅在内存里的移除�
       assert.deepEqual(get(MARK).queue, [keep]);
       assert.deepEqual(get(INTR), [receipt]);
       assert.equal(get(incomplete)[sid], undefined);
-      assert.equal(get(DB).tasks[0].lostSid, sid);
-      assert.equal(get(DB).tasks[0].lastSid, null);
       assert(ops.restoreSession(sid).ok);
     `);
   }

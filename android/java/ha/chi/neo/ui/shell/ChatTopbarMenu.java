@@ -13,7 +13,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.ChatState;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinVisuals;
@@ -29,20 +28,18 @@ import java.util.Set;
 
 /**
  * 顶栏右侧工具条（1:1 对齐主力 #tb-pins + #tb-tools + #btn-more）：
- * 支持 files / term / web / palette / new 五键的常驻/收起/隐藏与排序同步，及回底按钮与顶部状态胶囊。
+ * 支持 files / term / web / new 四键的常驻/收起/隐藏与排序同步，及回底按钮与顶部状态胶囊。
  */
 final class ChatTopbarMenu {
     static final int JUMP_END_GAP_DP = 16;
     static final int JUMP_BOTTOM_MARGIN_DP = 14;
-    static final List<String> DEFAULT_ORDER = List.of("files", "term", "web", "palette", "new");
-    private static final String PREF_TB_OPEN = "native_tb_open";
+    static final List<String> DEFAULT_ORDER = List.of("files", "term", "web", "new");
 
-    private final Context ctx;
     private final LinearLayout pinsStrip;
     private final LinearLayout toolsStrip;
     private final Map<String, ImageView> buttons = new LinkedHashMap<>();
-    private final ImageView filesBtn, termBtn, webBtn, paletteBtn, newBtn, moreBtn;
-    private Runnable fileAction, terminalAction, browserAction, paletteAction, newChatAction;
+    private final ImageView filesBtn, termBtn, webBtn, newBtn, moreBtn;
+    private Runnable fileAction, terminalAction, browserAction, newChatAction;
     private boolean filesOpen, docked, expanded;
     private int lastWidthPx;
     private NativeTheme theme;
@@ -60,7 +57,6 @@ final class ChatTopbarMenu {
         Runnable onOpenSessionInfo,
         Runnable onReload
     ) {
-        this.ctx = ctx;
         this.theme = theme;
         this.newChatAction = onNewChat;
 
@@ -85,9 +81,6 @@ final class ChatTopbarMenu {
         webBtn = makeIconBtn(ctx, theme, "ic_tool_web", NativeTheme.t("浏览器"), 34, 34, 7, () -> {
             if (browserAction != null) browserAction.run();
         });
-        paletteBtn = makeIconBtn(ctx, theme, "ic_palette", NativeTheme.t("命令面板"), 34, 34, 7, () -> {
-            if (paletteAction != null) paletteAction.run();
-        });
         newBtn = makeIconBtn(ctx, theme, "ic_plus", NativeTheme.t("新建会话"), 34, 34, 7, () -> {
             if (newChatAction != null) newChatAction.run();
         });
@@ -95,23 +88,28 @@ final class ChatTopbarMenu {
         buttons.put("files", filesBtn);
         buttons.put("term", termBtn);
         buttons.put("web", webBtn);
-        buttons.put("palette", paletteBtn);
         buttons.put("new", newBtn);
 
         moreBtn = makeIconBtn(ctx, theme, "ic_more_horiz", NativeTheme.t("展开工具"), 36, 34, 7, () -> setExpanded(!expanded));
         topBar.addView(moreBtn);
 
-        this.expanded = "1".equals(NativeHostBridge.readUiPrefs(ctx).get(PREF_TB_OPEN));
-        toolsStrip.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        // 每次打开软件或新开/切换会话默认收起为 ⋯；点开后保持展开，由用户手动点击收起
+        this.expanded = shouldStartExpanded();
+        toolsStrip.setVisibility(View.GONE);
         lastWidthPx = ctx.getResources().getDisplayMetrics().widthPixels;
         relayoutTools();
         syncMoreButtonVisual();
     }
 
+    /** 顶栏工具条纯 JVM 契约：每次启动默认收起，不持久化展开态。 */
+    public static boolean shouldStartExpanded() { return false; }
+
+    /** 顶栏工具条纯 JVM 契约：点开后保持展开由用户手动收起，仅在启动与新开/切换会话时复位关闭。 */
+    public static boolean shouldAutoCollapseOnInteraction() { return false; }
+
     void setFileAction(Runnable action) { fileAction = action; relayoutTools(); }
     void setTerminalAction(Runnable action) { terminalAction = action; relayoutTools(); }
     void setBrowserAction(Runnable action) { browserAction = action; relayoutTools(); }
-    void setPaletteAction(Runnable action) { paletteAction = action; relayoutTools(); }
 
     void setDocked(boolean nextDocked) {
         if (this.docked == nextDocked) return;
@@ -121,17 +119,12 @@ final class ChatTopbarMenu {
 
     void applyConfig(List<String> order, List<String> pin, List<String> off) {
         List<String> nextOrder = new ArrayList<>();
-        if (order != null) {
-            for (String k : order) if (buttons.containsKey(k) && !nextOrder.contains(k)) nextOrder.add(k);
-        }
+        if (order != null) for (String k : order) if (buttons.containsKey(k) && !nextOrder.contains(k)) nextOrder.add(k);
         for (String k : DEFAULT_ORDER) if (!nextOrder.contains(k)) nextOrder.add(k);
-        Set<String> nextPin = new LinkedHashSet<>();
+        Set<String> nextPin = new LinkedHashSet<>(), nextOff = new LinkedHashSet<>();
         if (pin != null) for (String k : pin) if (buttons.containsKey(k)) nextPin.add(k);
-        Set<String> nextOff = new LinkedHashSet<>();
         if (off != null) for (String k : off) if (buttons.containsKey(k)) nextOff.add(k);
-        cfgOrder = List.copyOf(nextOrder);
-        cfgPin = Set.copyOf(nextPin);
-        cfgOff = Set.copyOf(nextOff);
+        cfgOrder = List.copyOf(nextOrder); cfgPin = Set.copyOf(nextPin); cfgOff = Set.copyOf(nextOff);
         relayoutTools();
     }
 
@@ -140,7 +133,6 @@ final class ChatTopbarMenu {
             case "files" -> fileAction != null;
             case "term" -> terminalAction != null;
             case "web" -> browserAction != null;
-            case "palette" -> paletteAction != null;
             case "new" -> newChatAction != null;
             default -> false;
         };
@@ -158,12 +150,8 @@ final class ChatTopbarMenu {
             // 主力 style.css:1246 — 宽屏常驻左栏时隐藏收起区里的「新建」，常驻到 #tb-pins 时仍保留
             boolean hiddenByDock = docked && "new".equals(key) && !pinned;
             if (off || hiddenByDock) continue;
-            if (pinned) {
-                pinsStrip.addView(btn);
-            } else {
-                toolsStrip.addView(btn);
-                foldCount++;
-            }
+            if (pinned) pinsStrip.addView(btn);
+            else { toolsStrip.addView(btn); foldCount++; }
         }
         pinsStrip.setVisibility(pinsStrip.getChildCount() > 0 ? View.VISIBLE : View.GONE);
         moreBtn.setVisibility(foldCount > 0 ? View.VISIBLE : View.GONE);
@@ -181,13 +169,9 @@ final class ChatTopbarMenu {
             mlp.width = moreW;
             moreBtn.setLayoutParams(mlp);
         }
-        for (int i = 0; i < pinsStrip.getChildCount(); i++) {
-            setStartMargin(pinsStrip.getChildAt(i), i == 0 ? 0 : gapPx);
-        }
+        for (int i = 0; i < pinsStrip.getChildCount(); i++) setStartMargin(pinsStrip.getChildAt(i), i == 0 ? 0 : gapPx);
         boolean hasPins = pinsStrip.getChildCount() > 0;
-        for (int i = 0; i < toolsStrip.getChildCount(); i++) {
-            setStartMargin(toolsStrip.getChildAt(i), (i == 0 && !hasPins) ? 0 : gapPx);
-        }
+        for (int i = 0; i < toolsStrip.getChildCount(); i++) setStartMargin(toolsStrip.getChildAt(i), (i == 0 && !hasPins) ? 0 : gapPx);
         setStartMargin(moreBtn, (hasPins || (expanded && toolsStrip.getChildCount() > 0)) ? gapPx : 0);
     }
 
@@ -208,10 +192,15 @@ final class ChatTopbarMenu {
 
     boolean isExpanded() { return expanded; }
 
+    boolean collapse() {
+        if (!expanded) return false;
+        setExpanded(false);
+        return true;
+    }
+
     void setExpanded(boolean open) {
         if (this.expanded == open) return;
         this.expanded = open;
-        NativeHostBridge.writeUiPref(ctx, PREF_TB_OPEN, open ? "1" : "0");
         toolsStrip.setVisibility(open && toolsStrip.getChildCount() > 0 ? View.VISIBLE : View.GONE);
         syncGap(lastWidthPx);
         syncMoreButtonVisual();
@@ -223,28 +212,30 @@ final class ChatTopbarMenu {
         ThemeIcons.applyTo(filesBtn, "ic_folder", filesOpen ? theme.accent : theme.fgSub);
         ThemeIcons.applyTo(termBtn, "ic_term", theme.fgSub);
         ThemeIcons.applyTo(webBtn, "ic_tool_web", theme.fgSub);
-        ThemeIcons.applyTo(paletteBtn, "ic_palette", theme.fgSub);
         ThemeIcons.applyTo(newBtn, "ic_plus", theme.fgSub);
+        setBtnDesc(filesBtn, NativeTheme.t("浏览文件"));
+        setBtnDesc(termBtn, NativeTheme.t("终端"));
+        setBtnDesc(webBtn, NativeTheme.t("浏览器"));
+        setBtnDesc(newBtn, NativeTheme.t("新建会话"));
         syncMoreButtonVisual();
+    }
+
+    private static void setBtnDesc(View v, String desc) {
+        v.setContentDescription(desc);
+        v.setTooltipText(desc);
     }
 
     private void syncMoreButtonVisual() {
         if (theme == null) return;
         if (expanded) {
             ThemeIcons.applyTo(moreBtn, "ic_chev_down", theme.fgSub);
-            boolean rtl = moreBtn.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            float deg = rtl ? 90f : -90f;
-            moreBtn.setRotation(deg);
-            String desc = NativeTheme.t("收起工具");
-            moreBtn.setContentDescription(desc);
-            moreBtn.setTooltipText(desc);
+            moreBtn.setRotation(moreBtn.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 90f : -90f);
         } else {
             ThemeIcons.applyTo(moreBtn, "ic_more_horiz", theme.fgSub);
             moreBtn.setRotation(0f);
-            String desc = NativeTheme.t("展开工具");
-            moreBtn.setContentDescription(desc);
-            moreBtn.setTooltipText(desc);
         }
+        String desc = NativeTheme.t(expanded ? "收起工具" : "展开工具");
+        moreBtn.setContentDescription(desc); moreBtn.setTooltipText(desc);
     }
 
     static ImageView makeIconBtn(
@@ -328,6 +319,7 @@ final class ChatTopbarMenu {
         }
 
         void applyTheme(NativeTheme theme) {
+            button.setContentDescription(NativeTheme.t(lastLatest ? "回到最新" : "回到底部"));
             ThemeDialogHelper.applyLightShadow(button, 0f, SkinVisuals.jumpBottomShadowColor(theme.dark));
             bg.setColor(theme.tokens.bg2);
             bg.setCornerRadius(theme.dpF(20f));
@@ -374,21 +366,31 @@ final class ChatTopbarMenu {
 
         void reset() { uiHandler.removeCallbacks(tick); debounce.reset(); }
 
+        static int resolveRawBannerMode(
+            boolean hasError, boolean loadingOlder, boolean loadingInitial, boolean blocksEmpty, boolean closedSession
+        ) {
+            if (hasError) return BannerDebounce.MODE_ERROR;
+            if (closedSession) return BannerDebounce.MODE_GONE;
+            if (loadingOlder) return BannerDebounce.MODE_LOADING_OLDER;
+            if (!loadingInitial && blocksEmpty) return BannerDebounce.MODE_EMPTY;
+            return BannerDebounce.MODE_GONE;
+        }
+
         void update(ChatState s, NativeTheme theme) {
             if (s == null) return;
             uiHandler.removeCallbacks(tick);
             boolean hasError = !s.error().isEmpty();
-            String errorText = hasError ? ("加载失败：" + s.error() + "（点此重试）") : "";
+            String errorText = hasError ? NativeTheme.f("加载失败：{0}（点此重试）", s.error()) : "";
             boolean closed = s.sessionId().isEmpty() && s.title().isEmpty();
             boolean welcome = theme.tokens.rules.isMinimal() && !theme.dark && s.isBlankNewConversation();
-            int rawMode = NativeChatChrome.resolveRawBannerMode(
+            int rawMode = resolveRawBannerMode(
                 hasError, s.loadingOlder(), s.loadingInitial(), s.blocks().isEmpty(), closed || welcome);
 
             BannerDebounce.Decision decision = debounce.update(rawMode, SystemClock.uptimeMillis());
             int visibleMode = decision.visibleMode();
             String bannerText = visibleMode == BannerDebounce.MODE_ERROR ? errorText
-                : visibleMode == BannerDebounce.MODE_LOADING_OLDER ? "正在加载更早历史…"
-                : visibleMode == BannerDebounce.MODE_EMPTY ? "该会话暂无消息记录" : "";
+                : visibleMode == BannerDebounce.MODE_LOADING_OLDER ? NativeTheme.t("正在加载更早历史…")
+                : visibleMode == BannerDebounce.MODE_EMPTY ? NativeTheme.t("该会话暂无消息记录") : "";
             int bannerColor = visibleMode == BannerDebounce.MODE_ERROR ? theme.errColor
                 : visibleMode == BannerDebounce.MODE_EMPTY ? theme.fgMuted : theme.fgSub;
             boolean clickable = visibleMode == BannerDebounce.MODE_ERROR;

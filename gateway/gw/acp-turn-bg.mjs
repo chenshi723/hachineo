@@ -78,7 +78,7 @@ export function createTurnBgController(ctx) {
       try {
         rf = acpAgentDone(ctx.cwd, sid, {
           id: rec.id, dir: ctx.state.acpAgentDirs?.get(rec.id) || null,
-          name: rec.name || fallbackName, status: agSt, why, report: "",
+          name: rec.name || fallbackName, status: agSt, why, report: "", convId: rec.convId || null, logPath: rec.logPath || null,
         });
       } catch { /* 写入子代理报告失败可忽略 */ }
     }

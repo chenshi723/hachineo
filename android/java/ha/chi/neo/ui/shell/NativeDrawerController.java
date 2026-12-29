@@ -18,6 +18,7 @@ import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.net.DevBridgeClient;
 import ha.chi.neo.ui.net.NativeDrawerClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -39,7 +40,6 @@ final class NativeDrawerController implements DrawerCallbacks {
         boolean isDestroyed();
         default void onOpenSessionsPage() {}
         default void onOpenBookmarksPage() {}
-        default void onNavPinsChanged(List<String> pins) {}
     }
 
     private static final String PREF_UI = "hachineo_native_ui";
@@ -81,7 +81,6 @@ final class NativeDrawerController implements DrawerCallbacks {
     @Override public void onNewChat() { host.onSwitchToNewChat(); }
     @Override public void onOpenSessionsPage() { host.onOpenSessionsPage(); }
     @Override public void onOpenBookmarksPage() { host.onOpenBookmarksPage(); }
-    @Override public void onNavPinsChanged(List<String> pins) { host.onNavPinsChanged(pins); }
     @Override public void onSelectSession(SessionSummary summary, String searchQuery) { host.onSwitchToSession(summary, searchQuery); }
 
     void dismissDialogs() {
@@ -133,7 +132,7 @@ final class NativeDrawerController implements DrawerCallbacks {
             postUi(() -> {
                 if (ticket != refreshTicket.get()) return;
                 if (!res.ok() || res.page() == null) {
-                    drawer.setSessions(List.of(), 0, "未连上主力网关：" + res.error());
+                    drawer.setSessions(List.of(), 0, NativeTheme.f("未连上主力网关：{0}", res.error()));
                     return;
                 }
                 if (!res.page().workspace().isEmpty()) host.onWorkspaceDirDetected(res.page().workspace());
@@ -181,7 +180,7 @@ final class NativeDrawerController implements DrawerCallbacks {
     public void onPinSession(SessionSummary summary, boolean pin) {
         runIo(() -> {
             NativeDrawerClient.OpResult r = NativeDrawerClient.pinSession(act, summary.id(), pin);
-            postUi(() -> { if (r.ok()) onRefreshSessions(); else toast("置顶失败：" + r.error()); });
+            postUi(() -> { if (r.ok()) onRefreshSessions(); else toast(NativeTheme.f("置顶失败：{0}", r.error())); });
         });
     }
 
@@ -190,8 +189,8 @@ final class NativeDrawerController implements DrawerCallbacks {
         runIo(() -> {
             NativeDrawerClient.OpResult r = NativeDrawerClient.renameSession(act, summary.id(), newTitle);
             postUi(() -> {
-                if (r.ok()) { toast("已重命名"); onRefreshSessions(); }
-                else toast("重命名失败：" + r.error());
+                if (r.ok()) { toast(NativeTheme.t("已重命名")); onRefreshSessions(); }
+                else toast(NativeTheme.f("重命名失败：{0}", r.error()));
             });
         });
     }
@@ -200,7 +199,7 @@ final class NativeDrawerController implements DrawerCallbacks {
     public void onSetMiscSession(SessionSummary summary, boolean misc) {
         runIo(() -> {
             NativeDrawerClient.OpResult r = NativeDrawerClient.setMiscSession(act, summary.id(), misc);
-            postUi(() -> { if (r.ok()) onRefreshSessions(); else toast("操作失败：" + r.error()); });
+            postUi(() -> { if (r.ok()) onRefreshSessions(); else toast(UiCopy.opFailed(r.error())); });
         });
     }
 
@@ -210,11 +209,11 @@ final class NativeDrawerController implements DrawerCallbacks {
             NativeDrawerClient.OpResult r = NativeDrawerClient.trashSession(act, summary.id());
             postUi(() -> {
                 if (r.ok()) {
-                    toast("已移入回收站");
+                    toast(NativeTheme.t("已移入回收站"));
                     if (summary.id().equals(host.currentSessionId())) host.onSwitchToNewChat();
                     onRefreshSessions();
                 } else {
-                    toast("删除失败：" + r.error());
+                    toast(UiCopy.deleteFailed(r.error()));
                 }
             });
         });
@@ -228,7 +227,7 @@ final class NativeDrawerController implements DrawerCallbacks {
     static String formatBatchTrashToast(NativeDrawerClient.BatchTrashResult r) {
         if (r == null || !r.ok()) {
             String err = r == null ? "" : r.error();
-            return NativeTheme.f("清空杂项失败：{0}", err.isEmpty() ? NativeTheme.t("未知错误") : NativeTheme.t(err));
+            return NativeTheme.f("清空杂项失败：{0}", err.isEmpty() ? UiCopy.unknownError() : NativeTheme.t(err));
         }
         if (r.failedCount() == 0) return NativeTheme.t("杂项已移入回收站");
         int done = r.doneCount(), busy = r.busyCount(), gone = r.goneCount();
@@ -267,8 +266,8 @@ final class NativeDrawerController implements DrawerCallbacks {
         runIo(() -> {
             NativeDrawerClient.OpResult r = NativeDrawerClient.restoreTrash(act, List.of(id));
             postUi(() -> {
-                if (r.ok()) { toast("已恢复"); onLoadTrash(); onRefreshSessions(); }
-                else toast("恢复失败：" + r.error());
+                if (r.ok()) { toast(NativeTheme.t("已恢复")); onLoadTrash(); onRefreshSessions(); }
+                else toast(NativeTheme.f("恢复失败：{0}", r.error()));
             });
         });
     }
@@ -277,7 +276,7 @@ final class NativeDrawerController implements DrawerCallbacks {
     public void onPurgeTrash(String id) {
         runIo(() -> {
             NativeDrawerClient.OpResult r = NativeDrawerClient.purgeTrash(act, List.of(id), false);
-            postUi(() -> { if (r.ok()) { toast("已彻底删除"); onLoadTrash(); } else toast(r.error()); });
+            postUi(() -> { if (r.ok()) { toast(NativeTheme.t("已彻底删除")); onLoadTrash(); } else toast(r.error()); });
         });
     }
 
@@ -285,7 +284,7 @@ final class NativeDrawerController implements DrawerCallbacks {
     public void onEmptyTrash() {
         runIo(() -> {
             NativeDrawerClient.OpResult r = NativeDrawerClient.purgeTrash(act, List.of(), true);
-            postUi(() -> { if (r.ok()) { toast("回收站已清空"); onLoadTrash(); } else toast(r.error()); });
+            postUi(() -> { if (r.ok()) { toast(NativeTheme.t("回收站已清空")); onLoadTrash(); } else toast(r.error()); });
         });
     }
 
@@ -308,7 +307,7 @@ final class NativeDrawerController implements DrawerCallbacks {
             NativeDrawerClient.OpResult r = NativeDrawerClient.deleteBookmarks(act, List.of(bookmarkId));
             postUi(() -> {
                 if (r.ok()) { onLoadBookmarks(); chatView.controller().refreshSessionBookmarks(); }
-                else toast("删除书签失败：" + r.error());
+                else toast(NativeTheme.f("删除书签失败：{0}", r.error()));
             });
         });
     }
@@ -336,8 +335,8 @@ final class NativeDrawerController implements DrawerCallbacks {
         gd.body().addView(msg, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         final boolean[] settled = { false };
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", gd::dismiss);
-        gd.addFooterButton(NativeTheme.t("继续"), "primary", () -> {
+        gd.addFooterButton(UiCopy.cancel(), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.cont(), "primary", () -> {
             if (settled[0]) return;
             settled[0] = true;
             gd.dismiss();

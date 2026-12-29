@@ -35,6 +35,7 @@ public final class OverlayDrawerSwipeHelper {
         float onSwipeStart(boolean opening);
         void onSwipeProgress(boolean opening, float progressPx);
         void onSwipeFinish(boolean settleOpen);
+        default void onSwipeFinish(boolean settleOpen, float velocityPxPerSec) { onSwipeFinish(settleOpen); }
     }
 
     private enum Mode { NONE, CANDIDATE_OPEN, CANDIDATE_CLOSE, DRAGGING_OPEN, DRAGGING_CLOSE }
@@ -90,15 +91,15 @@ public final class OverlayDrawerSwipeHelper {
             @Override public void onSwipeProgress(boolean opening, float progressPx) {
                 drawerHost.updateSwipeProgress(opening, progressPx);
             }
-            @Override public void onSwipeFinish(boolean settleOpen) {
+            @Override public void onSwipeFinish(boolean settleOpen) { onSwipeFinish(settleOpen, 0f); }
+            @Override public void onSwipeFinish(boolean settleOpen, float velocityPxPerSec) {
                 setOverlayOpen.accept(settleOpen);
                 if (!settleOpen) {
                     drawerView.dismissAccountActions();
-                    drawerView.exitNavPinEditMode();
                 }
                 WorkspaceGeometry.Plan plan = planRef.get();
                 chatView.setOverlayCovered(settleOpen || (plan != null && plan.filesOverlay()));
-                drawerHost.finishSwipe(settleOpen);
+                drawerHost.finishSwipe(settleOpen, velocityPxPerSec);
             }
         });
     }
@@ -138,17 +139,12 @@ public final class OverlayDrawerSwipeHelper {
 
     /** 跟手阶段的面板水平位移（LTR 左出右入，RTL 自动镜像）。 */
     public static float swipeTranslationX(boolean opening, float progressPx, int drawerWidthPx, boolean rtl) {
-        float w = Math.max(1f, drawerWidthPx);
-        float p = Math.max(0f, Math.min(w, progressPx));
-        float offset = opening ? (w - p) : p;
-        return (rtl ? 1f : -1f) * offset;
+        return WorkspaceGeometry.swipeTranslationX(opening, progressPx, drawerWidthPx, rtl);
     }
 
     /** 跟手阶段的遮罩透明度（展开 0→1，收回 1→0）。 */
     public static float swipeScrimAlpha(boolean opening, float progressPx, int drawerWidthPx) {
-        float w = Math.max(1f, drawerWidthPx);
-        float frac = Math.max(0f, Math.min(1f, progressPx / w));
-        return opening ? frac : (1f - frac);
+        return WorkspaceGeometry.swipeScrimAlpha(opening, progressPx, drawerWidthPx);
     }
 
     /** 松手落定判定：强轻甩按方向优先（支持反向甩回），慢滑按是否跨过 1/5 抽屉宽落定。 */
@@ -306,22 +302,23 @@ public final class OverlayDrawerSwipeHelper {
 
     private void settle(boolean allowFlick, long eventTime) {
         boolean opening = mode == Mode.DRAGGING_OPEN;
-        float v = 0f;
+        float v = 0f, rawVxPxPerSec = 0f;
         if (allowFlick && velocityTracker != null && eventTime - lastMoveTime <= VELOCITY_STALE_MS) {
             velocityTracker.computeCurrentVelocity(1);
             float vx = velocityTracker.getXVelocity(pointerId);
             v = (opening ? vx : -vx) * (rtlAtDown ? -1f : 1f);
+            rawVxPxPerSec = vx * 1000f;
         }
         int w = Math.max(1, host.overlayWidthPx());
         boolean open = shouldSettleOpen(opening, progressPx, w, v, host.density());
         reset();
-        host.onSwipeFinish(open);
+        host.onSwipeFinish(open, rawVxPxPerSec);
     }
 
     private void cancelDragRevert() {
         boolean opening = mode == Mode.DRAGGING_OPEN;
         reset();
-        host.onSwipeFinish(!opening);
+        host.onSwipeFinish(!opening, 0f);
     }
 
     private void reset() {

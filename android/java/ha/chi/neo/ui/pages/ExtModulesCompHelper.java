@@ -7,6 +7,8 @@ import android.widget.LinearLayout;
 import ha.chi.neo.ui.model.ExtCoreModels;
 import ha.chi.neo.ui.net.NativeExtClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiColorTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.ArrayList;
@@ -167,15 +169,7 @@ final class ExtModulesCompHelper {
     }
 
     static int catColor(String cat) {
-        return switch (cat) {
-            case "gpu", "cad" -> 0xFFC96442;
-            case "media" -> 0xFFB5532F;
-            case "office", "net" -> 0xFF2F6AA8;
-            case "science", "mcp" -> 0xFF7650C0;
-            case "eda" -> 0xFF9A6A00;
-            case "ai" -> 0xFF3D7A2A;
-            default -> 0xFF5D594F;
-        };
+        return UiColorTokens.extCategoryColor(cat);
     }
 
     static String catIcon(String cat) {
@@ -335,11 +329,11 @@ final class ExtModulesCompHelper {
             if (busy) return;
             busy = true;
             renderCard();
-            page.runIo(() -> {
+            page.runActionIo(() -> {
                 NativeExtClient.OpResult r = NativeExtClient.ghAction(page.appCtx, action, user);
                 page.postUi(() -> {
                     busy = false;
-                    if (!r.ok()) page.toast(NativeTheme.f("失败：{0}", r.message()));
+                    if (!r.ok()) page.toast(UiCopy.failed(r.message()));
                     if ("login".equals(action) && r.ok()) polling = true;
                     loadAuth(true);
                 });

@@ -7,7 +7,7 @@ import { currentModelInfo, safeModePerm } from "./claude.mjs";
 import { getEngineName, housekeepPort, turnPort } from "./engine-port.mjs";
 import { defaultProviderId, engineProfile } from "./engine-catalog.mjs";
 import { getHostBrief } from "./host-brief.mjs";
-import { RUNS, rememberSession, runList, runOfSession, upsertSessionRecord } from "./runs.mjs";
+import { RUNS, isSessionMutating, rememberSession, runList, runOfSession, upsertSessionRecord } from "./runs.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { clearIncomplete, markIncomplete } from "./incomplete.mjs";
 import { bindQueueRunPort, queueRuntimePort } from "./queue.mjs";
@@ -21,13 +21,8 @@ import { buildRunRecord, detectLostProvider, pickProviderIntent, resolveExecInte
 import { CARD, askCard as askCardWithPort, createAcpPermissionHandler } from "./run-permissions.mjs";
 import { collectAddDirs, prepareAcpTurnInput, prepareRun } from "./run-prepare.mjs";
 import {
-  acpAutoCompactLine,
-  autocompactImmediateApplies,
-  clearAcpTurnMarkers as clearAcpTurnMarkersWithPort,
-  createTurnUsageSettler,
-  feedAcpWindow,
-  forgetAutoCompactState,
-  settleAcpTurn,
+  acpAutoCompactLine, autocompactImmediateApplies, clearAcpTurnMarkers as clearAcpTurnMarkersWithPort,
+  createTurnUsageSettler, feedAcpWindow, forgetAutoCompactState, settleAcpTurn,
 } from "./run-settle.mjs";
 import { noteManaged } from "./sessmanaged.mjs";
 import { ucAfterRun } from "./userconf.mjs";
@@ -174,6 +169,10 @@ export async function startRun(item) {
     emit({ type: "error", code: "HISTORY_TX_RECONCILING", message: tz("该会话有未确认的历史撤回正在对账中，请先完成对账再继续发送。") });
     return finishLocalRun(run, { failed: true, resultText: "", durationMs: 0, costUsd: 0 });
   }
+  if (run.sessionId && isSessionMutating(run.sessionId)) {
+    emit({ type: "error", code: "SESSION_BUSY", message: tz("这个会话正在生成中。") });
+    return finishLocalRun(run, { failed: true, resultText: "", durationMs: 0, costUsd: 0 });
+  }
 
   const message = run.text;
   if (run.peer) {
@@ -285,7 +284,7 @@ export async function startRun(item) {
     acpEnv.HACHINEO_PEER_DEPTH = "1";
     delete acpEnv.CCAPP_PEER_OUTBOUND_TICKET;
     delete acpEnv.CCAPP_PEER_OUTBOUND_CAP;
-  } else if (!run.unattended && !run.sched && !run.auto) {
+  } else if (!run.unattended && !run.auto) {
     const activeRuns = new Map([...RUNS].map(([k, r]) => [String(k), r.childStart ?? null]));
     try {
       for (const [rid, t0] of (turnPort()?.activeOriginRuns?.() || [])) {
@@ -372,6 +371,11 @@ export async function startRun(item) {
           images: p.images,
           resolveImages: p.resolveImages || null,
           media: p.media,
+          restoreNotes: p.back ? () => {
+            const idx = giveBackList.indexOf(p.back);
+            if (idx >= 0) giveBackList.splice(idx, 1);
+            restoreNoteBatch(p.back);
+          } : null,
         };
       },
       sessionId: run.sessionId,
@@ -407,9 +411,9 @@ export async function startRun(item) {
       onBgChange: () => runPort.publishState(),
       onBgWake: ({ sessionId: sid, tasks }) => {
         if (!sid || runOfSession(sid)) return;
-        // P0-02：无人值守 / 定时任务 / Peer 联动不走后台补唤醒，避免脱离预算、超时与工具白名单隔离
-        if (run.peer || run.unattended || run.sched) {
-          log(`[agy-acp idle] 无人值守/定时轮次跳过后台补唤醒（${String(sid).slice(0, 8)}）`);
+        // P0-02：无人值守 / Peer 联动不走后台补唤醒，避免脱离预算、超时与工具白名单隔离
+        if (run.peer || run.unattended) {
+          log(`[agy-acp idle] 无人值守轮次跳过后台补唤醒（${String(sid).slice(0, 8)}）`);
           return;
         }
         if (runPort.hasQueuedForSession(sid)) return;
@@ -438,7 +442,7 @@ export async function startRun(item) {
         });
       },
       onSessionFileReady: (sid) => {
-        if (!run.peer && !hadAcpSid && !run.sched && !run.fileSeen && sid) {
+        if (!run.peer && !hadAcpSid && !run.fileSeen && sid) {
           run.fileSeen = true;
           emit({ type: "session_created", sessionId: sid, runId: run.id, cwd: run.cwd });
         }

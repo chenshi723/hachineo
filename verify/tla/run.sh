@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Run TLC 2.19 exhaustive model checking across HachiNeo's TLA+ protocol specs
-# (pre-fix v0.2.16 baseline models: 3 expected PASS + 12 expected VIOLATED).
+# (pre-fix v0.2.16 baseline models: 2 expected PASS + 11 expected VIOLATED).
 #
 # Usage:
-#   ./verify/tla/run.sh                     # Run all 15 checks; 14 with --quick (incl. 1.6M-state liveness)
-#   ./verify/tla/run.sh --quick             # Skip the ~2min AcpPoolRace_NoBusyDeadlock liveness check (14 checks)
+#   ./verify/tla/run.sh                     # Run all 13 checks; 12 with --quick (incl. 1.6M-state liveness)
+#   ./verify/tla/run.sh --quick             # Skip the ~2min AcpPoolRace_NoBusyDeadlock liveness check (12 checks)
 #   ./verify/tla/run.sh --strict            # Exit 0 iff every check matches expected outcome (1=unexpected, 2=tool error)
 #   ./verify/tla/run.sh --strict-pass       # Exit non-zero if any invariant/property is violated
 #   ./verify/tla/run.sh GatewayHandoff      # Filter checks by substring
@@ -53,9 +53,7 @@ CHECKS=(
   "CrashRecovery|CrashRecovery_NoMessageLoss.cfg||EXPECTED_VIOLATED"
   "CrashRecovery|CrashRecovery_NoMessageLossDurable.cfg||EXPECTED_VIOLATED"
   "CrashRecovery|CrashRecovery_NoResurrectedDismissal.cfg||PASS"
-  "CrashRecovery|CrashRecovery_NoAutoDoubleSched.cfg||PASS"
   "CrashRecovery|CrashRecovery_NoReplayAfterDone.cfg||EXPECTED_VIOLATED"
-  "CrashRecovery|CrashRecovery_NoDoubleSched.cfg||EXPECTED_VIOLATED"
   "GatewayHandoff|GatewayHandoff_NoRunMarkCorruption.cfg||EXPECTED_VIOLATED"
   "GatewayHandoff|GatewayHandoff_NoPrematureServiceStop.cfg||EXPECTED_VIOLATED"
   "GatewayHandoff|GatewayHandoff_NoLiveOrphanMisreap.cfg||EXPECTED_VIOLATED"

@@ -523,7 +523,7 @@ test("ship.mjs: 已验旧引擎状态改以另一引擎续跑 --publish 必须�
       engine: "codex",
       verifyEngine: "agy",
       verifyLockMode: "unlocked",
-      done: { preflight: at, bump: at, changelog: at, commit: at, build: at, verify: at },
+      done: { preflight: at, bump: at, commit: at, build: at, verify: at },
       head: git("rev-parse", "HEAD"),
       sha: sha256Hex(fs.readFileSync(apk)),
       size: fs.statSync(apk).size,

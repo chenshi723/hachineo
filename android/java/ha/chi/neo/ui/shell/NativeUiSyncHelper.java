@@ -7,7 +7,6 @@ import android.os.Looper;
 
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.drawer.SessionDrawerView;
-import ha.chi.neo.ui.model.JsonWriter;
 import ha.chi.neo.ui.model.MiniJson;
 import ha.chi.neo.ui.model.UiPrefsCodec;
 import ha.chi.neo.ui.net.DevBridgeClient;
@@ -25,9 +24,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
- * 同步主力 ccapp-ui.json（navPins / topbar）、账户登录态、更新角标与本地头像昵称到原生主页。
+ * 同步主力 ccapp-ui.json（topbar / msgActs / extImg）、账户登录态、更新角标与本地头像昵称到原生主页。
  */
 final class NativeUiSyncHelper {
     interface Listener {
@@ -39,12 +39,9 @@ final class NativeUiSyncHelper {
     private final SessionDrawerView drawer;
     private final NativeChatView chatView;
     private final Listener listener;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "native-ui-sync");
-        t.setDaemon(true);
-        return t;
-    });
+    private final Handler ui;
+    private final ExecutorService io;
+    private final Runnable refreshAccountHook;
 
     private volatile boolean destroyed;
     private volatile boolean loginMode;
@@ -57,40 +54,55 @@ final class NativeUiSyncHelper {
         this.drawer = drawer;
         this.chatView = chatView;
         this.listener = listener;
+        this.ui = new Handler(Looper.getMainLooper());
+        this.io = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "native-ui-sync");
+            t.setDaemon(true);
+            return t;
+        });
+        this.refreshAccountHook = () -> submitIo(this::refreshAccountStateSync);
         applyStoredProfile(UiPrefsStore.getString(act, "cc.profile", ""));
         applyUiJson(UiPrefsStore.getUiJson(act));
     }
 
-    private static final ExecutorService ACCENT_SYNC_IO = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "native-accent-sync");
-        t.setDaemon(true);
-        return t;
-    });
-
-    static Map<String, Object> buildAccentUiPatch(String hex) {
-        String norm = AccentAdjuster.normalizeHex6(hex);
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("accent", norm.isEmpty() ? null : norm);
-        return payload;
+    /** Pure-JVM test constructor verifying synchronous language-switch emission without Looper/HTTP. */
+    NativeUiSyncHelper(Listener listener, Runnable refreshAccountHook) {
+        this.act = null;
+        this.drawer = null;
+        this.chatView = null;
+        this.listener = listener;
+        this.ui = null;
+        this.io = null;
+        this.refreshAccountHook = refreshAccountHook;
     }
 
-    /** 同步原生外观选择器改过的强调色到 surfacePrefs("cc.ui") 与网关 /api/ui，防止冷启动 uiSync() 回滚。 */
+    void seedAccountStateForTest(boolean loginMode, Boolean loggedIn, int updateCount) {
+        this.loginMode = loginMode;
+        this.loggedIn = loggedIn;
+        this.updateCount = Math.max(0, updateCount);
+    }
+
+    static Map<String, Object> buildAccentUiPatch(String hex) {
+        return NativeThemeSegHelper.buildAccentUiPatch(hex);
+    }
+
+    /** 兼容入口：强调色同步已下沉至 NativeThemeSegHelper（断开 NativeThemeDialog -> NativeUiSyncHelper 环边）。 */
     static void syncAccentAsync(Context ctx, String hex) {
-        if (ctx == null) return;
-        Context app = ctx.getApplicationContext();
-        Context reqCtx = app != null ? app : ctx;
-        String norm = AccentAdjuster.normalizeHex6(hex);
-        String merged = UiPrefsCodec.mergeUiJsonWithAccent(UiPrefsStore.getUiJson(reqCtx), norm);
-        UiPrefsStore.putString(reqCtx, "cc.ui", merged);
-        Map<String, Object> payload = buildAccentUiPatch(norm);
-        ACCENT_SYNC_IO.execute(() -> DevBridgeClient.postJsonWithAutoRefresh(reqCtx, "/api/ui", payload, 8000));
+        NativeThemeSegHelper.syncAccentAsync(ctx, hex);
     }
 
     private record AccountLoginSnap(boolean loginMode, Boolean loggedIn, String email) {}
 
+    private void submitIo(Runnable task) {
+        if (destroyed || io == null || io.isShutdown()) return;
+        try { io.execute(task); }
+        catch (RejectedExecutionException ignored) { /* 销毁阶段忽略异步同步任务 */ }
+    }
+
     void refreshAll() {
         if (destroyed) return;
-        io.execute(() -> {
+        final long uiGenBefore = UiPrefsStore.uiEditGeneration();
+        submitIo(() -> {
             if (destroyed) return;
             AccountLoginSnap curSnap = new AccountLoginSnap(loginMode, loggedIn, loginEmail);
             int curUpd = updateCount;
@@ -105,16 +117,27 @@ final class NativeUiSyncHelper {
                     if (destroyed) return;
                     String accentPref = NativeHostBridge.readUiPrefs(act).get(ThemePrefs.KEY_ACCENT);
                     String merged = UiPrefsCodec.mergeUiJsonWithAccent(body, accentPref);
-                    UiPrefsStore.putString(act, "cc.ui", merged);
+                    UiPrefsStore.applyRemoteUiJsonIfUnchanged(act, merged, uiGenBefore);
                 });
             }
             postAccountState(tri.second(), tri.third());
         });
     }
 
-    void refreshAccountState() {
+    void onLanguageChanged() {
         if (destroyed) return;
-        io.execute(this::refreshAccountStateSync);
+        Runnable emit = () -> {
+            if (!destroyed && listener != null) {
+                listener.onAccountMenuStateChanged(loginMode, loggedIn, updateCount);
+            }
+        };
+        if (ui == null || Looper.myLooper() == Looper.getMainLooper()) emit.run();
+        else ui.post(emit);
+        refreshAccountState();
+    }
+
+    void refreshAccountState() {
+        if (!destroyed && refreshAccountHook != null) refreshAccountHook.run();
     }
 
     private void refreshAccountStateSync() {
@@ -190,23 +213,6 @@ final class NativeUiSyncHelper {
         });
     }
 
-    void saveNavPins(List<String> pins) {
-        if (destroyed || pins == null) return;
-        io.execute(() -> {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("navPins", pins);
-            DevBridgeClient.FetchResult r = DevBridgeClient.postJsonWithAutoRefresh(act, "/api/ui", payload, 8000);
-            if (r.ok()) {
-                try {
-                    Map<String, Object> cur = new LinkedHashMap<>(
-                        MiniJson.asObj(MiniJson.parse(UiPrefsStore.getUiJson(act))));
-                    cur.put("navPins", pins);
-                    UiPrefsStore.putString(act, "cc.ui", JsonWriter.stringify(cur));
-                } catch (RuntimeException ignored) { /* fallback ok */ }
-            }
-        });
-    }
-
     void confirmLogout(NativeTheme theme) {
         if (destroyed) return;
         ThemeCompactDialog.showConfirm(
@@ -216,7 +222,7 @@ final class NativeUiSyncHelper {
     }
 
     private void performLogout() {
-        io.execute(() -> {
+        submitIo(() -> {
             DevBridgeClient.FetchResult r = DevBridgeClient.postJsonWithAutoRefresh(act, "/api/login/logout", Map.of(), 15000);
             boolean ok = r.ok();
             String msg = "";
@@ -271,9 +277,6 @@ final class NativeUiSyncHelper {
         if (json == null || json.isEmpty()) return;
         try {
             Map<String, Object> m = MiniJson.asObj(MiniJson.parse(json));
-            if (m.containsKey("navPins") && m.get("navPins") instanceof List<?> raw) {
-                drawer.setNavPins(toStringList(raw));
-            }
             if (m.containsKey("topbar") && m.get("topbar") instanceof Map<?, ?>) {
                 applyTopbarObject(m.get("topbar"));
             }
@@ -283,9 +286,7 @@ final class NativeUiSyncHelper {
     }
 
     void applyUiChange(String key, Object val) {
-        if ("navPins".equals(key) && val instanceof List<?> raw) {
-            drawer.setNavPins(toStringList(raw));
-        } else if ("topbar".equals(key)) {
+        if ("topbar".equals(key)) {
             applyTopbarObject(val);
         } else if ("msgActs".equals(key)) {
             chatView.applyMsgActs(val);
@@ -318,7 +319,7 @@ final class NativeUiSyncHelper {
 
     void destroy() {
         destroyed = true;
-        ui.removeCallbacksAndMessages(null);
-        io.shutdownNow();
+        if (ui != null) ui.removeCallbacksAndMessages(null);
+        if (io != null) io.shutdownNow();
     }
 }

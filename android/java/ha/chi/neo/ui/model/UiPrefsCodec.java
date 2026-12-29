@@ -21,7 +21,7 @@ public final class UiPrefsCodec {
 
     public static final String DRAFT_KEY_PREFIX = "cc.draft:";
     public static final String VW_DRAFT_KEY_PREFIX = "cc.vw.draft.";
-    public static final List<String> DEFAULT_TOPBAR_ORDER = List.of("files", "term", "web", "palette", "new");
+    public static final List<String> DEFAULT_TOPBAR_ORDER = List.of("files", "term", "web", "new");
 
     public static final Set<String> ALLOWED_PREF_KEYS = Set.of(
         "ccapp.theme", "cc.ui", "ccapp.lang", "cc.profile",

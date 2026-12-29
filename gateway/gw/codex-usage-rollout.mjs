@@ -64,39 +64,33 @@ export function resolveCodexUsageModel(rawModel, providerId = "", explicitModel 
 
 // ── 2. L1 账单写入（优先使用 L2 注入 noteTokenDelta，未注入时原子写 ccapp-billing.json） ──
 
-let boundBillSink = null;
-let boundBillGetLastBatchId = null;
-let boundBillSetLastBatchId = null;
+let boundBillSink = null, boundBillGetLastBatchId = null, boundBillSetLastBatchId = null, boundBillFlush = null;
 
 export function bindCodexBillSink(sink, hooks = null) {
   if (sink === null) {
-    boundBillSink = null;
-    boundBillGetLastBatchId = null;
-    boundBillSetLastBatchId = null;
+    boundBillSink = boundBillGetLastBatchId = boundBillSetLastBatchId = boundBillFlush = null;
     return;
   }
   if (typeof sink === "function") {
     boundBillSink = sink;
     boundBillGetLastBatchId = typeof hooks?.getLastBatchId === "function" ? hooks.getLastBatchId : null;
     boundBillSetLastBatchId = typeof hooks?.setLastBatchId === "function" ? hooks.setLastBatchId : null;
+    boundBillFlush = typeof hooks?.flushBill === "function" ? hooks.flushBill : null;
     return;
   }
   if (isObj(sink)) {
-    const addFn = typeof sink.billAdd === "function"
-      ? sink.billAdd
-      : (typeof sink.noteTokenDelta === "function" ? sink.noteTokenDelta : null);
+    const addFn = typeof sink.billAdd === "function" ? sink.billAdd : (typeof sink.noteTokenDelta === "function" ? sink.noteTokenDelta : null);
     if (!addFn) throw new TypeError("codex bill sink object must provide billAdd or noteTokenDelta");
     boundBillSink = addFn;
-    boundBillGetLastBatchId = typeof sink.getLastBatchId === "function"
-      ? sink.getLastBatchId
-      : (typeof sink.getBillLastBrainBatchId === "function" ? sink.getBillLastBrainBatchId : null);
-    boundBillSetLastBatchId = typeof sink.setLastBatchId === "function"
-      ? sink.setLastBatchId
-      : (typeof sink.setBillLastBrainBatchId === "function" ? sink.setBillLastBrainBatchId : null);
+    boundBillGetLastBatchId = typeof sink.getLastBatchId === "function" ? sink.getLastBatchId : (typeof sink.getBillLastBrainBatchId === "function" ? sink.getBillLastBrainBatchId : null);
+    boundBillSetLastBatchId = typeof sink.setLastBatchId === "function" ? sink.setLastBatchId : (typeof sink.setBillLastBrainBatchId === "function" ? sink.setBillLastBrainBatchId : null);
+    boundBillFlush = typeof sink.flushBill === "function" ? sink.flushBill : null;
     return;
   }
   throw new TypeError("codex bill sink must be a function, sink object, or null");
 }
+
+export const flushBoundCodexBill = (force = false) => (typeof boundBillFlush === "function" ? Boolean(boundBillFlush(force)) : true);
 
 export function readBillLastBatchId() {
   if (typeof boundBillGetLastBatchId === "function") return String(boundBillGetLastBatchId() || "");
@@ -530,6 +524,11 @@ export async function runRolloutScanOrImport(st, opts, { markDirty, onRateLimits
         continue;
       }
       const needBill = step.lineStartOffset > cursor.maxBillOffset;
+      const allowUsage = inClearedWindow ? (cutoff <= 0 || step.tsMs < cutoff) : (step.lineStartOffset > cursor.maxUsageOffset);
+      if (!needBill && !allowUsage) {
+        if (step.totalAfter) lastTotalBeforeSkip = step.totalAfter;
+        continue;
+      }
       const plan = inClearedWindow
         ? { effStep: step, deductions: [] }
         : (needBill ? planMatchingReceipt(st, stepRawSid, stepRootSid, step) : { effStep: consumeMatchingReceipt(st, stepRawSid, stepRootSid, step, markDirty), deductions: [] });
@@ -544,7 +543,6 @@ export async function runRolloutScanOrImport(st, opts, { markDirty, onRateLimits
       const rawProv = activeProviderMap?.[stepRawSid] || activeProviderMap?.[stepRootSid] || step.providerId || ctx.providerId || defaultProvider || "";
       const pid = classifyCodexProvider(rawProv);
       const model = resolveCodexUsageModel(step.model || ctx.model || "codex", pid, activeModelMap?.[stepRawSid] || activeModelMap?.[stepRootSid] || "");
-      const allowUsage = inClearedWindow ? (cutoff <= 0 || step.tsMs < cutoff) : (step.lineStartOffset > cursor.maxUsageOffset);
       if (needBill) {
         const writable = canWriteCodexBill(customBillAdd);
         const billOk = writable && billAdd(pid, { i: effStep.totalIn, o: effStep.out, c: effStep.cache }, step.tsMs, { billAdd: customBillAdd });
@@ -571,8 +569,10 @@ export async function runRolloutScanOrImport(st, opts, { markDirty, onRateLimits
     const pausedCtx = Number.isFinite(firstSkippedOffset)
       ? { ...ctx, lastTotal: lastTotalBeforeSkip, ...(skippedStep ? { turnId: skippedStep.turnId || "", model: skippedStep.model || ctx.model, providerId: skippedStep.providerId || ctx.providerId } : {}) }
       : ctx;
-    const finalOff = Number.isFinite(firstSkippedOffset) ? Math.max(startOffset, firstSkippedOffset) : Math.max(cursor.offset, nextOffset);
-    updateCursorFromCtx(cursor, pausedCtx, finalOff, fstat, rawSid, isZst ? decompressedSize : 0);
+    const targetOff = Number.isFinite(firstSkippedOffset) ? Math.max(startOffset, firstSkippedOffset) : nextOffset;
+    if (targetOff >= cursor.offset) {
+      updateCursorFromCtx(cursor, pausedCtx, targetOff, fstat, rawSid, isZst ? decompressedSize : 0);
+    }
     markDirty();
   }
 

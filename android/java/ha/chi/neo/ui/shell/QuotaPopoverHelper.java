@@ -26,6 +26,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.SkinVisuals;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -144,7 +145,7 @@ public final class QuotaPopoverHelper {
         st.titleTv = makeTv(ctx, theme, "", 13.5f, theme.fg, true);
         st.titleTv.setMaxLines(1); st.titleTv.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(st.titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        st.refreshTv = makeTv(ctx, theme, NativeTheme.t("刷新"), 12f, theme.fg, false);
+        st.refreshTv = makeTv(ctx, theme, UiCopy.refresh(), 12f, theme.fg, false);
         st.refreshTv.setPadding(theme.dp(10), theme.dp(4), theme.dp(10), theme.dp(4));
         float ghostR = theme.dpF(rules.isSoftTonal() ? 999f : 8f);
         GradientDrawable refBg = roundRect(0x00000000, ghostR);
@@ -202,7 +203,7 @@ public final class QuotaPopoverHelper {
 
     static String resolveHeaderTitle(ContextUsageState usage, ComposerModels.QuotaBrief quota) {
         ComposerModels.QuotaBrief q = quota == null ? ComposerModels.QuotaBrief.EMPTY : quota;
-        if (!q.accountLabel().isEmpty()) return q.accountLabel();
+        if (!q.accountLabel().isEmpty()) return UiCopy.localizeQuotaAccountLabel(q.accountLabel());
         if (usage != null && usage.hasDisplayData() && !hasSubscriptionQuota(q)) return NativeTheme.t("当前上下文用量");
         return NativeTheme.isCodex() ? NativeTheme.t("ChatGPT 账户登录 (Codex)") : NativeTheme.t("Google Antigravity 订阅登录");
     }
@@ -245,7 +246,8 @@ public final class QuotaPopoverHelper {
         int count = Math.min(MAX_BUCKETS, rows.size());
         for (int i = 0; i < count; i++) addBucketRow(ctx, box, theme, rows.get(i), i == count - 1);
         if (count == 0 && st.quota.hasData()) {
-            addMutedLine(ctx, box, theme, st.quota.detail().isEmpty() ? st.quota.shortLabel() : st.quota.detail(), theme.fgSub, 4);
+            addMutedLine(ctx, box, theme, UiCopy.localizeQuotaSummary(
+                st.quota.detail().isEmpty() ? st.quota.shortLabel() : st.quota.detail()), theme.fgSub, 4);
         } else if (shouldShowEmptyQuotaNotice(st.usage, st.quota)) {
             addMutedLine(ctx, box, theme, NativeTheme.t("当前暂无额度或账本统计数据。"), theme.fgMuted, 2);
         }
@@ -297,7 +299,8 @@ public final class QuotaPopoverHelper {
 
     private static void addBucketRow(Context ctx, LinearLayout box, NativeTheme theme, ComposerModels.QuotaBucket b, boolean last) {
         LinearLayout row = hRow(ctx);
-        TextView lbl = makeTv(ctx, theme, b.label().isEmpty() ? b.key() : b.label(), 12f, theme.fg, false);
+        TextView lbl = makeTv(ctx, theme,
+            b.label().isEmpty() ? b.key() : UiCopy.localizeQuotaBucketLabel(b.label()), 12f, theme.fg, false);
         lbl.setMaxLines(1); lbl.setEllipsize(TextUtils.TruncateAt.END); lbl.setMinWidth(theme.dp(52));
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

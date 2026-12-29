@@ -361,6 +361,7 @@ public final class ComposerView extends LinearLayout {
 
     public void updatePermMode(String mode) { metaBar.updatePermMode(mode); }
     public void updatePermMode(String mode, boolean noGuard) { metaBar.updatePermMode(mode, noGuard); }
+    public void invalidateSlashCache() { completionCtrl.invalidateSlashCache(); }
     public boolean hasOverlaysOpen() { return completionCtrl.isOpen(); }
     public boolean dismissOverlaysIfOpen() {
         ComposerAttachMenuHelper.cancelPendingPopupShow();
@@ -371,8 +372,7 @@ public final class ComposerView extends LinearLayout {
         if (nextTheme == null || nextTheme == lastTheme) return;
         this.theme = nextTheme; this.lastTheme = nextTheme;
         setBackgroundColor(theme.bg);
-        boolean showTopBorder = theme.tokens.rules.showComposerTopBorder();
-        ComposerLayoutHelper.applyTopDivider(topDivider, theme, showTopBorder);
+        ComposerLayoutHelper.applyTopDivider(topDivider, theme, false);
         if (getWidth() > 0) updateInnerPadding();
         stripsView.setTheme(theme);
         completionView.applyTheme(theme);

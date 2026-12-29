@@ -16,6 +16,7 @@ import {
   acquireCodexInstallLock,
   acquireGenerationLease,
   codexCurrentPathFile,
+  codexDlCacheDir,
   codexInstallDir,
   codexLastHealthyPath,
   codexLockFile,
@@ -65,6 +66,8 @@ import {
   estimateInstallRequiredBytes,
   fetchCodexManifest,
   getAvailableDiskBytes,
+  inspectReusablePartBytes,
+  loadLocalCodexManifest,
   makeInstallErr,
   parseAndVerifyCodexManifest,
   preflightInstallSpace,
@@ -84,6 +87,7 @@ export {
   canonicalManifestPayload,
   codexBinaryPath,
   codexCurrentPathFile,
+  codexDlCacheDir,
   codexInstallDir,
   codexLockFile,
   codexSealStillValid,
@@ -95,9 +99,11 @@ export {
   fetchCodexManifest,
   getAvailableDiskBytes,
   inspectLegacyCodexLayout,
+  inspectReusablePartBytes,
   isCodexInstalled,
   isValidGenerationId,
   listActiveLeases,
+  loadLocalCodexManifest,
   parseAndVerifyCodexManifest,
   preflightInstallSpace,
   readCodexInstallState,
@@ -293,8 +299,10 @@ export async function installCodexBinary(opts = {}) {
   const stagingOpDir = path.join(codexStagingDir(opts), operationId);
 
   try {
-    opts.onStage?.("manifest", { operationId });
-    const manifest = opts.manifest || await fetchCodexManifest(opts);
+    const localDir = typeof opts.localDir === "string" && opts.localDir.trim() ? opts.localDir.trim() : "";
+    opts.onStage?.("manifest", { operationId, local: Boolean(localDir) });
+    const localSrc = localDir ? await loadLocalCodexManifest(localDir, opts) : null;
+    const manifest = localSrc ? localSrc.manifest : (opts.manifest || await fetchCodexManifest(opts));
     const generationId = computeGenerationId(manifest);
     const oldPtr = readCurrentGenerationPointer(opts);
     const oldGenId = oldPtr.ok ? oldPtr.generationId : "";
@@ -312,26 +320,54 @@ export async function installCodexBinary(opts = {}) {
       }
     }
 
-    // 空间增量预检：空间不足直接报错，绝不删旧代换空间
-    preflightInstallSpace(opts, { sizeZst: manifest.sizeZst || 0, sizeBin: manifest.sizeBin || 0, reusablePartBytes: 0 });
-    fs.mkdirSync(stagingOpDir, { recursive: true });
-    writeTx(opts, { operationId, engine: "codex", oldId: oldGenId, nextId: generationId, phase: "staging", expectedDigest: manifest.sha256Bin, createdAt: Date.now(), lastError: "" });
+    let srcZstPath = "";
+    let dl;
+    if (localSrc) {
+      preflightInstallSpace(opts, { sizeZst: 0, sizeBin: manifest.sizeBin || Math.ceil(localSrc.bytesZst * 3), reusablePartBytes: 0 });
+      fs.mkdirSync(stagingOpDir, { recursive: true });
+      writeTx(opts, { operationId, engine: "codex", oldId: oldGenId, nextId: generationId, phase: "staging", expectedDigest: manifest.sha256Bin, createdAt: Date.now(), lastError: "" });
+      srcZstPath = localSrc.zstPath;
+      dl = { path: srcZstPath, bytes: localSrc.bytesZst, mode: "local", chunks: 0, retries: 0 };
+    } else {
+      // 持久化下载缓存放到 dl-cache/<genId前16位>/，跨重试保留 .part 断点续传（绝不因 staging 清理归零）
+      const cachedZst = path.join(codexDlCacheDir(opts), generationId.slice(0, 16), manifest.asset);
+      const reusable = inspectReusablePartBytes(cachedZst, manifest.sha256Zst);
+      // 空间增量预检：空间不足直接报错，绝不删旧代换空间
+      preflightInstallSpace(opts, { sizeZst: manifest.sizeZst || 0, sizeBin: manifest.sizeBin || 0, reusablePartBytes: reusable });
+      fs.mkdirSync(stagingOpDir, { recursive: true });
+      writeTx(opts, { operationId, engine: "codex", oldId: oldGenId, nextId: generationId, phase: "staging", expectedDigest: manifest.sha256Bin, createdAt: Date.now(), lastError: "" });
+      let cachedComplete = null;
+      try {
+        const cst = fs.lstatSync(cachedZst);
+        if (!cst.isSymbolicLink() && cst.isFile() && cst.size > 0 && (!manifest.sizeZst || cst.size === manifest.sizeZst)) cachedComplete = cst.size;
+      } catch { /* 无已下完的完整缓存 */ }
+      if (cachedComplete !== null) {
+        opts.onProgress?.({ received: cachedComplete, total: cachedComplete, mode: "resumed" });
+        dl = { path: cachedZst, bytes: cachedComplete, mode: "resumed", chunks: 0, retries: 0 };
+      } else {
+        opts.onStage?.("download", { operationId, version: manifest.version, asset: manifest.asset, sizeZst: manifest.sizeZst });
+        dl = await downloadChunkedWithResume(manifest.url, cachedZst, {
+          ...opts, expectedSha256: manifest.sha256Zst, expectedLength: manifest.sizeZst || 0,
+        });
+      }
+      srcZstPath = cachedZst;
+      preflightInstallSpace(opts, { sizeZst: 0, sizeBin: manifest.sizeBin || Math.ceil(dl.bytes * 3), reusablePartBytes: 0 });
+    }
 
-    const stagingZst = path.join(stagingOpDir, manifest.asset);
-    opts.onStage?.("download", { operationId, version: manifest.version, asset: manifest.asset, sizeZst: manifest.sizeZst });
-    const dl = await downloadChunkedWithResume(manifest.url, stagingZst, {
-      ...opts,
-      expectedSha256: manifest.sha256Zst,
-      expectedLength: manifest.sizeZst || 0,
-    });
-
-    preflightInstallSpace(opts, { sizeZst: 0, sizeBin: manifest.sizeBin || Math.ceil(dl.bytes * 3), reusablePartBytes: 0 });
     opts.onStage?.("decompress", { operationId, version: manifest.version, bytesZst: dl.bytes });
     const stagedBin = path.join(stagingOpDir, "codex.bin");
-    const ext = await decompressZstdWithDualSha256(stagingZst, stagedBin, {
-      sha256Zst: manifest.sha256Zst, sha256Bin: manifest.sha256Bin,
-      maxBytesZst: manifest.sizeZst || 0, maxBytesBin: manifest.sizeBin || 0,
-    }, opts);
+    let ext;
+    try {
+      ext = await decompressZstdWithDualSha256(srcZstPath, stagedBin, {
+        sha256Zst: manifest.sha256Zst, sha256Bin: manifest.sha256Bin,
+        maxBytesZst: manifest.sizeZst || 0, maxBytesBin: manifest.sizeBin || 0,
+      }, opts);
+    } catch (err) {
+      if (!localSrc && (err?.code === "ERR_SHA256_MISMATCH" || err?.code === "ERR_SIZE_LIMIT_EXCEEDED")) {
+        try { fs.rmSync(srcZstPath, { force: true }); } catch { /* 清理损坏下载缓存以便下次重试重下 */ }
+      }
+      throw err;
+    }
 
     const mat = materializeGenerationDir(opts, generationId, stagedBin, manifest, ext);
     writeTx(opts, { operationId, engine: "codex", oldId: oldGenId, nextId: generationId, phase: "candidate_ready", expectedDigest: manifest.sha256Bin, createdAt: Date.now(), lastError: "" });
@@ -387,6 +423,9 @@ export async function installCodexBinary(opts = {}) {
     writeTx(opts, { operationId, engine: "codex", oldId: oldGenId, nextId: generationId, phase: "committed", expectedDigest: manifest.sha256Bin, createdAt: Date.now(), lastError: "" });
     invalidateCodexSealCache();
     gcCodexGenerations(opts);
+    if (opts.keepArchive !== true) {
+      try { fs.rmSync(codexDlCacheDir(opts), { recursive: true, force: true }); } catch { /* 清理已完成下载缓存忽略 */ }
+    }
     opts.onStage?.("done", { operationId, version: manifest.version, generationId, binPath: effectiveBinPath });
     log(`[install-codex] Codex ${manifest.version} 分代提交完成 (${generationId.slice(0, 12)}, ${dl.mode}, ${ext.bytesBin} B)`);
     return {
@@ -532,6 +571,7 @@ async function performUninstallLocked(opts = {}) {
   try { fs.rmSync(path.join(codexInstallDir(opts), "bin", "codex"), { force: true }); } catch { /* 清理旧平铺二进制忽略 */ }
   try { fs.rmSync(codexStatePath(opts), { force: true }); } catch { /* 清理旧安装记录忽略 */ }
   try { fs.rmSync(codexLastHealthyPath(opts), { force: true }); } catch { /* 清理健康记录忽略 */ }
+  try { fs.rmSync(codexDlCacheDir(opts), { recursive: true, force: true }); } catch { /* 清理下载缓存忽略 */ }
   try { fs.rmSync(codexUninstallIntentPath(opts), { force: true }); } catch { /* 完成卸载后清理意图文件 */ }
   invalidateCodexSealCache();
 }

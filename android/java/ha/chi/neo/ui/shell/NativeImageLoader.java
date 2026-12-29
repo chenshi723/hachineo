@@ -195,12 +195,12 @@ public final class NativeImageLoader implements ImageFetcher {
         final String cleanUrl = url == null ? "" : url;
         String src = !cleanPath.isEmpty() ? cleanPath : cleanUrl;
         if (src.isEmpty()) {
-            callback.onError("空图片路径");
+            callback.onError(NativeHostBridge.t("空图片路径"));
             return;
         }
         if (cleanPath.isEmpty()) {
             if (!isSafeExternalImageUrl(cleanUrl)) {
-                callback.onError("已拦截不安全的外链图片");
+                callback.onError(NativeHostBridge.t("已拦截不安全的外链图片"));
                 return;
             }
             if (!extImgAuto && !allowedExternalUrls.contains(cleanUrl)) {
@@ -249,7 +249,7 @@ public final class NativeImageLoader implements ImageFetcher {
             if (!closed && dropped != null && !dropped.isEmpty()) {
                 ui.post(() -> {
                     if (closed) return;
-                    for (Callback cb : dropped) cb.onError("图片加载已取消");
+                    for (Callback cb : dropped) cb.onError(NativeHostBridge.t("图片加载已取消"));
                 });
             }
         }
@@ -263,12 +263,12 @@ public final class NativeImageLoader implements ImageFetcher {
             ? NativeChatClient.fetchLocalImage(appCtx, path, MAX_LOCAL_IMAGE_BYTES)
             : fetchExternalImageBytes(url);
         if (!res.ok() || res.data() == null || res.data().length == 0) {
-            errMsg = res.error() == null ? "读取失败" : res.error();
+            errMsg = res.error() == null ? NativeHostBridge.t("读取失败") : res.error();
         } else {
             String[] errOut = new String[1];
             resultBmp = decodeSampled(res.data(), rw, rh, errOut);
             if (resultBmp == null) {
-                errMsg = errOut[0] != null ? errOut[0] : "不支持的图片格式";
+                errMsg = errOut[0] != null ? errOut[0] : NativeHostBridge.t("不支持的图片格式");
             }
         }
 
@@ -287,7 +287,7 @@ public final class NativeImageLoader implements ImageFetcher {
         if (closed || waiters == null || waiters.isEmpty()) return;
 
         final Bitmap finalBmp = resultBmp;
-        final String finalErr = errMsg != null ? errMsg : "解码失败";
+        final String finalErr = errMsg != null ? errMsg : NativeHostBridge.t("解码失败");
         ui.post(() -> {
             if (closed) return;
             for (Callback cb : waiters) {
@@ -311,17 +311,17 @@ public final class NativeImageLoader implements ImageFetcher {
         String cur = initialUrl;
         for (int hop = 0; hop <= MAX_EXT_REDIRECTS; hop++) {
             if (!isSafeExternalImageUrl(cur)) {
-                return new NativeChatClient.BytesResult(false, null, 403, "已拦截不安全的外链图片");
+                return new NativeChatClient.BytesResult(false, null, 403, NativeHostBridge.t("已拦截不安全的外链图片"));
             }
             HttpURLConnection conn = null;
             try {
                 URI uri = new URI(cur);
                 InetAddress[] resolved = InetAddress.getAllByName(uri.getHost());
                 if (resolved == null || resolved.length == 0) {
-                    return new NativeChatClient.BytesResult(false, null, 0, "域名解析失败");
+                    return new NativeChatClient.BytesResult(false, null, 0, NativeHostBridge.t("域名解析失败"));
                 }
                 for (InetAddress a : resolved) {
-                    if (isUnsafeAddress(a)) return new NativeChatClient.BytesResult(false, null, 403, "已拦截私网地址");
+                    if (isUnsafeAddress(a)) return new NativeChatClient.BytesResult(false, null, 403, NativeHostBridge.t("已拦截私网地址"));
                 }
                 conn = (HttpURLConnection) new URL(cur).openConnection();
                 conn.setInstanceFollowRedirects(false);
@@ -332,13 +332,13 @@ public final class NativeImageLoader implements ImageFetcher {
                 int code = conn.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = conn.getHeaderField("Location");
-                    if (loc == null || loc.isEmpty()) return new NativeChatClient.BytesResult(false, null, code, "重定向地址为空");
+                    if (loc == null || loc.isEmpty()) return new NativeChatClient.BytesResult(false, null, code, NativeHostBridge.t("重定向地址为空"));
                     cur = uri.resolve(loc).toString();
                     continue;
                 }
                 if (code != 200) return new NativeChatClient.BytesResult(false, null, code, "HTTP " + code);
                 if (conn.getContentLengthLong() > MAX_IMAGE_BYTES) {
-                    return new NativeChatClient.BytesResult(false, null, 413, "图片体积超过 12 MB 上限");
+                    return new NativeChatClient.BytesResult(false, null, 413, NativeHostBridge.t("图片体积超过 12 MB 上限"));
                 }
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
@@ -346,20 +346,20 @@ public final class NativeImageLoader implements ImageFetcher {
                 try (InputStream in = conn.getInputStream()) {
                     for (int n; (n = in.read(buf)) > 0; ) {
                         total += n;
-                        if (total > MAX_IMAGE_BYTES) return new NativeChatClient.BytesResult(false, null, 413, "图片体积超过 12 MB 上限");
+                        if (total > MAX_IMAGE_BYTES) return new NativeChatClient.BytesResult(false, null, 413, NativeHostBridge.t("图片体积超过 12 MB 上限"));
                         out.write(buf, 0, n);
                     }
                 }
                 return new NativeChatClient.BytesResult(true, out.toByteArray(), 200, null);
             } catch (IOException e) {
-                return new NativeChatClient.BytesResult(false, null, 0, e.getMessage() == null ? "读取失败" : e.getMessage());
+                return new NativeChatClient.BytesResult(false, null, 0, e.getMessage() == null ? NativeHostBridge.t("读取失败") : e.getMessage());
             } catch (Exception e) {
-                return new NativeChatClient.BytesResult(false, null, 0, "无效的外链地址");
+                return new NativeChatClient.BytesResult(false, null, 0, NativeHostBridge.t("无效的外链地址"));
             } finally {
                 if (conn != null) conn.disconnect();
             }
         }
-        return new NativeChatClient.BytesResult(false, null, 310, "外链重定向次数过多");
+        return new NativeChatClient.BytesResult(false, null, 310, NativeHostBridge.t("外链重定向次数过多"));
     }
 
     public static Bitmap.Config preferredBitmapConfig() {
@@ -404,16 +404,16 @@ public final class NativeImageLoader implements ImageFetcher {
             Bitmap dec28 = NativeHostBridge.decodeBitmapBytes(data, reqW, reqH, preferredBitmapConfig() == Bitmap.Config.RGB_565);
             if (dec28 != null) return dec28;
         } catch (IllegalArgumentException oversized) {
-            if (errOut != null && errOut.length > 0) errOut[0] = "图片尺寸超出上限"; return null;
+            if (errOut != null && errOut.length > 0) errOut[0] = NativeHostBridge.t("图片尺寸超出上限"); return null;
         } catch (OutOfMemoryError oom) {
-            if (errOut != null && errOut.length > 0) errOut[0] = "图片内存不足"; return null;
+            if (errOut != null && errOut.length > 0) errOut[0] = NativeHostBridge.t("图片内存不足"); return null;
         }
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, opts);
         if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
         if (opts.outWidth > 32768 || opts.outHeight > 32768 || (long) opts.outWidth * (long) opts.outHeight > 120_000_000L) {
-            if (errOut != null && errOut.length > 0) errOut[0] = "图片尺寸超出上限"; return null;
+            if (errOut != null && errOut.length > 0) errOut[0] = NativeHostBridge.t("图片尺寸超出上限"); return null;
         }
         int[] target = computeScaledDimensions(opts.outWidth, opts.outHeight, reqW, reqH);
         int targetW = target[0], targetH = target[1];
@@ -424,7 +424,7 @@ public final class NativeImageLoader implements ImageFetcher {
         try {
             bmp = BitmapFactory.decodeByteArray(data, 0, data.length, dec);
         } catch (OutOfMemoryError oom) {
-            if (errOut != null && errOut.length > 0) errOut[0] = "图片内存不足";
+            if (errOut != null && errOut.length > 0) errOut[0] = NativeHostBridge.t("图片内存不足");
             return null;
         }
         if (bmp == null) return null;
@@ -438,7 +438,7 @@ public final class NativeImageLoader implements ImageFetcher {
                     if (scaled != null && scaled != bmp) { bmp.recycle(); bmp = scaled; }
                 } catch (OutOfMemoryError oom) {
                     bmp.recycle();
-                    if (errOut != null && errOut.length > 0) errOut[0] = "图片内存不足";
+                    if (errOut != null && errOut.length > 0) errOut[0] = NativeHostBridge.t("图片内存不足");
                     return null;
                 }
             }

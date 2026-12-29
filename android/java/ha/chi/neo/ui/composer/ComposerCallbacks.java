@@ -18,7 +18,6 @@ public interface ComposerCallbacks {
     void onAbortRun();
     void onPickFiles();
     void onTakePhoto();
-    void onTakeScreenshot();
     void onQuickAllowPerm(String permId);
     void onBatchAllowPerms(List<String> permIds);
     void onJumpToPerm(String permId);
@@ -36,12 +35,12 @@ public interface ComposerCallbacks {
     void onQueryFiles(String dir, String query, Consumer<ComposerCodec.FilesPage> onLoaded);
     void onOpenQuotaHint();
     default void onNewSession() {}
-    default void onOpenCapabilities() {}
+    default void onOpenExtensionsTools() {}
+    default void onOpenExtensionsCommands() { onOpenExtensionsTools(); }
     default void onOpenUsagePage() { onOpenQuotaHint(); }
     default boolean onBrowseFiles() { return false; }
     default void onPreviewAttachment(ComposerModels.AttachmentItem att) {}
     default boolean onLoadAttachmentThumb(String path, int reqPx, Consumer<Bitmap> onLoaded) { return false; }
-    default void onTakeScreenshotDelayed(int delaySec) {}
     default void onProjectClick() {}
     default void onReceiveContentUris(List<Uri> uris) {}
 }

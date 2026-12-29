@@ -515,7 +515,7 @@ function normCmd(s, cli = false) {
         return /^[\x20-\x7e]{4,}$/.test(d) ? d : m;
       } catch { return m; }
     });
-  } catch {}
+  } catch { /* base64 解码探测失败时保留原命令文本继续规则扫描 */ }
   t = t.replace(/\\x([0-9a-fA-F]{2})/g, (m, h) => { const c = String.fromCharCode(parseInt(h, 16)); return c >= " " && c <= "~" ? c : m; });
   // 先于 normShell 拆 $(echo ...)：保证未引用的 $(echo "--mode auto") 按真实 bash 语义做分词。
   t = t.replace(/\$[ \t]{0,4}\([ \t]{0,4}echo[ \t]{1,4}(?:-n[ \t]{1,4})?(?:"([^"\r\n]{1,256})"|'([^'\r\n]{1,256})'|([^'")\r\n]{1,256}))[ \t]{0,4}\)/g, (_, a, b, c) => a ?? b ?? c);

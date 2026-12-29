@@ -20,7 +20,6 @@ import ha.chi.neo.ui.model.ParagraphBlock;
 import ha.chi.neo.ui.model.PermCardBlock;
 import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.model.ProviderKeyFormRules;
-import ha.chi.neo.ui.model.SchedModels;
 import ha.chi.neo.ui.model.SettingsDeviceModels;
 import ha.chi.neo.ui.model.SettingsEnvelope;
 import ha.chi.neo.ui.model.SettingsProviderModels;
@@ -612,19 +611,6 @@ public final class SharedContractManifestTest {
                     "set-03 display mode " + ds.mode());
             }
             receipt.add("set-03-unknown-context-window");
-        }
-
-        // set-04: sched fx:null -> fxRate=0.0 & USD formatting
-        {
-            Map<String, Object> v = byId.get("set-04-sched-fx-null");
-            Map<String, Object> in = MiniJson.asObj(v.get("input"));
-            Map<String, Object> exp = MiniJson.asObj(v.get("expected"));
-            SchedModels.SchedList list = SchedModels.parseSchedList(JsonWriter.stringify(in.get("schedListPayload")));
-            check(list.fxRate() == 0.0, "set-04 fx:null parses to fxRate=0.0");
-            double usd = ((Number) in.get("sampleUsd")).doubleValue();
-            check(MiniJson.str(exp, "formattedZhCost", "").equals(SchedModels.formatCost(usd, list.fxRate(), true)),
-                "set-04 formatCost falls back to USD");
-            receipt.add("set-04-sched-fx-null");
         }
 
         // set-05: maxConcurrency omitted vs explicit blank clear vs range & allowWorkflow absent

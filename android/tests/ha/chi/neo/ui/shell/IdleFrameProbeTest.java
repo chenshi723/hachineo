@@ -15,6 +15,19 @@ public final class IdleFrameProbeTest {
             throw new AssertionError(caller);
         var async = IdleFrameProbe.callerFrames(new StackTraceElement[]{frame("android.view.ViewRootImpl$InvalidateOnAnimationRunnable", "run")});
         if (!async.get(0).contains("InvalidateOnAnimationRunnable")) throw new AssertionError("unattributed delivery must remain visible");
+        // 显式宿主类前缀（R8 / 重命名安全）：匹配到的宿主钩子帧跳过，非宿主同名方法帧保留
+        var renamedStack = new StackTraceElement[] {
+            frame(IdleFrameProbe.class.getName() + "$Phase", "record"),
+            frame("a.b.RenamedHost$1", "requestLayout"),
+            frame("com.example.RealWidget", "requestLayout"),
+            frame("android.view.View", "draw"),
+        };
+        var explicit = IdleFrameProbe.callerFrames(renamedStack, "a.b.RenamedHost");
+        if (!explicit.equals(List.of("com.example.RealWidget.requestLayout:11", "android.view.View.draw:11")))
+            throw new AssertionError("explicit host prefix filtering failed: " + explicit);
+        var withPrefix = new IdleFrameProbe(NativePerfBench.class.getName());
+        withPrefix.stop(false);
+        if (withPrefix.armedEver() || withPrefix.idleDraws() != 0) throw new AssertionError("prefixed probe not armed");
         var empty = new IdleFrameProbe();
         empty.stop(false);
         if (empty.armedEver() || empty.idleDraws() != 0 || !Boolean.FALSE.equals(empty.report().get("complete")))

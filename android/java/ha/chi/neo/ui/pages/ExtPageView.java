@@ -14,10 +14,14 @@ import android.widget.TextView;
 
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.ExtCoreModels;
+import ha.chi.neo.ui.model.ExtLifecyclePolicy;
+import ha.chi.neo.ui.model.NativeStreamEvent;
 import ha.chi.neo.ui.net.NativeExtClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiColorTokens;
 import ha.chi.neo.ui.theme.UiMotion;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -30,20 +34,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
-/** 原生「扩展」整页（模块 / 组件 + GitHub 设备码 / 插件 / 指令 / 技能 / MCP；统一协调轮询暂停与销毁）。 */
+/** 原生「扩展」整页（模块 / 组件 + GitHub 设备码 / 插件 / 指令 / 技能 / MCP / 工具 / 子代理）。 */
 public final class ExtPageView extends FrameLayout implements CenterPageView {
     static final int MP = ExtPageHelper.MP;
     static final int WC = ExtPageHelper.WC;
-    private static final String[] SEC_IDS = { "mod", "comp", "gh", "plugin", "ucmd", "skill", "mcp" };
+    private static final String[] SEC_IDS = { "mod", "comp", "gh", "plugin", "ucmd", "skill", "mcp", "tool", "agent" };
 
     final Context appCtx;
     final CenterPageHost host;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newFixedThreadPool(3, r -> {
-        Thread th = new Thread(r, "hachineo-ext-page");
-        th.setDaemon(true);
-        return th;
-    });
+    private final ExecutorService loadIo = Executors.newFixedThreadPool(3, r -> { Thread th = new Thread(r, "hachineo-ext-load"); th.setDaemon(true); return th; });
+    private final ExecutorService actionIo = Executors.newFixedThreadPool(2, r -> { Thread th = new Thread(r, "hachineo-ext-act"); th.setDaemon(true); return th; });
     private final Map<String, Runnable> polls = new HashMap<>();
     private final PageShellKit.SubnavStrip subnav;
     private final View topDivider;
@@ -55,21 +56,24 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
     private final ExtPageHelper.WrapRow storageLegend;
     private final TextView nextTurnTip;
     private final PageShellKit.SectionHeader skillHeader;
+    private final PageShellKit.BannerView skillStaleBanner;
     private final PageShellKit.FilterChipStrip skillFilterStrip;
     private final PageShellKit.CardList skillList;
     private final ExtModulesComponentsSection modCompSec;
     private final ExtPluginsSkillsHelper.PluginsSection pluginsSec;
     private final ExtMcpCmdsSection mcpCmdsSec;
-    private final View[] secViews = new View[7];
-    private final int[] secTops = new int[7];
+    private final ExtCapabilitiesSection capsSec;
+    private final View[] secViews = new View[9];
+    private final int[] secTops = new int[9];
     private final Set<String> skillBusy = new HashSet<>();
+    private final ExtLifecyclePolicy.RevisionListState<ExtCoreModels.SkillItem> skillState = new ExtLifecyclePolicy.RevisionListState<>();
+    private final ExtLifecyclePolicy.DialogInteractionGate dialogGate = new ExtLifecyclePolicy.DialogInteractionGate();
+    private final ExtLifecyclePolicy.DirtySectionTracker dirtyTracker = new ExtLifecyclePolicy.DirtySectionTracker();
     NativeTheme theme;
     boolean visible, destroyed, paused;
     private boolean layoutHooked, skillImporting, winVisible = true;
-    private int insetL, insetT, insetR, insetB, skillSeq;
-    private String activeSubId = "", pinSubId = "", pendingSub = "";
-    private String skillFilter = "", skillErr = "", skillRev = "";
-    private List<ExtCoreModels.SkillItem> skills = List.of();
+    private int insetL, insetT, insetR, insetB;
+    private String activeSubId = "", pinSubId = "", pendingSub = "", skillFilter = "";
     private List<PageShellKit.SubnavStrip.TabSpec> lastTabs = List.of();
     private List<PageShellKit.FilterChipStrip.ChipSpec> lastSkillChips = List.of();
     private FormControlsKit.GoldenDialog activeDialog;
@@ -78,28 +82,14 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
 
     private void onPostLayout(View v) {
         if (destroyed || !layoutHooked) return;
-        v.removeOnLayoutChangeListener(postLayoutHook);
-        layoutHooked = false;
-        if (visible && !pendingSub.isEmpty() && isAnchorVisible(pendingSub)) {
-            String target = pendingSub;
-            pendingSub = "";
-            scrollToAnchor(target, false);
-        } else {
-            updateScrollSpy();
-        }
+        v.removeOnLayoutChangeListener(postLayoutHook); layoutHooked = false;
+        if (visible && !pendingSub.isEmpty() && isAnchorVisible(pendingSub)) { String target = pendingSub; pendingSub = ""; scrollToAnchor(target, false); }
+        else updateScrollSpy();
     }
 
     private final class SpyScrollView extends ScrollView {
         SpyScrollView(Context ctx) { super(ctx); }
-
-        private void clearPin(MotionEvent ev) {
-            int a = ev.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) {
-                pinSubId = "";
-                pendingSub = "";
-            }
-        }
-
+        private void clearPin(MotionEvent ev) { int a = ev.getActionMasked(); if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) { pinSubId = ""; pendingSub = ""; } }
         @Override public boolean onInterceptTouchEvent(MotionEvent ev) { clearPin(ev); return super.onInterceptTouchEvent(ev); }
         @Override public boolean onTouchEvent(MotionEvent ev) { clearPin(ev); return super.onTouchEvent(ev); }
     }
@@ -151,16 +141,22 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
         body.addView(mcpCmdsSec.commandsRoot(), new LinearLayout.LayoutParams(MP, WC));
 
         skillRoot = ExtPageHelper.vBox(ctx);
-        skillHeader = new PageShellKit.SectionHeader(ctx, theme, "ic_spark", 0xFF3D7A2A, "", null);
+        skillHeader = new PageShellKit.SectionHeader(ctx, theme, "ic_spark", UiColorTokens.CAT_GREEN, "", null);
+        skillStaleBanner = new PageShellKit.BannerView(ctx, theme, "warn", "");
+        skillStaleBanner.setVisibility(GONE);
         skillFilterStrip = new PageShellKit.FilterChipStrip(ctx, theme);
         skillFilterStrip.setVisibility(GONE);
         skillFilterStrip.setOnSelect(id -> { skillFilter = id; renderSkills(); });
         skillList = new PageShellKit.CardList(ctx, theme);
         skillRoot.addView(skillHeader);
+        skillRoot.addView(skillStaleBanner, ExtPageHelper.llp(MP, WC, 0, 0, 0, theme.dp(8)));
         skillRoot.addView(skillFilterStrip, ExtPageHelper.llp(MP, WC, 0, 0, 0, theme.dp(10)));
         skillRoot.addView(skillList, new LinearLayout.LayoutParams(MP, WC));
         body.addView(skillRoot, new LinearLayout.LayoutParams(MP, WC));
         body.addView(mcpCmdsSec.mcpRoot(), new LinearLayout.LayoutParams(MP, WC));
+        capsSec = new ExtCapabilitiesSection(ctx, theme, this);
+        body.addView(capsSec.toolsRoot(), new LinearLayout.LayoutParams(MP, WC));
+        body.addView(capsSec.agentsRoot(), new LinearLayout.LayoutParams(MP, WC));
 
         secViews[0] = modCompSec.modulesRoot();
         secViews[1] = modCompSec.componentsRoot();
@@ -169,6 +165,8 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
         secViews[4] = mcpCmdsSec.commandsRoot();
         secViews[5] = skillRoot;
         secViews[6] = mcpCmdsSec.mcpRoot();
+        secViews[7] = capsSec.toolsRoot();
+        secViews[8] = capsSec.agentsRoot();
         syncStaticCopy();
         applyTheme(theme);
     }
@@ -178,36 +176,28 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
 
     @Override public boolean onBackPressed() {
         if (mcpCmdsSec.onBackPressed()) return true;
-        if (activeDialog != null && activeDialog.isShowing()) {
-            dismissDialog();
-            return true;
-        }
+        if (activeDialog != null && activeDialog.isShowing()) { dismissDialog(); return true; }
         return false;
     }
 
     @Override public void onPause() { paused = true; cancelAllPolls(); }
     @Override public void onResume() { paused = false; if (visible && !destroyed) loadAll(); }
-
     @Override protected void onWindowVisibilityChanged(int visibility) {
-        super.onWindowVisibilityChanged(visibility);
-        winVisible = (visibility == VISIBLE);
-        if (!winVisible) cancelAllPolls();
-        else if (visible && !destroyed && !paused) modCompSec.resumeActivePolls();
+        super.onWindowVisibilityChanged(visibility); winVisible = (visibility == VISIBLE);
+        if (!winVisible) cancelAllPolls(); else if (visible && !destroyed && !paused) modCompSec.resumeActivePolls();
     }
-
     @Override public void onEnter(String sub) {
         if (destroyed) return;
-        visible = true; paused = false;
-        pendingSub = ExtPageHelper.normalizeAnchor(sub);
-        syncSummaryAndChrome(); loadAll();
+        visible = true; paused = false; pendingSub = ExtPageHelper.normalizeAnchor(sub);
+        dirtyTracker.drainOnEnter(); syncSummaryAndChrome(); loadAll();
+    }
+    @Override public void onLeave() {
+        visible = false; paused = false; pendingSub = ""; cancelAllPolls();
+        skillState.invalidateLoads(); dialogGate.onLeave();
+        pluginsSec.onLeave(); modCompSec.onLeave(); mcpCmdsSec.onLeave(); capsSec.onLeave(); dismissDialog();
     }
 
-    @Override public void onLeave() {
-        visible = false; paused = false; pendingSub = "";
-        cancelAllPolls(); skillSeq++;
-        pluginsSec.onLeave(); modCompSec.onLeave(); mcpCmdsSec.onLeave();
-        dismissDialog();
-    }
+    @Override public void onStreamEvent(NativeStreamEvent event) { capsSec.onStreamEvent(event); }
 
     @Override public void applyTheme(NativeTheme next) {
         if (destroyed || next == null) return;
@@ -220,9 +210,9 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
         pageWrap.applyTheme(next);
         PageShellKit.applyCardChrome(storageBox, next, storageBg, 14, 12);
         ExtPageHelper.styleTv(nextTurnTip, next, 12.5f, false, next.tokens.fg3Decor);
-        skillHeader.setIcon("ic_spark", 0xFF3D7A2A); skillHeader.applyTheme(next);
-        skillFilterStrip.applyTheme(next); skillList.applyTheme(next);
-        pluginsSec.applyTheme(next); modCompSec.applyTheme(next); mcpCmdsSec.applyTheme(next);
+        skillHeader.setIcon("ic_spark", UiColorTokens.CAT_GREEN); skillHeader.applyTheme(next);
+        skillStaleBanner.applyTheme(next); skillFilterStrip.applyTheme(next); skillList.applyTheme(next);
+        pluginsSec.applyTheme(next); modCompSec.applyTheme(next); mcpCmdsSec.applyTheme(next); capsSec.applyTheme(next);
         renderSkills(); syncSummaryAndChrome();
     }
 
@@ -238,21 +228,27 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
     @Override public void onLanguageChanged() {
         if (destroyed) return;
         syncStaticCopy();
-        modCompSec.onLanguageChanged();
-        mcpCmdsSec.onLanguageChanged();
-        pluginsSec.render();
-        renderSkills();
-        syncSummaryAndChrome();
+        modCompSec.onLanguageChanged(); mcpCmdsSec.onLanguageChanged(); capsSec.onLanguageChanged();
+        pluginsSec.render(); renderSkills(); syncSummaryAndChrome();
     }
 
     @Override public void destroy() {
-        destroyed = true; visible = false; cancelAllPolls(); skillSeq++;
-        pluginsSec.onLeave(); modCompSec.onLeave(); mcpCmdsSec.onLeave();
+        destroyed = true; visible = false; cancelAllPolls(); skillState.invalidateLoads(); dialogGate.onLeave();
+        pluginsSec.onLeave(); modCompSec.onLeave(); mcpCmdsSec.onLeave(); capsSec.onLeave();
         if (layoutHooked) { pageWrap.content().removeOnLayoutChangeListener(postLayoutHook); layoutHooked = false; }
-        dismissDialog(); ui.removeCallbacksAndMessages(null); io.shutdownNow();
+        dismissDialog(); ui.removeCallbacksAndMessages(null); loadIo.shutdownNow(); actionIo.shutdownNow();
     }
 
-    private void loadAll() { modCompSec.loadAllOnEnter(); pluginsSec.load(); loadSkills(); mcpCmdsSec.loadAllOnEnter(); }
+    private void loadAll() { modCompSec.loadAllOnEnter(); pluginsSec.load(); loadSkills(); mcpCmdsSec.loadAllOnEnter(); capsSec.load(); }
+
+    /** M09：按变更到区域失效表刷新扩展页关联区域；离页后仅保留脏标记，在页时按最新代次合并刷新。 */
+    void onRelatedMutated(String mutationKind) {
+        for (String sec : dirtyTracker.recordMutation(mutationKind, visible && !destroyed)) {
+            if ("skills".equals(sec)) loadSkills();
+            else if ("mcp".equals(sec)) mcpCmdsSec.loadMcp();
+            else if ("comp".equals(sec)) modCompSec.loadComponents(0, false);
+        }
+    }
 
     private void syncStaticCopy() {
         nextTurnTip.setText(NativeTheme.t("修改自下条消息生效。"));
@@ -263,17 +259,18 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
 
     void loadSkills() {
         if (!visible || destroyed) return;
-        final int seq = ++skillSeq;
+        final int seq = skillState.beginLoad();
         runIo(() -> {
             NativeExtClient.SkillsResult r = NativeExtClient.fetchSkills(appCtx);
             postUi(() -> {
-                if (seq != skillSeq || !visible) return;
+                if (seq != skillState.currentLoadSeq() || !visible) return;
                 if (!r.ok()) {
-                    if (!skills.isEmpty()) toast(NativeTheme.f("技能列表读取失败：{0}", r.error()));
-                    else { skillErr = r.error(); renderSkills(); }
+                    skillState.onLoadFailure(seq, r.error());
+                    if (!skillState.items().isEmpty()) toast(NativeTheme.f("技能列表读取失败：{0}", r.error()));
+                    renderSkills();
                     return;
                 }
-                skillErr = ""; skills = r.items(); skillRev = r.revision();
+                skillState.onLoadSuccess(seq, r.items(), r.revision());
                 renderSkills(); syncSummaryAndChrome();
             });
         }, null);
@@ -282,50 +279,43 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
     private void renderSkills() {
         skillList.clearRows();
         Context ctx = getContext();
-        if (!skillErr.isEmpty() && skills.isEmpty()) {
-            skillList.addRow(ExtPageHelper.makeErrRow(ctx, theme, NativeTheme.f("技能列表读取失败：{0}", skillErr), this::loadSkills));
-            skillFilterStrip.setVisibility(GONE);
-            return;
+        List<ExtCoreModels.SkillItem> skills = skillState.items();
+        if (skillState.staleConflict()) {
+            skillStaleBanner.setBanner("warn", NativeTheme.t("配置已在别处修改且刷新未完成，已暂禁操作，请先重试刷新"));
+            skillStaleBanner.setAction(UiCopy.retry(), this::loadSkills); skillStaleBanner.setVisibility(VISIBLE);
+        } else skillStaleBanner.setVisibility(GONE);
+        if (!skillState.loadError().isEmpty() && skills.isEmpty()) {
+            skillList.addRow(ExtPageHelper.makeErrRow(ctx, theme, NativeTheme.f("技能列表读取失败：{0}", skillState.loadError()), this::loadSkills));
+            skillFilterStrip.setVisibility(GONE); return;
         }
         List<PageShellKit.FilterChipStrip.ChipSpec> specs = ExtPageHelper.buildSkillFilterSpecs(skills);
         skillFilter = ExtPageHelper.applyFilterChips(skillFilterStrip, specs, lastSkillChips, skillFilter);
         if (specs.size() > 2 || !skillFilter.isEmpty()) lastSkillChips = List.copyOf(specs);
-        int shown = ExtPluginsSkillsHelper.renderSkillRows(
-            ctx, theme, skillList, skills, skillFilter, skillBusy, isZh(),
+        int shown = ExtPluginsSkillsHelper.renderSkillRows(ctx, theme, skillList, skills, skillFilter, skillBusy, skillState.staleConflict(), isZh(),
             new ExtPluginsSkillsHelper.SkillRowActions() {
-                @Override public void onPickMode(ExtCoreModels.SkillItem s) {
-                    showDialog(ExtPluginsSkillsHelper.buildSkillModeDialog(getContext(), theme, s, m -> runSkillOp(s.dir(), m)));
-                }
-                @Override public void onDelete(ExtCoreModels.SkillItem s) {
-                    showConfirm(NativeTheme.t("删除"), NativeTheme.f("删除技能 {0}？文件夹会被整个删掉。", s.dir()),
-                        NativeTheme.t("删除"), "danger", () -> runSkillOp(s.dir(), null));
-                }
+                @Override public void onPickMode(ExtCoreModels.SkillItem s) { if (skillState.canMutateRow()) showDialog(ExtPluginsSkillsHelper.buildSkillModeDialog(getContext(), theme, s, m -> runSkillOp(s.dir(), m))); }
+                @Override public void onDelete(ExtCoreModels.SkillItem s) { if (skillState.canMutateRow()) showConfirm(UiCopy.delete(), NativeTheme.f("删除技能 {0}？文件夹会被整个删掉。", s.dir()), UiCopy.delete(), "danger", () -> runSkillOp(s.dir(), null)); }
             });
         if (shown == 0) {
             ExtPageHelper.addNoticeRow(skillList, ctx, theme, NativeTheme.isCodex()
                 ? NativeTheme.t("~/.codex/skills 和 ~/.agents/skills 里还没有技能，可点右上角从 zip 安装。")
-                : NativeTheme.t("~/.claude/skills 里还没有技能。插件也可能自带技能。"));
+                : NativeTheme.t("~/.gemini/config/skills 里还没有技能。插件也可能自带技能。"));
         }
     }
 
     private void runSkillOp(String dir, String nextModeOrNull) {
-        if (!skillBusy.add(dir)) return;
+        if (!skillState.canMutateRow() || !skillBusy.add(dir)) return;
         renderSkills();
-        final String expRev = skillRev;
-        runIo(() -> {
+        final String expRev = skillState.revision();
+        runActionIo(() -> {
             NativeExtClient.OpResult r = nextModeOrNull != null
-                ? NativeExtClient.setSkillMode(appCtx, dir, nextModeOrNull, expRev)
-                : NativeExtClient.deleteSkill(appCtx, dir);
+                ? NativeExtClient.setSkillMode(appCtx, dir, nextModeOrNull, expRev) : NativeExtClient.deleteSkill(appCtx, dir);
             postUi(() -> {
                 skillBusy.remove(dir);
-                if (!r.currentRevision().isEmpty()) skillRev = r.currentRevision();
-                if (r.ok()) {
-                    toast(nextModeOrNull != null ? NativeTheme.t("下一轮对话起生效") : NativeTheme.t("完成"));
-                    onMutated(nextModeOrNull != null ? "/api/ext/skills/mode" : "/api/ext/skills/delete");
-                } else {
-                    toast(r.conflict() ? NativeTheme.t("配置已在别处修改，已刷新列表，请重新操作") : NativeTheme.f("失败：{0}", r.message()));
-                }
-                loadSkills();
+                if (r.conflict()) skillState.markConflictStale();
+                if (r.ok()) { toast(nextModeOrNull != null ? NativeTheme.t("下一轮对话起生效") : UiCopy.done()); onMutated(nextModeOrNull != null ? "/api/ext/skills/mode" : "/api/ext/skills/delete"); }
+                else toast(r.conflict() ? NativeTheme.t("配置已在别处修改，已刷新列表，请重新操作") : UiCopy.failed(r.message()));
+                renderSkills(); loadSkills();
             });
         }, () -> { skillBusy.remove(dir); renderSkills(); });
     }
@@ -337,7 +327,7 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
             if (destroyed || skillImporting || uris == null || uris.length == 0) return;
             skillImporting = true;
             toast(NativeTheme.t("正在导入…"));
-            runIo(() -> {
+            runActionIo(() -> {
                 ExtPluginsSkillsHelper.ImportSummary res = ExtPluginsSkillsHelper.importSkillUris(appCtx, uris);
                 postUi(() -> {
                     skillImporting = false;
@@ -353,7 +343,7 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
     void syncSummaryAndChrome() {
         ExtPluginsSkillsHelper.syncStorageBar(getContext(), theme, storageBox, storageBar, storageLegend, modCompSec.storageSummary());
         List<PageShellKit.SubnavStrip.TabSpec> tabs = ExtPluginsSkillsHelper.buildSubnavTabs(
-            modCompSec, mcpCmdsSec, pluginsSec.count(), skills.size());
+            modCompSec, mcpCmdsSec, capsSec, pluginsSec.count(), skillState.loaded() ? skillState.items().size() : -1);
         if (!tabs.equals(lastTabs)) { lastTabs = List.copyOf(tabs); subnav.setTabs(lastTabs); }
         if (visible && host != null) {
             StringBuilder sub = new StringBuilder();
@@ -362,7 +352,7 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
                 if (sub.length() > 0) sub.append(" · ");
                 sub.append(NativeTheme.f("{0} 个组件", modCompSec.componentsCount()));
             }
-            host.setPageHeader("ext", NativeTheme.t("扩展"), sub.toString());
+            host.setPageHeader("ext", UiCopy.navExt(), sub.toString());
         }
         if (visible && !pendingSub.isEmpty() && isAnchorVisible(pendingSub)) schedulePostLayout();
         else updateScrollSpy();
@@ -385,7 +375,7 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
         int idx = anchorIndex(id);
         if (idx < 0 || secViews[idx].getVisibility() != VISIBLE) return;
         pinSubId = id; activeSubId = ""; updateScrollSpy();
-        int y = Math.max(0, secViews[idx].getTop() - theme.dp(8));
+        int y = Math.max(0, pageWrap.getPaddingTop() + secViews[idx].getTop() - theme.dp(8));
         if (smooth && UiMotion.enabled()) scrollView.smoothScrollTo(0, y);
         else scrollView.scrollTo(0, y);
     }
@@ -401,9 +391,11 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
     void onMutated(String p) { if (host != null) host.onDataMutated(p); }
     void postUi(Runnable r) { ui.post(() -> { if (!destroyed) r.run(); }); }
 
-    void runIo(Runnable r, Runnable onReject) {
-        if (destroyed || io.isShutdown()) { if (onReject != null) onReject.run(); return; }
-        try { io.execute(r); } catch (RejectedExecutionException ignored) { /* 页面已销毁 */ if (onReject != null) onReject.run(); }
+    void runIo(Runnable r, Runnable onReject) { execOn(loadIo, r, onReject); }
+    void runActionIo(Runnable r, Runnable onReject) { execOn(actionIo, r, onReject); }
+    private void execOn(ExecutorService pool, Runnable r, Runnable onReject) {
+        if (destroyed || pool.isShutdown()) { if (onReject != null) onReject.run(); return; }
+        try { pool.execute(r); } catch (RejectedExecutionException ignored) { /* 页面已销毁 */ if (onReject != null) onReject.run(); }
     }
 
     void schedulePoll(String key, long delayMs, Runnable task) {
@@ -417,26 +409,24 @@ public final class ExtPageView extends FrameLayout implements CenterPageView {
     void cancelPoll(String key) { Runnable prev = polls.remove(key); if (prev != null) ui.removeCallbacks(prev); }
     private void cancelAllPolls() { for (Runnable r : polls.values()) ui.removeCallbacks(r); polls.clear(); }
 
+    int beginAsyncDetailDialog() { return dialogGate.beginAsyncDetail(); }
+    boolean canPresentAsyncDetail(int token, boolean saving) { return dialogGate.canPresentDetail(token, visible && !destroyed, saving); }
+
     void showDialog(FormControlsKit.GoldenDialog d) {
-        dismissDialog(); activeDialog = d;
-        d.setOnDismiss(() -> { if (activeDialog == d) activeDialog = null; });
+        dismissDialog();
+        dialogGate.onDialogOpened();
+        activeDialog = d;
+        d.setOnDismiss(() -> { if (activeDialog == d) { activeDialog = null; dialogGate.onDialogDismissed(); } });
         d.show();
     }
 
-    private void dismissDialog() {
+    void dismissDialog() {
         FormControlsKit.GoldenDialog d = activeDialog; activeDialog = null;
-        if (d != null) {
-            try { if (d.isShowing()) d.dismiss(); } catch (IllegalArgumentException ignored) { /* teardown */ }
-        }
+        if (d != null) dialogGate.onDialogDismissed();
+        ExtPageHelper.safeDismiss(d);
     }
 
     void showConfirm(String title, String message, String okLabel, String variant, Runnable onOk) {
-        FormControlsKit.GoldenDialog d = FormControlsKit.GoldenDialog.compact(getContext(), theme, title);
-        TextView msg = ExtPageHelper.tv(getContext(), theme, 14f, false, theme.fgSub, message);
-        msg.setLineSpacing(theme.dpF(3f), 1f);
-        d.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        d.addFooterButton(NativeTheme.t("取消"), "ghost", d::dismiss);
-        d.addFooterButton(okLabel, variant, () -> { d.dismiss(); if (onOk != null) onOk.run(); });
-        showDialog(d);
+        showDialog(ExtPageHelper.buildConfirmDialog(getContext(), theme, title, message, okLabel, variant, onOk));
     }
 }

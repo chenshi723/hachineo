@@ -1303,10 +1303,10 @@ public final class NativeBlockCodecTest {
         check(Files.isRegularFile(dispPath), "R-35 native-event-disposition.json exists");
         Map<String, Object> root = MiniJson.asObj(MiniJson.parse(Files.readString(dispPath, StandardCharsets.UTF_8)));
         check(MiniJson.numInt(root, "schemaVersion", 0) == 1, "R-35 disposition schemaVersion == 1");
-        check(MiniJson.numInt(root, "passthroughCount", 0) == 28, "R-35 disposition passthroughCount == 28");
+        check(MiniJson.numInt(root, "passthroughCount", 0) == 26, "R-35 disposition passthroughCount == 26");
 
         List<Object> events = MiniJson.asArr(root.get("events"));
-        check(events.size() == 28, "R-35 disposition events.size() == 28 (got=" + events.size() + ")");
+        check(events.size() == 26, "R-35 disposition events.size() == 26 (got=" + events.size() + ")");
         Set<String> seenIds = new HashSet<>();
         Set<String> seenTypes = new HashSet<>();
         int directCnt = 0, patchedCnt = 0, ignoredCnt = 0;
@@ -1322,8 +1322,8 @@ public final class NativeBlockCodecTest {
             else if ("patched".equals(disp)) patchedCnt++;
             else if ("ignored".equals(disp)) ignoredCnt++;
         }
-        check(directCnt == 23 && patchedCnt == 3 && ignoredCnt == 2,
-            "R-35 disposition counts == 23/3/2 (got=" + directCnt + "/" + patchedCnt + "/" + ignoredCnt + ")");
+        check(directCnt == 21 && patchedCnt == 3 && ignoredCnt == 2,
+            "R-35 disposition counts == 21/3/2 (got=" + directCnt + "/" + patchedCnt + "/" + ignoredCnt + ")");
 
         // Negative self-test: unknown disposition MUST throw AssertionError
         expectAssertionError(
@@ -1489,13 +1489,6 @@ public final class NativeBlockCodecTest {
             && rl.contextTokens() == 1200 && rl.contextWindow() == 200000
             && rl.outputTokens() == 88 && rl.durationMs() == 320L,
             "StreamEventCodec preserves nested snake_case usage aliases on run_end");
-
-        NativeStreamEvent schedAlias = StreamEventCodec.decodeStreamEvent(
-            "{\"type\":\"sched_note\",\"id\":\"t-9\",\"runId\":\"r-9\",\"op\":\"fired\"}"
-        );
-        check(schedAlias instanceof NativeStreamEvent.SchedSignal ss
-            && "sched_note".equals(ss.kind()) && "t-9".equals(ss.taskId()) && "fired".equals(ss.status()),
-            "StreamEventCodec preserves sched_note id/op aliases");
     }
 
     private static void verifyToolStepPreviewSingleParseAndLimits() {

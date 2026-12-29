@@ -16,6 +16,7 @@ import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.net.NativePagesClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -29,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** 原生中栏「项目」整页（列表双列响应式卡片 + 详情 CLAUDE.md 错锁/未保存保护 + 默认设置 + MCP/文件/记忆/会话/定时任务）。 */
+/** 原生中栏「项目」整页（列表双列响应式卡片 + 详情 CLAUDE.md 错锁/未保存保护 + 默认设置 + MCP/文件/记忆/会话）。 */
 public final class ProjectsPageView extends FrameLayout implements CenterPageView {
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT, WC = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int WIDE_GRID_BP_DP = 640;
@@ -45,7 +46,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
         return th;
     });
     private final AtomicInteger listGen = new AtomicInteger(), detailGen = new AtomicInteger();
-    private final AtomicInteger globalModelsGen = new AtomicInteger(), browseModelsGen = new AtomicInteger(), schedGen = new AtomicInteger();
+    private final AtomicInteger globalModelsGen = new AtomicInteger(), browseModelsGen = new AtomicInteger();
     private final Map<String, ProjectModels.ProviderModelsOption> browseCache = new HashMap<>();
     private final ProjectInstrSection instrSec;
     private NativeTheme theme;
@@ -55,7 +56,6 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
     private String listErr = "", currentProjectId = "", detailErr = "", loadingBrowseProv = "";
     private ProjectModels.ProjectsListData listData = ProjectModels.ProjectsListData.EMPTY;
     private ProjectModels.ProjectDetail detail;
-    private ProjectModels.SchedBriefData schedData = ProjectModels.SchedBriefData.EMPTY;
     private ProjectModels.ProviderModelsOption globalModels;
     private final ProjectsPageHelper.OverlayController overlays = new ProjectsPageHelper.OverlayController();
 
@@ -116,7 +116,6 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
         globalModels = null; browseCache.clear(); loadingBrowseProv = "";
         globalModelsGen.incrementAndGet(); browseModelsGen.incrementAndGet();
         loadProjects();
-        loadSchedBrief();
         if (!currentProjectId.isEmpty()) {
             ensureGlobalModels();
             if (detail != null && detail.project() != null) ensureProviderModels(detail.project().provider());
@@ -142,9 +141,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
 
     @Override public void onStreamEvent(NativeStreamEvent ev) {
         if (!visible || destroyed || ev == null) return;
-        if (ev instanceof NativeStreamEvent.SchedSignal) {
-            loadSchedBrief();
-        } else if (ev instanceof NativeStreamEvent.SessionsChanged
+        if (ev instanceof NativeStreamEvent.SessionsChanged
                 || ev instanceof NativeStreamEvent.SessionCreated
                 || ev instanceof NativeStreamEvent.SessionMeta
                 || ev instanceof NativeStreamEvent.SessionGone) {
@@ -186,7 +183,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
     private void bumpAllSeq() {
         listGen.incrementAndGet(); detailGen.incrementAndGet();
         globalModelsGen.incrementAndGet(); browseModelsGen.incrementAndGet();
-        schedGen.incrementAndGet(); loadingBrowseProv = "";
+        loadingBrowseProv = "";
     }
 
     private void resetDetailState() { detail = null; detailErr = ""; instrSec.reset(); browseModelsGen.incrementAndGet(); loadingBrowseProv = ""; }
@@ -198,17 +195,17 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
             detailGen.incrementAndGet(); currentProjectId = target;
             resetDetailState(); scrollView.scrollTo(0, 0);
         }
-        updateHeader(); render(); loadProjects(); loadSchedBrief();
+        updateHeader(); render(); loadProjects();
         if (!currentProjectId.isEmpty()) { ensureGlobalModels(); loadProjectDetail(currentProjectId); }
     }
 
     private void updateHeader() {
         if (!visible || destroyed || host == null) return;
         if (currentProjectId.isEmpty()) {
-            host.setPageHeader("projects", NativeTheme.t("项目"), listLoaded ? NativeTheme.f("{0} 个", listData.projects().size()) : "");
+            host.setPageHeader("projects", UiCopy.navProjects(), listLoaded ? NativeTheme.f("{0} 个", listData.projects().size()) : "");
         } else {
             ProjectModels.ProjectSummary p = currentProjectSummary();
-            host.setPageHeader("projects", p != null ? p.name() : NativeTheme.t("项目"), p != null ? p.path() : "");
+            host.setPageHeader("projects", p != null ? p.name() : UiCopy.navProjects(), p != null ? p.path() : "");
         }
     }
 
@@ -236,16 +233,6 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
         }, null);
     }
 
-    private void loadSchedBrief() {
-        final int gen = schedGen.incrementAndGet();
-        runAsync(() -> NativePagesClient.fetchProjectSchedTasks(appCtx), r -> {
-            if (gen != schedGen.get() || !r.ok() || r.data() == null || r.data().equals(schedData)) return;
-            schedData = r.data();
-            if (detail != null && detail.project() != null) detail = detail.withSchedTasks(schedData.tasksForProject(detail.project().id()));
-            render();
-        }, null);
-    }
-
     private void loadProjectDetail(String id) {
         final int gen = detailGen.incrementAndGet();
         final String reqTarget = instrSec.selectedTargetId();
@@ -255,7 +242,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
             NativePagesClient.ProjectInstrResult ir = bundle.instr();
             if (!dr.ok() || dr.detail() == null) { detailErr = dr.error(); render(); return; }
             boolean sameProject = detail != null && detail.project() != null && id.equals(detail.project().id());
-            detail = dr.detail().withSchedTasks(schedData.tasksForProject(id)); detailErr = "";
+            detail = dr.detail(); detailErr = "";
             String fallbackMd = ProjectModels.joinPath(detail.project().path(), NativeTheme.isCodex() ? "AGENTS.md" : "GEMINI.md");
             instrSec.onDetailLoaded(id, reqTarget, fallbackMd, ir, sameProject);
             if (!detail.project().provider().isEmpty()) ensureProviderModels(detail.project().provider());
@@ -297,12 +284,12 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
         patchingDefault = true;
         runAsync(() -> NativePagesClient.patchProject(appCtx, pid, patch), r -> {
             patchingDefault = false;
-            if (!r.ok() || r.project() == null) { toast(NativeTheme.f("操作失败：{0}", r.error())); render(); return; }
+            if (!r.ok() || r.project() == null) { toast(UiCopy.opFailed(r.error())); render(); return; }
             if (detail != null && detail.project() != null && pid.equals(detail.project().id())) {
                 detail = detail.withProject(detail.project().mergePatched(r.project()));
             }
             if (host != null) host.onDataMutated("/api/projects/" + pid);
-            toast(NativeTheme.t("已保存"));
+            toast(UiCopy.saved());
             if (refreshProv) {
                 if (nextProv != null && !nextProv.isEmpty()) {
                     browseCache.remove(nextProv);
@@ -365,7 +352,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
             deletingProject = true;
             runAsync(() -> NativePagesClient.deleteProject(appCtx, p.id(), withDir), r -> {
                 deletingProject = false;
-                if (!r.ok()) { onFail.run(); toast(NativeTheme.f("删除失败：{0}", r.error())); return; }
+                if (!r.ok()) { onFail.run(); toast(UiCopy.deleteFailed(r.error())); return; }
                 onOk.run();
                 if (p.id().equals(currentProjectId)) leaveDetailNow();
                 if (host != null) host.onDataMutated("/api/projects/" + p.id() + (withDir ? "?withDir=1&path=" + Uri.encode(p.path()) : ""));
@@ -395,7 +382,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
         LinearLayout r = pageWrap.content();
         r.removeAllViews();
         if (currentProjectId.isEmpty()) {
-            ProjectsPageHelper.renderList(getContext(), theme, r, listLoaded, listErr, wideGrid, listData, schedData, new ProjectsPageHelper.ListActions() {
+            ProjectsPageHelper.renderList(getContext(), theme, r, listLoaded, listErr, wideGrid, listData, new ProjectsPageHelper.ListActions() {
                 @Override public void onNewProject() { openNewProjectDialog(); }
                 @Override public void onRetryList() { loadProjects(); }
                 @Override public void onOpenProject(String id) { openProject(id); }
@@ -408,7 +395,7 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
             });
         } else {
             ProjectsDetailHelper.renderDetail(getContext(), theme, r, currentProjectSummary(), detail, detailErr,
-                globalModels, browseCache, loadingBrowseProv, schedData, new ProjectsDetailHelper.DetailActions() {
+                globalModels, browseCache, loadingBrowseProv, new ProjectsDetailHelper.DetailActions() {
                     @Override public void onLeaveDetail() { requestLeaveDetail(); }
                     @Override public void onOpenMenu(View anchor, ProjectModels.ProjectSummary p) { openProjectMenu(anchor, p); }
                     @Override public void onRetryDetail() { loadProjectDetail(currentProjectId); }
@@ -424,7 +411,6 @@ public final class ProjectsPageView extends FrameLayout implements CenterPageVie
                     @Override public void onOpenGit(String path) { if (host != null) host.openGit(path); }
                     @Override public void onOpenMemory(ProjectModels.ProjectSummary p) { openMemoryDialog(p); }
                     @Override public void onOpenSession(String sid) { guardLeave(() -> { if (host != null) host.openSession(sid, ""); }); }
-                    @Override public void onOpenSched(String sub) { guardLeave(() -> { if (host != null) host.openPage("sched", sub); }); }
                 });
         }
     }

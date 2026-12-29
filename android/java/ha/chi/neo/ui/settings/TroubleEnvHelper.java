@@ -9,6 +9,7 @@ import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -136,7 +137,7 @@ final class TroubleEnvHelper {
                     envRunning = false;
                     render();
                 }
-                secHost.toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("操作失败") : res.error());
+                secHost.toastIfVisible(visit, res.error().isEmpty() ? UiCopy.opFailed() : res.error());
             }
         })) {
             envRunning = true;
@@ -162,7 +163,7 @@ final class TroubleEnvHelper {
             envErrTv.setVisibility(View.GONE);
             envFailToggleTv.setVisibility(View.GONE);
             envFailListBox.setVisibility(View.GONE);
-            envSummaryTv.setText(NativeTheme.t("读取中…"));
+            envSummaryTv.setText(UiCopy.reading());
             TroubleSettingsHelper.styleTv(envSummaryTv, theme, 13f, false, theme.fgMuted);
             envRerunBtn.setEnabled(!secHost.isBusy(B_ENV) && !envRunning);
             return;

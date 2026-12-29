@@ -1,29 +1,33 @@
 package ha.chi.neo.ui.shell;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 
 import ha.chi.neo.NativeHostBridge;
+import ha.chi.neo.ui.chat.core.ChatLightboxDialog;
 import ha.chi.neo.ui.composer.ComposerView;
+import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.ComposerTextUtil;
+import ha.chi.neo.ui.model.ImageBlock;
 import ha.chi.neo.ui.model.MiniJson;
 import ha.chi.neo.ui.model.SessionSummary;
+import ha.chi.neo.ui.model.SettingsProviderModels;
 import ha.chi.neo.ui.net.NativeActionClient;
+import ha.chi.neo.ui.net.NativeDrawerClient;
+import ha.chi.neo.ui.net.SettingsProviderClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.ThemeCompactDialog;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PermCardStateHelper;
 
 import java.io.File;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -31,7 +35,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /**
- * 封装附件选择/拍照/截屏上传与聊天块交互动作（权限决议、步骤详情、子代理过程懒拉取），消息操作委托 NativeWorkspaceSessionOps。
+ * 封装附件选择/拍照上传与聊天块交互动作（权限决议、步骤详情、子代理过程懒拉取），消息操作委托 NativeWorkspaceSessionOps。
  */
 final class NativeWorkspaceActions {
     static final int REQ_NATIVE_PICK = 21;
@@ -46,8 +50,6 @@ final class NativeWorkspaceActions {
 
     private File pendingCamFile;
     private String pendingAttachOwner = "";
-    private long agentTicket;
-    private Dialog activeAgentDialog;
     private final Set<String> sensitiveBlocks = new HashSet<>();
     private boolean destroyed;
 
@@ -66,18 +68,18 @@ final class NativeWorkspaceActions {
         this.chatView = chatView;
         this.composer = composer;
         this.sessionOps = new NativeWorkspaceSessionOps(
-            act, ui, io, chatView, composer, onBookmarksMutated, onOpenSession);
-        NativeChatRecoveryHelper.attach(act, ui, io, chatView, onOpenSession);
+            act, ui, io, chatView, composer, onBookmarksMutated);
+        NativeChatRecoveryHelper.attach(act, ui, io, chatView, new NativeChatRecoveryHelper.RecoveryTarget() {
+            @Override public String currentSessionId() { return chatView.controller().store().getState().sessionId(); }
+            @Override public String trackedRunId() { return chatView.controller().trackedRunId(); }
+            @Override public String currentCwd() { return chatView.controller().store().getState().cwd(); }
+            @Override public NativeTheme currentTheme() { return chatView.currentTheme(); }
+            @Override public void addBannerView(android.view.View banner, android.widget.FrameLayout.LayoutParams lp) { chatView.addView(banner, lp); }
+            @Override public void reloadCurrent() { chatView.controller().reloadCurrent(); }
+        }, onOpenSession);
     }
 
-    void cancelPendingAgentDialog() {
-        agentTicket++;
-        Dialog dlg = activeAgentDialog;
-        activeAgentDialog = null;
-        if (dlg != null && dlg.isShowing()) {
-            try { dlg.dismiss(); } catch (RuntimeException ignored) { /* 窗口已关闭 */ }
-        }
-    }
+    void cancelPendingAgentDialog() {}
 
     void destroy() {
         destroyed = true;
@@ -92,6 +94,98 @@ final class NativeWorkspaceActions {
 
     void checkHistoryTx(String sessionId) {
         if (!destroyed) sessionOps.checkHistoryTx(sessionId);
+    }
+
+    void queuePromote(String queueId) {
+        if (destroyed || io.isShutdown()) return;
+        try {
+            io.execute(() -> {
+                NativeActionClient.SimpleResult r = NativeActionClient.queuePromote(act, queueId);
+                if (!r.ok()) ui.post(() -> { if (!destroyed) toast(NativeTheme.f("立即发送失败：{0}", r.message())); });
+            });
+        } catch (RejectedExecutionException ignored) { /* 销毁阶段忽略提交 */ }
+    }
+
+    void queueRemove(String queueId) {
+        if (destroyed || io.isShutdown()) return;
+        try {
+            io.execute(() -> {
+                NativeActionClient.SimpleResult r = NativeActionClient.queueRemove(act, queueId);
+                if (!r.ok()) ui.post(() -> { if (!destroyed) toast(NativeTheme.f("撤销失败：{0}", r.message())); });
+            });
+        } catch (RejectedExecutionException ignored) { /* 销毁阶段忽略提交 */ }
+    }
+
+    void queueClear(List<String> queueIds) {
+        if (destroyed || io.isShutdown()) return;
+        try {
+            io.execute(() -> {
+                NativeActionClient.SimpleResult r = NativeActionClient.queueClear(act, queueIds);
+                if (!r.ok()) ui.post(() -> { if (!destroyed) toast(NativeTheme.f("清空队列失败：{0}", r.message())); });
+            });
+        } catch (RejectedExecutionException ignored) { /* 销毁阶段忽略提交 */ }
+    }
+
+    void cleanupClearedSession(String oldSid, String abortRunId, List<String> queueIds, Runnable onRefreshed) {
+        if (destroyed || io.isShutdown()) return;
+        if (oldSid.isEmpty() && abortRunId.isEmpty() && queueIds.isEmpty()) return;
+        try {
+            io.execute(() -> {
+                if (!queueIds.isEmpty()) NativeActionClient.queueClear(act, queueIds);
+                if (!abortRunId.isEmpty()) NativeActionClient.abortRun(act, abortRunId);
+                if (oldSid.isEmpty()) return;
+                NativeWorkspaceSessionOps.trashWithBusyBackoff(() -> NativeDrawerClient.trashSession(act, oldSid), () -> destroyed);
+                ui.post(() -> { if (!destroyed && onRefreshed != null) onRefreshed.run(); });
+            });
+        } catch (RejectedExecutionException ignored) { /* 销毁阶段忽略提交 */ }
+    }
+
+    void dismissInterrupted(String id) {
+        if (destroyed || io.isShutdown()) { composer.releaseInterruptedClick(id); return; }
+        try {
+            io.execute(() -> {
+                if (!NativeActionClient.dismissInterrupted(act, id).ok()) {
+                    ui.post(() -> { if (!destroyed) composer.releaseInterruptedClick(id); });
+                }
+            });
+        } catch (RejectedExecutionException ignored) { composer.releaseInterruptedClick(id); /* 销毁阶段忽略 */ }
+    }
+
+    void fetchAccountProviders(Consumer<SettingsProviderModels.ProvidersData> onLoaded) {
+        if (destroyed || io.isShutdown()) return;
+        android.content.Context appCtx = act.getApplicationContext();
+        android.content.Context reqCtx = appCtx != null ? appCtx : act;
+        try {
+            io.execute(() -> {
+                SettingsProviderClient.ProvidersResult res = SettingsProviderClient.fetchProviders(reqCtx);
+                if (!res.ok() || res.data() == null || res.data().activeId().isEmpty()) return;
+                SettingsProviderModels.ProvidersData loaded = res.data();
+                ui.post(() -> { if (!destroyed && onLoaded != null) onLoaded.accept(loaded); });
+            });
+        } catch (RejectedExecutionException ignored) { /* 销毁阶段忽略 */ }
+    }
+
+    void previewAttachment(ComposerModels.AttachmentItem att, Consumer<String> openPathHandler) {
+        if (att == null || att.path().isEmpty()) {
+            toast(att != null && !att.name().isEmpty()
+                ? ComposerTextUtil.displayAttachmentName(att.path(), att.name())
+                : NativeTheme.t("（无详细内容）"));
+            return;
+        }
+        String label = ComposerTextUtil.displayAttachmentName(att.path(), att.name());
+        if (!att.isImage()) {
+            if (openPathHandler != null) openPathHandler.accept(att.path());
+            else toast(label.isEmpty() ? att.path() : label);
+            return;
+        }
+        ImageBlock img = new ImageBlock("att:" + att.path(), "", "user", att.path(), "", label, 0, 0, false);
+        ChatLightboxDialog.show(act, img, chatView.imageLoader(), chatView.currentTheme(), NativePathRouteHelper.LIGHTBOX_SHARE);
+    }
+
+    void showExtensionsToolsFallback(String cwd) {
+        String body = NativeTheme.t("工作目录") + "：" + (cwd.isEmpty() ? "-" : cwd)
+            + "\n\n" + NativeTheme.t("输入 / 调用技能和命令");
+        ThemeCompactDialog.showInfo(act, chatView.currentTheme(), NativeTheme.t("扩展与工具"), body);
     }
 
     void pickFiles(String sessionId) {
@@ -114,63 +208,6 @@ final class NativeWorkspaceActions {
         }
     }
 
-    void takeScreenshot(String sessionId) {
-        takeScreenshot(sessionId, 0);
-    }
-
-    void takeScreenshot(String sessionId, int delaySec) {
-        final String ownerToken = composer.captureOwnerTokenFor(sessionId);
-        final int delay = Math.max(0, Math.min(30, delaySec));
-        String shotToken = NativeHostBridge.armPrivShot(delay);
-        if (shotToken != null && !shotToken.isEmpty()) {
-            if (delay > 0) toast(NativeTheme.f("延迟 {0} 秒", delay));
-            if (destroyed || io.isShutdown()) return;
-            bumpUpload(ownerToken, 1);
-            io.execute(() -> {
-                NativeActionClient.UploadResult r = NativeActionClient.requestPrivScreenshot(act, delay, shotToken);
-                ui.post(() -> {
-                    bumpUpload(ownerToken, -1);
-                    if (destroyed) return;
-                    if (r.ok() && r.item() != null) {
-                        if (composer.addAttachment(ownerToken, r.item())) toast(NativeTheme.t("截屏已附加"));
-                    } else {
-                        captureWindowFallback(ownerToken);
-                    }
-                });
-            });
-            return;
-        }
-        if (delay > 0) {
-            toast(NativeTheme.f("延迟 {0} 秒", delay));
-            ui.postDelayed(() -> { if (!destroyed) captureWindowFallback(ownerToken); }, delay * 1000L);
-        } else {
-            captureWindowFallback(ownerToken);
-        }
-    }
-
-    private void captureWindowFallback(String ownerToken) {
-        if (destroyed || io.isShutdown()) return;
-        byte[] png = NativeHostBridge.captureWindowPngBytes(act);
-        if (png == null || png.length == 0) {
-            toast(NativeTheme.t("截屏失败"));
-            return;
-        }
-        String name = "screenshot-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".png";
-        bumpUpload(ownerToken, 1);
-        io.execute(() -> {
-            NativeActionClient.UploadResult r = NativeActionClient.uploadAttachment(act, name, png, "image/png");
-            ui.post(() -> {
-                bumpUpload(ownerToken, -1);
-                if (destroyed) return;
-                if (r.ok() && r.item() != null) {
-                    if (composer.addAttachment(ownerToken, r.item())) toast(NativeTheme.t("截屏已附加"));
-                } else {
-                    toast(NativeTheme.f("「{0}」附加失败：{1}", name, safeErr(r.error())));
-                }
-            });
-        });
-    }
-
     boolean onActivityResult(int req, int res, Intent data) {
         if (req == REQ_NATIVE_PICK) {
             Uri[] uris = NativeHostBridge.extractPickedUris(act, res, data);
@@ -182,41 +219,49 @@ final class NativeWorkspaceActions {
             File f = pendingCamFile;
             pendingCamFile = null;
             final String owner = pendingAttachOwner;
-            if (res != Activity.RESULT_OK || f == null || !f.exists()) {
-                if (f != null && !f.delete()) { /* 清理空临时拍照文件 */ }
-                return true;
-            }
-            if (destroyed || io.isShutdown()) {
-                if (!f.delete()) { /* 销毁期间释放拍照临时文件 */ }
+            if (f == null) return true;
+            if (res != Activity.RESULT_OK || destroyed || io.isShutdown()) {
+                if (!io.isShutdown()) {
+                    try { io.execute(() -> { if (!f.delete()) { /* 清理未提交拍照临时文件 */ } }); }
+                    catch (RejectedExecutionException ignored) { /* 销毁阶段跳过清理任务 */ }
+                }
                 return true;
             }
             bumpUpload(owner, 1);
-            io.execute(() -> {
-                boolean ok = NativeHostBridge.shrinkCameraFile(f);
-                NativeActionClient.UploadResult up = null;
-                if (ok) {
-                    try {
-                        byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-                        up = NativeActionClient.uploadAttachment(act, f.getName(), bytes, "image/jpeg");
-                    } catch (Exception e) {
-                        up = new NativeActionClient.UploadResult(false, null, e.getMessage());
+            try {
+                io.execute(() -> {
+                    if (!f.exists()) {
+                        ui.post(() -> bumpUpload(owner, -1));
+                        return;
                     }
-                }
-                if (!f.delete()) { /* 释放临时拍照文件 */ }
-                final NativeActionClient.UploadResult finalUp = up;
-                ui.post(() -> {
-                    bumpUpload(owner, -1);
-                    if (destroyed) return;
-                    if (!ok) toast(NativeTheme.t("没拿到照片"));
-                    else if (finalUp != null && finalUp.ok() && finalUp.item() != null) {
-                        if (composer.addAttachment(owner, finalUp.item())) {
-                            toast(NativeTheme.f("已附加 {0}", ComposerTextUtil.displayAttachmentName(finalUp.item().path(), finalUp.item().name())));
+                    boolean ok = NativeHostBridge.shrinkCameraFile(f);
+                    NativeActionClient.UploadResult up = null;
+                    if (ok) {
+                        try {
+                            byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+                            up = NativeActionClient.uploadAttachment(act, f.getName(), bytes, "image/jpeg");
+                        } catch (Exception e) {
+                            up = new NativeActionClient.UploadResult(false, null, e.getMessage());
                         }
-                    } else {
-                        toast(NativeTheme.f("「{0}」附加失败：{1}", f.getName(), safeErr(finalUp == null ? "" : finalUp.error())));
                     }
+                    if (!f.delete()) { /* 释放临时拍照文件 */ }
+                    final NativeActionClient.UploadResult finalUp = up;
+                    ui.post(() -> {
+                        bumpUpload(owner, -1);
+                        if (destroyed) return;
+                        if (!ok) toast(NativeTheme.t("没拿到照片"));
+                        else if (finalUp != null && finalUp.ok() && finalUp.item() != null) {
+                            if (composer.addAttachment(owner, finalUp.item())) {
+                                toast(NativeTheme.f("已附加 {0}", ComposerTextUtil.displayAttachmentName(finalUp.item().path(), finalUp.item().name())));
+                            }
+                        } else {
+                            toast(NativeTheme.f("「{0}」附加失败：{1}", f.getName(), safeErr(finalUp == null ? "" : finalUp.error())));
+                        }
+                    });
                 });
-            });
+            } catch (RejectedExecutionException ignored) {
+                bumpUpload(owner, -1);
+            }
             return true;
         }
         return false;
@@ -227,8 +272,6 @@ final class NativeWorkspaceActions {
             handlePermAnswer(blockId, payload, fallbackRunId);
         } else if ("codex_sensitive_window".equals(action)) {
             CodexShellGuard.handleSensitiveBlockToggle(act, sensitiveBlocks, blockId, payload);
-        } else if ("agent_open".equals(action)) {
-            handleOpenAgent(curSessionId, payload);
         } else if ("toggle_bookmark".equals(action)) {
             sessionOps.handleToggleBookmark(curSessionId, blockId, payload, fallbackRunId);
         } else if ("share_msg".equals(action)) {
@@ -237,8 +280,6 @@ final class NativeWorkspaceActions {
             sessionOps.handleResendMsg(payload);
         } else if ("delete_msg".equals(action)) {
             sessionOps.handleDeleteMsg(curSessionId, blockId, payload);
-        } else if ("fork_msg".equals(action)) {
-            sessionOps.handleForkMsg(curSessionId, blockId, payload);
         } else if ("quote_text".equals(action)) {
             composer.setQuoteText(payload, false);
         }
@@ -263,21 +304,25 @@ final class NativeWorkspaceActions {
                 PermCardStateHelper.clearSubmitting(runId, permId);
                 return;
             }
-            io.execute(() -> {
-                NativeActionClient.SimpleResult r = NativeActionClient.answerPerm(act, runId, permId, wireFields);
-                ui.post(() -> {
-                    PermCardStateHelper.clearSubmitting(runId, permId);
-                    if (destroyed) return;
-                    if (!r.ok()) {
-                        String errMsg = formatPermAnswerError(r);
-                        if (!errMsg.isEmpty()) toast(errMsg);
-                        chatView.refreshBlockById(blockId);
-                        if (r.statusCode() == 409) {
-                            chatView.refreshInteractiveBlocks();
+            try {
+                io.execute(() -> {
+                    NativeActionClient.SimpleResult r = NativeActionClient.answerPerm(act, runId, permId, wireFields);
+                    ui.post(() -> {
+                        PermCardStateHelper.clearSubmitting(runId, permId);
+                        if (destroyed) return;
+                        if (!r.ok()) {
+                            String errMsg = formatPermAnswerError(r);
+                            if (!errMsg.isEmpty()) toast(errMsg);
+                            chatView.refreshBlockById(blockId);
+                            if (r.statusCode() == 409) {
+                                chatView.refreshInteractiveBlocks();
+                            }
                         }
-                    }
+                    });
                 });
-            });
+            } catch (RejectedExecutionException ignored) {
+                PermCardStateHelper.clearSubmitting(runId, permId);
+            }
         } catch (Exception e) {
             toast(NativeTheme.f("权限参数解析失败：{0}", safeErr(e.getMessage())));
         }
@@ -297,46 +342,6 @@ final class NativeWorkspaceActions {
             return msg;
         }
         return NativeTheme.f("权限响应失败：{0}", safeErr(r.message()));
-    }
-
-    private void handleOpenAgent(String sessionId, String payload) {
-        if (destroyed || act.isFinishing() || act.isDestroyed() || io.isShutdown()) return;
-        if (sessionId == null || sessionId.isEmpty() || payload == null) return;
-        int sep = payload.indexOf('|');
-        String toolId = sep >= 0 ? payload.substring(0, sep) : payload;
-        String name = sep >= 0 && sep + 1 < payload.length() ? payload.substring(sep + 1) : "agent";
-        cancelPendingAgentDialog();
-        final long ticket = ++agentTicket;
-        final long openGen = chatView.controller().store().getState().viewGen();
-        Dialog loading = NativeDetailDialogs.showAgentLoadingDialog(act, chatView.currentTheme(), name);
-        activeAgentDialog = loading;
-        loading.setOnCancelListener(d -> {
-            if (ticket == agentTicket) agentTicket++;
-            if (activeAgentDialog == loading) activeAgentDialog = null;
-        });
-        loading.setOnDismissListener(d -> {
-            if (activeAgentDialog == loading) activeAgentDialog = null;
-        });
-        io.execute(() -> {
-            NativeActionClient.AgentStepsResult r = NativeActionClient.fetchAgentSteps(act, sessionId, toolId);
-            ui.post(() -> {
-                boolean stillValid = !destroyed && !act.isFinishing() && !act.isDestroyed()
-                    && ticket == agentTicket
-                    && loading.isShowing()
-                    && chatView.controller().store().getState().viewGen() == openGen;
-                if (loading.isShowing()) {
-                    try { loading.dismiss(); } catch (RuntimeException ignored) { /* 窗口已关闭 */ }
-                }
-                if (!stillValid) return;
-                Dialog detail = NativeDetailDialogs.showAgentStepsDialog(
-                    act, chatView.currentTheme(), name, r.steps(), r.more(),
-                    r.ok() ? "" : r.error(), chatView::onCopyText);
-                activeAgentDialog = detail;
-                detail.setOnDismissListener(d -> {
-                    if (activeAgentDialog == detail) activeAgentDialog = null;
-                });
-            });
-        });
     }
 
     void uploadUris(List<Uri> uris) {
@@ -408,7 +413,7 @@ final class NativeWorkspaceActions {
     }
 
     private static String safeErr(String err) {
-        return (err == null || err.trim().isEmpty()) ? NativeTheme.t("操作失败") : err.trim();
+        return (err == null || err.trim().isEmpty()) ? UiCopy.opFailed() : err.trim();
     }
 
     private static final class UploadBatch {

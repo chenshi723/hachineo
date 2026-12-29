@@ -9,6 +9,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.EnergyModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import java.util.ArrayList;
@@ -259,7 +260,7 @@ final class UsageEnergySectionHelper {
             noteTv.setText(note);
         } else {
             noteTv.setTextColor(todayErr.isEmpty() ? theme.tokens.fg3Decor : theme.errColor);
-            noteTv.setText(todayErr.isEmpty() ? NativeTheme.t("读取中…") : ("✗ " + todayErr));
+            noteTv.setText(todayErr.isEmpty() ? UiCopy.reading() : ("✗ " + todayErr));
         }
 
         detailBox.setVisibility(detailOpen ? View.VISIBLE : View.GONE);
@@ -271,13 +272,13 @@ final class UsageEnergySectionHelper {
             batTv.setText("");
             if (detailErr.isEmpty()) {
                 capTv.setTextColor(theme.tokens.fg3Decor);
-                capTv.setText(NativeTheme.t("读取中…"));
+                capTv.setText(UiCopy.reading());
             } else {
                 capTv.setText("");
                 chartsBox.addView(UsageChartsHelper.makeTv(
                         ctx, theme, 12.5f, false, theme.errColor, false, Gravity.START, "✗ " + detailErr));
                 chartsBox.addView(
-                        PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("重试"), "ghost", true, () -> {
+                        PageShellKit.StyledButton.makeButton(ctx, theme, UiCopy.retry(), "ghost", true, () -> {
                             if (onToggleDetail != null) {
                                 onToggleDetail.run();
                             }

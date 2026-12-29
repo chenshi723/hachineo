@@ -12,6 +12,7 @@ import ha.chi.neo.ui.model.ViewerModels;
 import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import java.util.concurrent.ExecutorService;
 
@@ -180,16 +181,16 @@ public final class WorkspaceViewerPanel extends FrameLayout {
         currentKind = ViewerModels.classify(nameHint, "", "", 0L);
         views.resetForLoad(editorPane, mdAdapter, archiveBackPath);
         syncHeaderState();
-        views.showEmpty("ic_file", NativeTheme.t("读取中…"), displayTitle(), null, null);
+        views.showEmpty("ic_file", UiCopy.reading(), displayTitle(), null, null);
         if (backend == null) {
-            views.showEmpty("ic_warn", NativeTheme.t("读取失败"), "", null, null);
+            views.showEmpty("ic_warn", UiCopy.readFailed(), "", null, null);
             return;
         }
         Runnable retry = () -> startLoad(path, line, arcPath, entryName, clearDraftOnSuccess, keepMdPreview);
         boolean queued = WorkspaceViewerPanelHelper.loadFileAsync(io, main, appCtx, backend, path, nameHint, arcPath,
             line, clearDraftOnSuccess, keepMdPreview, () -> !destroyed && gen == loadGen,
             makeLoadCallbacks(path, line, clearDraftOnSuccess), retry);
-        if (!queued) views.showEmpty("ic_warn", NativeTheme.t("读取失败"), "", null, null);
+        if (!queued) views.showEmpty("ic_warn", UiCopy.readFailed(), "", null, null);
     }
 
     private void loadAsTextFallback() {
@@ -197,7 +198,7 @@ public final class WorkspaceViewerPanel extends FrameLayout {
         final long gen = ++loadGen;
         mdRenderSeq++;
         final String path = currentPath;
-        views.showEmpty("ic_file", NativeTheme.t("读取中…"), displayTitle(), null, null);
+        views.showEmpty("ic_file", UiCopy.reading(), displayTitle(), null, null);
         WorkspaceViewerPanelHelper.loadTextFallbackAsync(io, main, appCtx, backend, path, fileSize, fileMtime,
             hostReadOnly, () -> !destroyed && gen == loadGen, makeLoadCallbacks(path, 0, false),
             this::loadAsTextFallback);
@@ -206,7 +207,7 @@ public final class WorkspaceViewerPanel extends FrameLayout {
     private WorkspaceViewerPanelHelper.LoadCallbacks makeLoadCallbacks(String path, int line, boolean clearDraft) {
         return new WorkspaceViewerPanelHelper.LoadCallbacks() {
             @Override public void onError(String err, Runnable retry) {
-                views.showEmpty("ic_warn", err, displayTitle(), NativeTheme.t("重试"), retry);
+                views.showEmpty("ic_warn", err, displayTitle(), UiCopy.retry(), retry);
             }
             @Override public void onDir(String dirPath) {
                 views.showEmpty("ic_file", NativeTheme.t("目录"), dirPath, null, null);
@@ -289,7 +290,7 @@ public final class WorkspaceViewerPanel extends FrameLayout {
             views.addInfoAction(getContext(), theme, NativeTheme.t("当作文本打开"), "subtle", this::loadAsTextFallback);
         }
         if (callbacks != null && !currentPath.isEmpty()) {
-            views.addInfoAction(getContext(), theme, NativeTheme.t("分享"), "ghost",
+            views.addInfoAction(getContext(), theme, UiCopy.share(), "ghost",
                 () -> callbacks.shareFile(currentPath, currentMime));
             views.addInfoAction(getContext(), theme, NativeTheme.t("保存到…"), "ghost",
                 () -> callbacks.saveAsFile(currentPath, currentMime));
@@ -311,8 +312,8 @@ public final class WorkspaceViewerPanel extends FrameLayout {
                 callbacks.openHtmlPreview(htmlPath);
             }
         };
-        gd.addFooterButton(NativeTheme.t("继续"), "subtle", dialogs.guard(gd, openHtml));
-        gd.addFooterButton(NativeTheme.t("保存"), "primary",
+        gd.addFooterButton(UiCopy.cont(), "subtle", dialogs.guard(gd, openHtml));
+        gd.addFooterButton(UiCopy.save(), "primary",
             dialogs.guard(gd, () -> editorPane.saveNow(false, () -> { if (!isDirty()) openHtml.run(); })));
         dialogs.show(gd);
     }
@@ -322,11 +323,11 @@ public final class WorkspaceViewerPanel extends FrameLayout {
         final String targetPath = currentPath;
         final long gen = loadGen;
         FormControlsKit.GoldenDialog gd = newDialog(
-            NativeTheme.t("安装") + " APK", 440, displayTitle() + " · " + WorkspaceFiles.formatSize(fileSize));
+            UiCopy.install() + " APK", 440, displayTitle() + " · " + WorkspaceFiles.formatSize(fileSize));
         if (gd == null) return;
         TextView pathTv = WorkspaceViewerPanelHelper.makeApkPathView(gd.dialog().getContext(), theme, targetPath);
         gd.body().addView(pathTv, WorkspaceViewerPanelHelper.llp(MP, WC, 0, theme.dp(6), 0, 0, 0f));
-        gd.addFooterButton(NativeTheme.t("安装"), "primary",
+        gd.addFooterButton(UiCopy.install(), "primary",
             dialogs.guard(gd, () -> { if (loadGen == gen) runInstallApk(targetPath); }));
         dialogs.show(gd);
     }
@@ -358,10 +359,10 @@ public final class WorkspaceViewerPanel extends FrameLayout {
             if (!destroyed && loadGen == gen && !isDirty() && onConfirmed != null) onConfirmed.run();
         };
         if (!editorPane.isReadOnly() && !editorPane.isSaving()) {
-            gd.addFooterButton(NativeTheme.t("保存"), "subtle",
+            gd.addFooterButton(UiCopy.save(), "subtle",
                 dialogs.guard(gd, () -> editorPane.saveNow(false, afterSave)));
         }
-        gd.addFooterButton(NativeTheme.t("确定"), "danger", dialogs.guard(gd, () -> {
+        gd.addFooterButton(UiCopy.confirm(), "danger", dialogs.guard(gd, () -> {
             if (loadGen != gen) return;
             editorPane.discardChanges();
             syncHeaderState();
@@ -380,7 +381,7 @@ public final class WorkspaceViewerPanel extends FrameLayout {
         WorkspaceViewerPanelHelper.styleTv(msg, theme, 13.5f, false, false, theme.fgSub);
         msg.setText(bodyMsg);
         gd.body().addView(msg, WorkspaceViewerPanelHelper.mw());
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", dialogs::dismiss);
+        gd.addFooterButton(UiCopy.cancel(), "ghost", dialogs::dismiss);
         return gd;
     }
 
@@ -397,7 +398,7 @@ public final class WorkspaceViewerPanel extends FrameLayout {
                     () -> confirmDiscardIfDirty(this::reloadCurrentFile));
             }
             if (callbacks != null) {
-                WorkspaceViewerPanelHelper.addMenuRow(ctx, theme, menu, "ic_share", NativeTheme.t("分享"),
+                WorkspaceViewerPanelHelper.addMenuRow(ctx, theme, menu, "ic_share", UiCopy.share(),
                     this::dismissPopup, () -> callbacks.shareFile(currentPath, currentMime));
                 WorkspaceViewerPanelHelper.addMenuRow(ctx, theme, menu, "ic_download", NativeTheme.t("保存到…"),
                     this::dismissPopup, () -> callbacks.saveAsFile(currentPath, currentMime));

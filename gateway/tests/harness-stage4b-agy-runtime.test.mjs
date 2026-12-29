@@ -137,7 +137,7 @@ test("[40] + N15 resolveSkillRoots 按引擎统一目录：AGY 主写 ~/.gemini/
   const agyRoots = resolveSkillRoots("agy", fakeHome);
   assert.equal(agyRoots.primary, path.join(fakeHome, ".gemini", "config", "skills"));
   assert.equal(agyRoots.primaryRel, ".gemini/config/skills");
-  assert.ok(agyRoots.extra.some((e) => e.source === "claude-legacy" && e.dir === path.join(fakeHome, ".claude", "skills")));
+  assert.equal(agyRoots.extra.some((e) => e.source === "claude-legacy"), false);
   assert.ok(agyRoots.extra.some((e) => e.source === "agents" && e.dir === path.join(fakeHome, ".agents", "skills")));
 
   const codexRoots = resolveSkillRoots("codex", fakeHome);

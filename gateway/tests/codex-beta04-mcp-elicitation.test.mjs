@@ -526,8 +526,8 @@ describe("codex beta04: MCP tool approval via mcpServer/elicitation/request", ()
     assert.equal(asked[1].isHumanCheckpoint, true);
   });
 
-  it("non-interactive runs (unattended/sched/auto) decline unapproved & redline MCP calls, accept only safe allowedTools", async () => {
-    for (const run of [{ unattended: true }, { sched: true }, { auto: "cron" }]) {
+  it("non-interactive runs (unattended/auto) decline unapproved & redline MCP calls, accept only safe allowedTools", async () => {
+    for (const run of [{ unattended: true }, { auto: "idle" }, { auto: "autocompact" }]) {
       const asked = [];
       const { dispatch: dispNoAllow } = createDispatcher({
         permMode: "bypassPermissions",

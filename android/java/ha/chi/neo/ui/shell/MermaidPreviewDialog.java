@@ -36,6 +36,7 @@ import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.MermaidCanvasView;
 
 import java.util.function.BiConsumer;
@@ -108,7 +109,7 @@ public final class MermaidPreviewDialog {
         int accentSoft = SkinRules.mixColors(accent, cardBg, theme.dark ? 0.20f : 0.11f);
         int borderCol = ThemeTokens.withAlpha(theme.fg, theme.dark ? 0x22 : 0x14);
 
-        Dialog dlg = new Dialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, theme.dark));
+        Dialog dlg = ThemeDialogHelper.createDialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, theme.dark));
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setCancelable(true); dlg.setCanceledOnTouchOutside(true);
 
@@ -302,16 +303,16 @@ public final class MermaidPreviewDialog {
         ImageView iv = iconView(ctx, "ic_copy", theme.fgSub);
         btn.addView(iv, new LinearLayout.LayoutParams(theme.dp(14), theme.dp(14)));
         TextView label = makeText(ctx, theme, 12.5f, true, theme.fg);
-        label.setText(NativeTheme.t("复制")); label.setSingleLine(true);
+        label.setText(UiCopy.copy()); label.setSingleLine(true);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(WC, WC); llp.setMarginStart(theme.dp(5));
         btn.addView(label, llp);
 
-        Runnable reset = () -> { ThemeIcons.applyTo(iv, "ic_copy", theme.fgSub); label.setText(NativeTheme.t("复制")); label.setTextColor(theme.fg); };
+        Runnable reset = () -> { ThemeIcons.applyTo(iv, "ic_copy", theme.fgSub); label.setText(UiCopy.copy()); label.setTextColor(theme.fg); };
         resetRef[0] = reset;
         clickable(btn, () -> {
             if (onCopy != null) onCopy.accept(code, "mermaid");
             ui.removeCallbacks(reset);
-            ThemeIcons.applyTo(iv, "ic_check", accent); label.setText(NativeTheme.t("已复制")); label.setTextColor(accent);
+            ThemeIcons.applyTo(iv, "ic_check", accent); label.setText(UiCopy.copied()); label.setTextColor(accent);
             ui.postDelayed(reset, COPY_RESET_MS);
         });
         return new CopyRefs(btn, label);
@@ -364,9 +365,7 @@ public final class MermaidPreviewDialog {
     }
 
     private static int resolveCardSurfaceColor(NativeTheme theme) {
-        if (theme.dark) return theme.tokens.bg2;
-        SkinRules r = theme.tokens.rules;
-        return (r.isCrispMono() || r.isMinimal()) ? 0xFFFFFFFF : theme.bg;
+        return theme.tokens.rules.dialogCardBg(theme.tokens, theme.dark);
     }
 
     private static TextView makeZoomBtn(Context ctx, NativeTheme theme, String glyph, Runnable onClick) {
@@ -394,7 +393,7 @@ public final class MermaidPreviewDialog {
         closeBtn.setBackground(oval);
         int pad = theme.dp(8); closeBtn.setPadding(pad, pad, pad, pad);
         closeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        closeBtn.setContentDescription(NativeTheme.t("关闭"));
+        closeBtn.setContentDescription(UiCopy.close());
         ThemeIcons.applyTo(closeBtn, "ic_close", theme.fgSub);
         clickable(closeBtn, onClose);
         return closeBtn;

@@ -39,7 +39,7 @@ This playbook preserves what outlives any codebase:
 
 ### 1.1 仓库身份与演进脉络
 
-- **仓库地址**：`https://github.com/chenshi723/hachineo`（开源协议：`Apache-2.0`）
+- **仓库地址**：`https://github.com/chenshi723/hachineo`（`v0.2.20` 快照期为 `Apache-2.0`；仓库自 `v0.4.2` 起已正式切换为 `GNU AGPL-3.0`，详见根目录 [LICENSE](../../LICENSE) 与 [NOTICE](../../NOTICE)）
 - **核心定位**：免 Root、免 proot、零遥测的安卓本地 AI 编程工作站——原生直跑官方 Antigravity CLI（`agy`）、Gemini API、OpenAI 兼容桥、本地 `llama.cpp` 及约 250 个 Termux Linux 工具链，手机/平板原地写代码、跑编译、签 APK。
 - **版本起点与原生化冲刺窗口**：
   - 仓库基线首提交：`cb3296e`（`2026-11-19`，`v0.1.0`，由 `cccodroid 0.7.9` 改造为 `agy` 安卓宿主）。

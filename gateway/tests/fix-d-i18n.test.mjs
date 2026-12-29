@@ -13,11 +13,11 @@ test("D-05 node i18n/scan.mjs（en）exit 0：无未接入中文、无缺译键"
   assert.equal(r.status, 0, "scan.mjs 应 exit 0，实际 " + r.status + "，输出：\n" + (r.stdout || "") + (r.stderr || ""));
 });
 
-test("D-05 node i18n/scan.mjs --all：九语全部译完（en 缺 0、其余各语缺 0）", () => {
+test("D-05 node i18n/scan.mjs --all：英文词典全部译完（en 缺 0）", () => {
   const r = spawnSync(process.execPath, ["i18n/scan.mjs", "--all"], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, "scan --all 应 exit 0，实际 " + r.status);
   const lines = String(r.stdout || "").split("\n").filter((l) => /已译/.test(l));
-  assert.ok(lines.length >= 9, "应有 9 行语言统计，实际：\n" + r.stdout);
+  assert.equal(lines.length, 1, "应有 1 行语言统计（en），实际：\n" + r.stdout);
   for (const l of lines) {
     const m = /已译 (\d+)\/(\d+)/.exec(l);
     assert.ok(m, "解析不到已译数：" + l);

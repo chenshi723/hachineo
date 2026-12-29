@@ -15,6 +15,7 @@ import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.LinkedHashSet;
@@ -240,11 +241,11 @@ public final class StorageSettingsPane extends FrameLayout implements SettingsCa
                         report, new SettingsOpsModels.AutoCleanConfig(en, en ? value : old.every(), old.lastAtMs(), old.lastFreedBytes()));
                     paintSummary();
                     host.onDataMutated("/api/settings");
-                    toastIfVisible(visit, NativeTheme.t("已保存"));
+                    toastIfVisible(visit, UiCopy.saved());
                 } else {
                     committedAutoClean = prev;
                     summary.setSelectedAutoClean(prev);
-                    String err = res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error();
+                    String err = res.error().isEmpty() ? UiCopy.saveFailed() : res.error();
                     summary.setResult("err", "✗ " + err);
                     toastIfVisible(visit, err);
                 }
@@ -382,7 +383,7 @@ public final class StorageSettingsPane extends FrameLayout implements SettingsCa
         TextView tv = StorageSettingsHelper.makeTv(getContext(), theme, 14f, false, theme.fgSub, false, bodyText);
         tv.setLineSpacing(theme.dpF(3f), 1f);
         dlg.body().addView(tv, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> StorageSettingsHelper.safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", () -> StorageSettingsHelper.safeDismiss(dlg));
         dlg.addFooterButton(okLabel, okVariant, () -> {
             StorageSettingsHelper.safeDismiss(dlg);
             if (onOk != null) onOk.run();

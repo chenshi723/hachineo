@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
  * Defensive randomized & adversarial latency/robustness fuzzer for Node.js parsers:
- *   1. gateway/gw/sched.mjs (parseCron, nextAt)
- *   2. gateway/gw/inlineimg.mjs + inlinemedia.mjs + transcript.mjs (imageRefs, extractAtPaths, mediaRefs, sniffMedia, transcriptItems)
- *   3. gateway/guard/cc-guard.mjs (judge, runHook + 10KB-50KB ReDoS/latency matrix)
+ *   1. gateway/gw/inlineimg.mjs + inlinemedia.mjs + transcript.mjs (imageRefs, extractAtPaths, mediaRefs, sniffMedia, transcriptItems)
+ *   2. gateway/guard/cc-guard.mjs (judge, runHook + 10KB-50KB ReDoS/latency matrix)
  *
  * Must be invoked with CCAPP_TEST=1 and an isolated CCAPP_HOME in scratch.
  */
@@ -27,7 +26,6 @@ if (!process.env.CCAPP_WORKSPACE) {
   process.env.CCAPP_WORKSPACE = path.join(process.env.CCAPP_HOME, "workspace");
 }
 
-const { parseCron, nextAt } = await import(path.join(REPO, "gateway/gw/sched.mjs"));
 const { imageRefs } = await import(path.join(REPO, "gateway/gw/inlineimg.mjs"));
 const { extractAtPaths, mediaRefs, sniffMedia } = await import(path.join(REPO, "gateway/gw/inlinemedia.mjs"));
 const { transcriptItems } = await import(path.join(REPO, "gateway/gw/transcript.mjs"));
@@ -64,188 +62,7 @@ function summarizeLat(name, arr, meta = "") {
   );
 }
 
-// ── 1. gateway/gw/sched.mjs (parseCron & nextAt) ──────────────────────
-function testSched() {
-  console.log("=== [1] Fuzzing gateway/gw/sched.mjs ===");
-
-  // 1a. Targeted validation probes on parseCron
-  const cronProbes = [
-    ["*/2/garbage * * * *", "extra slash suffix silently ignored"],
-    ["1-5/2/0 * * * *", "extra /0 slash suffix silently ignored"],
-    ["0-99 * * * *", "out-of-range upper bound silently clamped (min=0..99)"],
-    ["0-5 0 0-5 * *", "out-of-range lower bound silently clamped (dom=0)"],
-    ["999,1 * * * *", "out-of-range comma element silently dropped"],
-    ["0 0 1 13,1 *", "invalid month 13 silently dropped when valid month present"],
-    ["*/999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999 * * * *", "step overflows JS Number to Infinity"],
-    ["*-5 * * * *", "wildcard range"],
-    ["*/0 * * * *", "zero step"],
-    ["5-3 * * * *", "reversed range"],
-  ];
-  for (const [expr, desc] of cronProbes) {
-    try {
-      const res = parseCron(expr);
-      console.log(`  PROBE parseCron(${JSON.stringify(expr.slice(0, 40))}) -> ACCEPTED (${desc}) min=${[...res.min].slice(0, 5)} dom=${[...res.dom].slice(0, 5)} mon=${[...res.mon].slice(0, 5)}`);
-      if (!desc.includes("wildcard") && !desc.includes("zero") && !desc.includes("reversed")) {
-        addFinding(`sched.mjs:parseCron accepts malformed cron ${JSON.stringify(expr.slice(0, 48))} (${desc})`);
-      }
-    } catch (e) {
-      // rejected as expected
-    }
-  }
-
-  // 1b. Targeted nextAt crash & edge probes
-  const nextAtCrashProbes = [
-    ["null task", null, Date.now()],
-    ["weekly non-array days=123", { freq: { kind: "weekly", days: 123, time: "09:00" } }, Date.now()],
-    ["weekly object days={}", { freq: { kind: "weekly", days: {}, time: "09:00" } }, Date.now()],
-    ["weekly string days='1'", { freq: { kind: "weekly", days: "1", time: "09:00" } }, Date.now()],
-    ["cron from=NaN", { freq: { kind: "cron", cron: "* * * * *" } }, NaN],
-    ["cron from=Infinity", { freq: { kind: "cron", cron: "* * * * *" } }, Infinity],
-    ["cron from=maxDate", { freq: { kind: "cron", cron: "0 0 29 2 *" } }, 8.64e15 - 1000],
-    ["cron impossible Feb 31", { freq: { kind: "cron", cron: "0 0 31 2 *" } }, Date.UTC(2026, 0, 1)],
-    ["every hours=Infinity", { freq: { kind: "every", hours: Infinity, from: "00:00", to: "23:59" } }, Date.now()],
-    ["every hours=NaN", { freq: { kind: "every", hours: NaN } }, Date.now()],
-    ["every hours=0.0001", { freq: { kind: "every", hours: 0.0001 } }, Date.now()],
-    ["once date=0000-01-01", { freq: { kind: "once", date: "0000-01-01", time: "09:00" } }, Date.now()],
-    ["monthly day=-5", { freq: { kind: "monthly", day: -5, time: "09:00" } }, Date.now()],
-    ["monthly day=NaN", { freq: { kind: "monthly", day: NaN, time: "09:00" } }, Date.now()],
-  ];
-  for (const [label, task, from] of nextAtCrashProbes) {
-    const t0 = performance.now();
-    try {
-      const r = nextAt(task, from);
-      const dt = performance.now() - t0;
-      console.log(`  PROBE nextAt(${label}) -> ${r} (${dt.toFixed(3)}ms)`);
-      if (label === "monthly day=-5" && r === null) {
-        addFinding(`sched.mjs:nextAt monthly with negative fq.day=-5 loops 400 days and returns null (Math.min(-5, last) = -5 never matches getDate())`);
-      }
-      if (label === "weekly string days='1'" && r !== null) {
-        addFinding(`sched.mjs:nextAt weekly with string fq.days="1" coerces wd via String.prototype.includes instead of checking Array.isArray`);
-      }
-    } catch (e) {
-      console.log(`  PROBE nextAt(${label}) -> THREW ${e.name}: ${e.message}`);
-      if (label !== "null task") {
-        addFinding(`sched.mjs:nextAt throws uncaught ${e.name} on ${label}: ${e.message}`);
-      }
-    }
-  }
-
-  // 1c. High-volume randomized parseCron (50,000 iters)
-  const tokens = ["*", "0", "1", "5", "7", "12", "23", "29", "31", "59", "60", "99", "-1", "a", "", "*/1", "*/0", "*/5", "1-5", "5-1", "1-5/2", "1/2/3", "0-99", "1,2,3", "7-7", "*-5"];
-  const cronLats = [];
-  let cronOk = 0, cronErr = 0;
-  for (let i = 0; i < 50_000; i++) {
-    let expr;
-    if (i % 5 === 0) {
-      // pure random ASCII/Unicode string
-      const len = randInt(48);
-      const chars = "0123456789*/,- \t\n\rabcxyz０١";
-      expr = "";
-      for (let j = 0; j < len; j++) expr += chars[randInt(chars.length)];
-    } else {
-      const nf = randInt(7);
-      const parts = [];
-      for (let j = 0; j < nf; j++) {
-        const sub = 1 + randInt(3);
-        const subs = [];
-        for (let k = 0; k < sub; k++) subs.push(pick(tokens));
-        parts.push(subs.join(","));
-      }
-      expr = parts.join(pick([" ", "  ", "\t", " \t "]));
-    }
-    const t0 = performance.now();
-    try {
-      parseCron(expr);
-      cronOk++;
-    } catch (e) {
-      if (e instanceof Error && e.name === "Error") cronErr++;
-      else {
-        unexpectedErrors++;
-        addFinding(`sched.mjs:parseCron unexpected ${e.name}: ${e.message} on ${JSON.stringify(expr)}`);
-      }
-    }
-    cronLats.push(performance.now() - t0);
-  }
-  summarizeLat("sched.parseCron", cronLats, `ok=${cronOk} err=${cronErr}`);
-
-  // 1d. High-volume randomized nextAt (25,000 iters)
-  const kinds = ["once", "cron", "every", "weekly", "monthly", "daily", "", "unknown"];
-  const froms = [
-    Date.UTC(2026, 0, 1), Date.UTC(2024, 1, 28, 23, 59), Date.UTC(2096, 1, 29, 12, 0),
-    Date.UTC(2026, 2, 8, 1, 30), Date.UTC(2026, 10, 1, 1, 30), 0, -86400e3,
-    NaN, Infinity, -Infinity, 8.64e15 - 60000
-  ];
-  const nextLats = [];
-  let nextValid = 0, nextNull = 0, nextThrows = 0;
-  for (let i = 0; i < 25_000; i++) {
-    const kind = pick(kinds);
-    const freq = { kind };
-    if (kind === "once") {
-      freq.date = pick(["2026-12-31", "2026-02-29", "2026-02-31", "2028-02-29", "9999-99-99", "", "bad", null]);
-      freq.time = pick(["00:00", "23:59", "99:99", "9:05", "", null]);
-    } else if (kind === "cron") {
-      freq.cron = `${pick(tokens)} ${pick(tokens)} ${pick(tokens)} ${pick(tokens)} ${pick(tokens)}`;
-    } else if (kind === "every") {
-      freq.from = pick(["00:00", "08:30", "23:00", "bad", null]);
-      freq.to = pick(["23:59", "07:00", "18:00", "99:99", null]);
-      freq.hours = pick([1, 2, 0, -3, 0.5, 100, NaN, Infinity, "3", null]);
-    } else if (kind === "weekly") {
-      freq.days = pick([[1], [1, 3, 5], [7], [], [0, 8], null, undefined]);
-      freq.time = pick(["09:00", "23:59", "bad"]);
-    } else if (kind === "monthly") {
-      freq.day = pick([1, 15, 29, 31, "last", 0, -1, 99, "bad", null]);
-      freq.time = pick(["09:00", "00:00", "bad"]);
-    } else {
-      freq.time = pick(["09:00", "00:00", "bad"]);
-    }
-    const from = pick(froms);
-    const t0 = performance.now();
-    try {
-      const r = nextAt({ freq }, from);
-      if (r === null) nextNull++;
-      else {
-        nextValid++;
-        if (Number.isFinite(from) && !(r > from)) {
-          addFinding(`sched.mjs:nextAt returned non-future timestamp r=${r} <= from=${from} for ${JSON.stringify(freq)}`);
-        }
-      }
-    } catch (e) {
-      nextThrows++;
-      unexpectedErrors++;
-      if (nextThrows <= 5) addFinding(`sched.mjs:nextAt threw ${e.name}: ${e.message} for ${JSON.stringify(freq)} from=${from}`);
-    }
-    nextLats.push(performance.now() - t0);
-  }
-  summarizeLat("sched.nextAt", nextLats, `valid=${nextValid} null=${nextNull} throws=${nextThrows}`);
-
-  // 1e. Large cron comma-list latency probe
-  const hugeCron = Array.from({ length: 5000 }, (_, i) => String(i % 60)).join(",") + " * * * *";
-  const tc0 = performance.now();
-  parseCron(hugeCron);
-  console.log(`  LATENCY parseCron(5000-comma spec, ${hugeCron.length}B): ${(performance.now() - tc0).toFixed(3)}ms`);
-
-  // 1f. Verify real-world startup reachability: corrupted ccapp-sched.json with non-array weekly.days crashes module import!
-  const crashHome = path.join(process.env.CCAPP_HOME, "sched_startup_repro");
-  fs.mkdirSync(path.join(crashHome, "workspace"), { recursive: true });
-  fs.writeFileSync(path.join(crashHome, "ccapp-sched.json"), JSON.stringify({
-    tasks: [{ id: "t1", name: "corrupt", on: true, nextAt: Date.now() + 86400_000, freq: { kind: "weekly", days: 123, time: "09:00" } }],
-  }));
-  const reproRes = spawnSync(
-    process.execPath,
-    ["--input-type=module", "-e", `await import(${JSON.stringify(path.join(REPO, "gateway/gw/sched.mjs"))});`],
-    {
-      env: { ...process.env, CCAPP_TEST: "1", CCAPP_HOME: crashHome, CCAPP_WORKSPACE: path.join(crashHome, "workspace") },
-      timeout: 5000,
-    }
-  );
-  if (reproRes.status !== 0) {
-    const errLine = (reproRes.stderr || Buffer.alloc(0)).toString("utf8").split("\n").find((l) => /TypeError|Error/.test(l)) || `rc=${reproRes.status}`;
-    console.log(`  PROBE sched.mjs startup with corrupt ccapp-sched.json (weekly.days=123) -> CRASHED rc=${reproRes.status}: ${errLine.trim()}`);
-    addFinding(`sched.mjs:60+298+318 startup crash loop: schedShape accepts non-array freq.days from ccapp-sched.json and module init throws uncaught ${errLine.trim()}`);
-  }
-}
-
-// ── 2. gateway/gw/inlineimg.mjs + inlinemedia.mjs + transcript.mjs ────
+// ── 1. gateway/gw/inlineimg.mjs + inlinemedia.mjs + transcript.mjs ────
 function testInlineImgAndTranscript() {
   console.log("=== [2] Fuzzing inlineimg.mjs / inlinemedia.mjs / transcript.mjs ===");
 
@@ -558,7 +375,6 @@ function testCcGuard() {
   }
 }
 
-testSched();
 testInlineImgAndTranscript();
 testCcGuard();
 

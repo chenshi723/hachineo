@@ -26,6 +26,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -146,14 +147,14 @@ public final class PermCardActionsHelper {
                 () -> { if (onDispatch != null) onDispatch.accept(Map.of("behavior", "deny", "message", "")); }));
             return;
         } else if (isAsk) {
-            row.addView(makePermBtn(c, theme, null, NativeTheme.t("允许"), true, !submitting,
+            row.addView(makePermBtn(c, theme, null, UiCopy.allow(), true, !submitting,
                 () -> { if (onDispatch != null) onDispatch.accept(Map.of("behavior", "allow")); }));
             row.addView(makePermBtn(c, theme, denyOpen ? "ic_chev_up" : "ic_chev_down",
                 NativeTheme.t(denyOpen ? "收起" : "拒绝"), false, !submitting, onToggleDeny));
         } else if (hasGuard) {
             boolean projUncertain = isProject && isUncertainProjectPerm(live);
             String allowLbl = isUserConf ? NativeTheme.t("是我做的，保留")
-                : (isProject ? NativeTheme.t(projUncertain ? "仅本次允许" : "允许并记住") : NativeTheme.t("允许"));
+                : (isProject ? NativeTheme.t(projUncertain ? "仅本次允许" : "允许并记住") : UiCopy.allow());
             row.addView(makePermBtn(c, theme, null, allowLbl, false, !submitting,
                 () -> { if (onDispatch != null) onDispatch.accept(Map.of("behavior", "allow")); }));
 
@@ -170,7 +171,7 @@ public final class PermCardActionsHelper {
             row.addView(makePermBtn(c, theme, denyOpen ? "ic_chev_up" : "ic_chev_down",
                 NativeTheme.t(denyOpen ? "收起" : "发回修改意见"), false, !submitting, onToggleDeny));
         } else {
-            row.addView(makePermBtn(c, theme, null, NativeTheme.t("允许"), true, !submitting,
+            row.addView(makePermBtn(c, theme, null, UiCopy.allow(), true, !submitting,
                 () -> { if (onDispatch != null) onDispatch.accept(Map.of("behavior", "allow")); }));
 
             if (live != null && !live.suggestions().isEmpty()) {

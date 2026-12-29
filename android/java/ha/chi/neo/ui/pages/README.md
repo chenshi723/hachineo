@@ -1,6 +1,6 @@
 # ui/pages
 
-原生中栏 9 个管理整页实现（`bookmarks` / `caps` / `help` / `changelog` / `sessions` / `projects` / `sched` / `usage` / `ext`）。
+原生中栏 5 个管理整页实现（`sessions` / `projects` / `bookmarks` / `ext` / `usage`）。
 
 ## 依赖边界（由 `scripts/native-lint.mjs` 强制守卫）
 - **单文件上限**：≤ 450 行。

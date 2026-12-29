@@ -738,7 +738,7 @@ describe("Codnexture E2E Integration (Stage 2 Audit Closure)", () => {
     assert.ok(listCmds("user").items.some((c) => c.name === "review-diff"));
     assert.ok(listCmds("project", testWorkspace).items.some((c) => c.name === "proj-check"));
 
-    // 4) caps.mjs permRules 与 doctor 对齐 Codex
+    // 4) caps.mjs permRules 与分片实际执行口径对齐（不把分片未载入的全局 $CODEX_HOME/rules 虚报成生效规则）
     const rulesDir = path.join(testCodexHome, "rules");
     fs.mkdirSync(rulesDir, { recursive: true });
     fs.writeFileSync(path.join(rulesDir, "android-safety.rules"), [
@@ -748,9 +748,9 @@ describe("Codnexture E2E Integration (Stage 2 Audit Closure)", () => {
     ].join("\n"));
 
     const caps = buildCapabilities();
-    assert.ok(caps.rules.deny.some((x) => x.includes("rm -rf")));
-    assert.ok(caps.rules.allow.some((x) => x.includes("git status")));
-    assert.ok(caps.rules.ask.some((x) => x.includes("git push")));
+    assert.equal(caps.rules.deny.some((x) => x.includes("rm -rf")), false, "分片未加载的全局 .rules 不应虚报进 caps.rules.deny");
+    assert.equal(caps.rules.allow.some((x) => x.includes("git status")), false, "分片未加载的全局 .rules 不应虚报进 caps.rules.allow");
+    assert.equal(caps.rules.ask.some((x) => x.includes("git push")), false, "分片未加载的全局 .rules 不应虚报进 caps.rules.ask");
 
     const doc = await callHandler(routeCaps, "GET", "/api/cli?cmd=doctor");
     assert.equal(doc.status, 200);

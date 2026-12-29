@@ -11,14 +11,13 @@ import { NEXT } from "../gw/http.mjs";
 import { bindEnginePorts, isEnginePortsBound } from "../gw/engine-port.mjs";
 import { CODEX_ENGINE_PORTS } from "../gw/engine-codex-adapter.mjs";
 import { COMP_DIR, devkitIdentity } from "../gw/components.mjs";
-import { compactDevkitFacts } from "../gw/envfacts.mjs";
+import { publishToolSnapshot } from "../gw/runtime-assets.mjs";
 import { parseCodexMcpFromToml } from "../gw/engine-catalog.mjs";
 import { _extForTest, addMcp, editMcp, getMcp, removeMcp, routeExtensions } from "../gw/extensions.mjs";
 import { listMcp } from "../gw/ext-cli.mjs";
 import { routeProjects } from "../gw/projects.mjs";
 import { tasksDir, tasksOf, writeTasks } from "../gw/tasks.mjs";
 import { isCodexApiKey, reapOrphans, routeClaude, termKeyFile } from "../gw/claude.mjs";
-import { _schedForTest, routeSched } from "../gw/sched.mjs";
 import { makeApprovalDispatcher } from "../gw/codex-turn-approval.mjs";
 import { buildTermSpawnEnv } from "../gw/terminal.mjs";
 import { cleanStorage, rmCheckedAsync, scanStorage } from "../gw/storage.mjs";
@@ -292,30 +291,91 @@ test("Codex MCP 保字段 TOML 更新、热重载、实时状态、extOff 迁移
   const sk2 = _extForTest.listSkills();
   assert.equal(sk2.find((s) => s.dir === "shared-agent")?.mode, "off");
   assert.equal(_extForTest.deleteSkill("shared-agent").ok, false, "~/.agents/skills 技能不可删除");
+
+  // H3: 旧无-path 禁用块经 UI 启用可成功解锁；带-path 禁用块经组件重启用可恢复；path-only 禁用块准确显示为 off
+  const legacyDir = path.join(CFG.home, ".codex", "skills", "legacy-no-path");
+  const compSkDir = path.join(CFG.home, ".codex", "skills", "comp-path-sk");
+  const pathOnlyDir = path.join(CFG.home, ".agents", "skills", "path-only-sk");
+  for (const [d, nm] of [[legacyDir, "legacy-no-path"], [compSkDir, "comp-path-sk"], [pathOnlyDir, "path-only-sk"]]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "SKILL.md"), `---\nname: ${nm}\ndescription: test\n---\nbody\n`);
+  }
+  const compReal = fs.realpathSync(compSkDir);
+  const pathOnlyReal = fs.realpathSync(pathOnlyDir);
+  fs.appendFileSync(cfgFile, "\n" + [
+    "[[skills.config]]",
+    'name = "legacy-no-path"',
+    "enabled = false",
+    "",
+    "[[skills.config]]",
+    `path = ${JSON.stringify(compReal)}`,
+    'name = "comp-path-sk"',
+    "enabled = false",
+    "",
+    "[[skills.config]]",
+    `path = ${JSON.stringify(pathOnlyReal)}`,
+    "enabled = false",
+    "",
+  ].join("\n"));
+  const beforeH3 = _extForTest.listSkills();
+  assert.equal(beforeH3.find((s) => s.dir === "legacy-no-path")?.mode, "off");
+  assert.equal(beforeH3.find((s) => s.dir === "comp-path-sk")?.mode, "off");
+  assert.equal(beforeH3.find((s) => s.dir === "path-only-sk")?.mode, "off", "H3: path-only 禁用条目必须准确显示为 off");
+
+  // 1) UI 启用旧无-path 禁用块：不得锁死
+  const unlockLegacy = await _extForTest.setSkillMode("legacy-no-path", "on");
+  assert.equal(unlockLegacy.ok, true, JSON.stringify(unlockLegacy));
+  assert.equal(_extForTest.listSkills().find((s) => s.dir === "legacy-no-path")?.mode, "on", "H3: 旧无-path 禁用块必须可解锁");
+
+  // 2) 组件恢复带-path 禁用块
+  const { codexToggleComponentSkill } = await import("../gw/codex-ext-ops.mjs");
+  assert.equal(codexToggleComponentSkill("comp-path-sk", true).ok, true);
+  assert.equal(_extForTest.listSkills().find((s) => s.dir === "comp-path-sk")?.mode, "on", "H3: 组件启用必须解除带-path 禁用块");
+
+  // 3) UI 解锁 path-only 禁用块
+  const unlockPathOnly = await _extForTest.setSkillMode("path-only-sk", "on");
+  assert.equal(unlockPathOnly.ok, true, JSON.stringify(unlockPathOnly));
+  assert.equal(_extForTest.listSkills().find((s) => s.dir === "path-only-sk")?.mode, "on", "H3: path-only 禁用块必须可解锁");
+
+  // M3 + L2: 遗留 type: "sse" 编辑回显归为 "http"（不误判为 stdio），缺失项带 notFound: true
+  const offSse = extOff();
+  offSse.mcp["legacy-sse"] = { type: "sse", url: "https://legacy-sse.example/sse" };
+  saveExtOff(offSse);
+  const gotSse = await getMcp({ name: "legacy-sse" });
+  assert.equal(gotSse.ok, true);
+  assert.equal(gotSse.transport, "http", "M3: 遗留 sse 必须归为 http 而非 stdio");
+  const gotMissing = await getMcp({ name: "nonexistent-mcp" });
+  assert.equal(gotMissing.ok, false);
+  assert.equal(gotMissing.notFound, true, "L2: 不存在的 MCP 必须显式返回 notFound: true");
 });
 
-// ── 3. envfacts.mjs：compactDevkitFacts 反映已装与停用的可选组件和模块 ──────────
-test("envfacts.mjs: compactDevkitFacts 准确列出已装组件与停用组件", async (t) => {
+// ── 3. runtime-assets.mjs：publishToolSnapshot 动态覆盖已装与停用的可选组件和模块 ──
+test("runtime-assets.mjs: publishToolSnapshot 准确列出已装组件与停用组件", async (t) => {
   fs.mkdirSync(COMP_DIR, { recursive: true });
   const dkBase = devkitIdentity()?.sha256;
   const okFile = path.join(COMP_DIR, "test-playwright.json");
   const offFile = path.join(COMP_DIR, "test-git-lfs.json");
-  fs.writeFileSync(okFile, JSON.stringify({ id: "test-playwright", version: "1.2.3", state: "ok", ...(dkBase ? { base: dkBase } : {}) }));
-  fs.writeFileSync(offFile, JSON.stringify({ id: "test-git-lfs", version: "3.5.0", state: "ok", ...(dkBase ? { base: dkBase } : {}) }));
+  fs.writeFileSync(okFile, JSON.stringify({ id: "test-playwright", version: "1.2.3", state: "ok", bin: ["playwright-cli"], ...(dkBase ? { base: dkBase } : {}) }));
+  fs.writeFileSync(offFile, JSON.stringify({ id: "test-git-lfs", version: "3.5.0", state: "ok", bin: ["git-lfs"], ...(dkBase ? { base: dkBase } : {}) }));
   const rOff = await _extForTest.setOff("comp", "test-git-lfs", false);
   assert.equal(rOff.ok, true, JSON.stringify(rOff));
+  const snapOut = path.join(CFG.home, ".codnexture", "tool-snapshot-test.json");
   t.after(() => {
     fs.rmSync(okFile, { force: true });
     fs.rmSync(offFile, { force: true });
+    fs.rmSync(snapOut, { force: true });
     const o = extOff();
     o.comp = o.comp.filter((x) => x !== "test-git-lfs");
     saveExtOff(o);
   });
 
-  const facts = compactDevkitFacts();
-  assert.match(facts, /已装组件：.*test-playwright/);
-  assert.doesNotMatch(facts, /已装组件：.*test-git-lfs/);
-  assert.match(facts, /用户停用了这些组件（勿用）：.*test-git-lfs/);
+  const pub = publishToolSnapshot({ engine: "codex", outPath: snapOut });
+  assert.equal(pub.ok, true, JSON.stringify(pub));
+  const snap = JSON.parse(fs.readFileSync(snapOut, "utf8"));
+  assert.equal(snap.components?.["test-playwright"]?.state, "installed");
+  assert.equal(snap.components?.["test-git-lfs"]?.state, "disabled");
+  assert.equal(snap.commands?.["playwright-cli"]?.providers?.find((p) => p.id === "test-playwright")?.state, "installed");
+  assert.equal(snap.commands?.["git-lfs"]?.providers?.find((p) => p.id === "test-git-lfs")?.state, "disabled");
 });
 
 // ── 4. projects.mjs：Codex 读取 .codex/config.toml MCP、AGENTS.override.md 与 .codex/* ──
@@ -480,60 +540,6 @@ test("claude.mjs: reapOrphans 识别孤儿 codex app-server，safe-mode 联动�
   // AGY 模式下不得将 openai protocol 密钥写入 GEMINI_API_KEY 密钥文件
   bindEnginePorts(null);
   assert.equal(termKeyFile({ id: "openai-custom", protocol: "openai", auth: "apikey", apiKey: "sk-must-not-leak" }), "");
-});
-
-// ── 7. sched.mjs：Codex 权限档位（ApplyPatch + 只读 Bash 放行）与汇率放通 ────────
-test("sched.mjs: Codex 三档权限含 ApplyPatch、只读 Bash 不误杀，且 /api/sched 汇率不被 AGY 模式屏蔽", async (t) => {
-  withCodexPorts(t);
-  const ro = _schedForTest.schedPermOf({ perm: "ro" }, true);
-  const proj = _schedForTest.schedPermOf({ perm: "proj" }, true);
-  const custom = _schedForTest.schedPermOf({ perm: "custom", tools: "Read, ApplyPatch" }, true);
-
-  assert.equal(ro.permissionMode, "plan");
-  assert.ok(ro.disallowedTools.includes("ApplyPatch"), "ro 档应禁止 ApplyPatch");
-  assert.ok(ro.allowedTools.some((r) => r.startsWith("Bash(ls:")), "ro 档应含只读 Bash 白名单");
-  assert.equal(proj.permissionMode, "acceptEdits");
-  assert.ok(proj.allowedTools.includes("ApplyPatch"), "proj 档应允许 ApplyPatch");
-  assert.equal(custom.permissionMode, "default");
-  assert.deepEqual(custom.allowedTools, ["Read", "ApplyPatch"]);
-
-  // 通过真实 Codex 审批分发器（unattended=true）验证 ro / proj 行为
-  const roDispatch = makeApprovalDispatcher({
-    shard: { epoch: 1, pendingApprovalCount: 0 },
-    boundEpoch: 1,
-    getPermMode: () => ro.permissionMode,
-    run: { unattended: true },
-    allowedTools: ro.allowedTools,
-    disallowedTools: ro.disallowedTools,
-    cwd: CFG.workspace,
-  });
-  const lsRes = await roDispatch("item/commandExecution/requestApproval", { command: "ls -la", cwd: CFG.workspace });
-  assert.equal(lsRes.decision, "accept", "ro 档只读命令 ls -la 不应被误杀");
-  const gitRes = await roDispatch("item/commandExecution/requestApproval", { command: "git status", cwd: CFG.workspace });
-  assert.equal(gitRes.decision, "accept", "ro 档只读命令 git status 不应被误杀");
-  const rmRes = await roDispatch("item/commandExecution/requestApproval", { command: "rm -rf /tmp/demo", cwd: CFG.workspace });
-  assert.equal(rmRes.decision, "decline", "ro 档破坏性命令必须拒绝");
-  const roPatch = await roDispatch("item/fileChange/requestApproval", { changes: [{ path: path.join(CFG.workspace, "a.txt") }] });
-  assert.equal(roPatch.decision, "decline", "ro 档文件修改必须拒绝");
-
-  const projDispatch = makeApprovalDispatcher({
-    shard: { epoch: 1, pendingApprovalCount: 0 },
-    boundEpoch: 1,
-    getPermMode: () => proj.permissionMode,
-    run: { unattended: true },
-    allowedTools: proj.allowedTools,
-    disallowedTools: proj.disallowedTools,
-    cwd: CFG.workspace,
-  });
-  const projPatch = await projDispatch("item/fileChange/requestApproval", { changes: [{ path: path.join(CFG.workspace, "a.txt") }] });
-  assert.equal(projPatch.decision, "accept", "proj 档项目内 ApplyPatch 应放行");
-
-  // /api/sched 返回正常（不再因 isAgyOnlyMode() 强制锁死 fx 为 null）
-  const { srv, req } = await serveRoute(routeSched);
-  t.after(() => srv.close());
-  const r = await req("GET", "/api/sched");
-  assert.equal(r.status, 200);
-  assert.ok(Object.hasOwn(r.body, "fx"));
 });
 
 // ── 8. terminal.mjs：Codex 隧道代理注入与 login=true 环境清洗 ───────────────────

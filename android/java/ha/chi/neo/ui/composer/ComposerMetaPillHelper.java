@@ -16,6 +16,7 @@ import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.Locale;
 
@@ -82,7 +83,7 @@ final class ComposerMetaPillHelper {
 
     static String formatModelLabelText(ComposerModels.SessionModelInfo info, String fallbackModel) {
         String raw = info.effectiveModelName(fallbackModel);
-        String name = "默认".equals(raw) ? NativeTheme.t("默认") : ComposerModels.prettyModelName(raw);
+        String name = "默认".equals(raw) ? UiCopy.defaultLabel() : ComposerModels.prettyModelName(raw);
         if (name.length() > 26) name = name.substring(0, 26) + "…";
         StringBuilder sb = new StringBuilder();
         if (isOpenAiProvider(info)) sb.append("OpenAI · ");
@@ -95,7 +96,7 @@ final class ComposerMetaPillHelper {
         TextView modelLabel, ComposerModels.SessionModelInfo info, NativeTheme theme, String fallbackModel
     ) {
         String raw = info.effectiveModelName(fallbackModel);
-        String name = "默认".equals(raw) ? NativeTheme.t("默认") : ComposerModels.prettyModelName(raw);
+        String name = "默认".equals(raw) ? UiCopy.defaultLabel() : ComposerModels.prettyModelName(raw);
         if (name.length() > 26) name = name.substring(0, 26) + "…";
         boolean isOpenAi = isOpenAiProvider(info);
         if (!isOpenAi && info.effortRun().isEmpty()) {
@@ -162,6 +163,69 @@ final class ComposerMetaPillHelper {
         return idle.isEmpty() ? safeHeld : idle;
     }
 
+    static int iconSizePx(NativeTheme theme, boolean wide) {
+        return theme.dp(wide ? 13 : 11);
+    }
+
+    static int minRowHeightPx(NativeTheme theme, boolean wide) {
+        return theme.dp(wide ? 20 : 16);
+    }
+
+    static void applyTypographyScale(
+        NativeTheme theme,
+        boolean wide,
+        View bar,
+        ImageView projectIcon,
+        ImageView permWarnIcon,
+        TextView projectLabel,
+        TextView modelLabel,
+        TextView runTimerLabel,
+        TextView permLabel,
+        TextView draftRecoveryLabel,
+        TextView... seps
+    ) {
+        float adj = NativeFontLoader.uiFontSizeAdjust();
+        float mainSp = (wide ? ComposerMetaLayout.WIDE_MAIN_SP : ComposerMetaLayout.COMPACT_MAIN_SP) * adj;
+        float statSp = (wide ? ComposerMetaLayout.WIDE_STATS_SP : ComposerMetaLayout.COMPACT_STATS_SP) * adj;
+        int sepPad = theme.dp(wide ? 6 : 4);
+        int iconPx = iconSizePx(theme, wide);
+        int projGap = theme.dp(wide ? 4 : 3);
+        int warnGap = theme.dp(wide ? 3 : 2);
+
+        projectLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+        projectLabel.setMaxWidth(theme.dp(wide ? 180 : 140));
+        modelLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+        permLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+        draftRecoveryLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+        runTimerLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, statSp);
+        for (TextView sep : seps) {
+            sep.setTextSize(TypedValue.COMPLEX_UNIT_SP, mainSp);
+            sep.setPadding(sepPad, 0, sepPad, 0);
+        }
+        updateIconSize(projectIcon, iconPx, projGap);
+        updateIconSize(permWarnIcon, iconPx, warnGap);
+
+        int padH = theme.dp(4);
+        int padT = wide ? theme.dp(2) : 0;
+        if (bar.getPaddingLeft() != padH || bar.getPaddingTop() != padT
+                || bar.getPaddingRight() != padH || bar.getPaddingBottom() != 0) {
+            bar.setPadding(padH, padT, padH, 0);
+        }
+        int minH = minRowHeightPx(theme, wide);
+        if (bar.getMinimumHeight() != minH) bar.setMinimumHeight(minH);
+    }
+
+    private static void updateIconSize(ImageView iv, int sizePx, int rightMarginPx) {
+        if (iv.getLayoutParams() instanceof LinearLayout.LayoutParams lp) {
+            if (lp.width != sizePx || lp.height != sizePx || lp.rightMargin != rightMarginPx) {
+                lp.width = sizePx;
+                lp.height = sizePx;
+                lp.rightMargin = rightMarginPx;
+                iv.setLayoutParams(lp);
+            }
+        }
+    }
+
     static void applyBasePillTheme(
         NativeTheme theme,
         ImageView projectIcon,
@@ -169,32 +233,28 @@ final class ComposerMetaPillHelper {
         TextView modelLabel,
         TextView runTimerLabel,
         TextView permLabel,
+        TextView draftRecoveryLabel,
         TextView... seps
     ) {
-        float hintSp = 10.5f * NativeFontLoader.uiFontSizeAdjust();
         int muted = theme.tokens.fg3Decor;
         ThemeIcons.applyTo(projectIcon, "ic_folder", theme.tokens.accent);
         projectLabel.setTextColor(theme.tokens.accent);
         projectLabel.setTypeface(theme.uiTypeface);
-        projectLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
 
         for (TextView sep : seps) {
             sep.setTextColor(muted);
             sep.setTypeface(theme.uiTypeface);
-            sep.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
-            sep.setPadding(theme.dp(4), 0, theme.dp(4), 0);
         }
 
         modelLabel.setTextColor(theme.tokens.accent);
         modelLabel.setTypeface(theme.uiTypeface);
-        modelLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
 
         runTimerLabel.setTextColor(muted);
         runTimerLabel.setTypeface(theme.monoTypeface);
-        runTimerLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f * NativeFontLoader.uiFontSizeAdjust());
         runTimerLabel.setPadding(theme.dp(1), theme.dp(1), theme.dp(1), theme.dp(1));
 
-        permLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp);
+        draftRecoveryLabel.setTextColor(theme.tokens.accent);
+        draftRecoveryLabel.setTypeface(theme.uiTypeface);
     }
 
     static void setVis(View v, int vis) {
@@ -202,8 +262,9 @@ final class ComposerMetaPillHelper {
     }
 
     static TextView makeSep(Context ctx, NativeTheme theme) {
-        TextView tv = makeText(ctx, theme, "·", 10.5f);
-        tv.setPadding(theme.dp(4), 0, theme.dp(4), 0);
+        TextView tv = makeText(ctx, theme, "·", ComposerMetaLayout.COMPACT_MAIN_SP);
+        int sepPad = theme.dp(4);
+        tv.setPadding(sepPad, 0, sepPad, 0);
         tv.setTextColor(theme.tokens.fg3Decor);
         return tv;
     }

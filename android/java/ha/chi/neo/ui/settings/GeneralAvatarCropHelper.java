@@ -22,6 +22,7 @@ import android.widget.SeekBar;
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.SettingsGeneralModels;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.io.ByteArrayOutputStream;
@@ -162,8 +163,8 @@ final class GeneralAvatarCropHelper {
             });
             body.addView(zoomBar, GeneralDialogsHelper.llp(MP, WC, 0, t.dp(12), 0, 0));
 
-            dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> GeneralDialogsHelper.safeDismiss(dlg));
-            dlg.addFooterButton(NativeTheme.t("保存"), "primary", () -> {
+            dlg.addFooterButton(UiCopy.cancel(), "ghost", () -> GeneralDialogsHelper.safeDismiss(dlg));
+            dlg.addFooterButton(UiCopy.save(), "primary", () -> {
                 String dataUrl = cropView.exportCroppedDataUrl();
                 GeneralDialogsHelper.safeDismiss(dlg);
                 if (dataUrl != null && !dataUrl.isEmpty() && onCroppedDataUrl != null) {
@@ -202,13 +203,13 @@ final class GeneralAvatarCropHelper {
             super(ctx);
             bitmap = bmp;
             marginPx = t.dpF(18f);
-            maskP.setColor(0x99000000);
+            maskP.setColor(ha.chi.neo.ui.theme.UiColorTokens.CROP_MASK);
             frameP.setStyle(Paint.Style.STROKE);
             frameP.setStrokeWidth(t.dpF(2f));
-            frameP.setColor(0xFFFFFFFF);
+            frameP.setColor(ha.chi.neo.ui.theme.UiColorTokens.CROP_FRAME);
             gridP.setStyle(Paint.Style.STROKE);
             gridP.setStrokeWidth(t.borderPx(1f));
-            gridP.setColor(0x66FFFFFF);
+            gridP.setColor(ha.chi.neo.ui.theme.UiColorTokens.CROP_GRID);
             scaleDet = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 @Override public boolean onScaleBegin(ScaleGestureDetector d) { wasScaling = true; return true; }
                 @Override public boolean onScale(ScaleGestureDetector d) {

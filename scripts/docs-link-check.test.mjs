@@ -137,8 +137,6 @@ test("retired/negation sentences and historical/skipped docs do not false-positi
     ].join("\n"),
     "docs/archive/legacy.md": "Broken [link](missing.md) and `scripts/appjs.mjs` and `formal/Old.lean`.\n",
     "docs/engineering/postmortem.md": "Historical ref `scripts/appjs.mjs` and `formal/Old.lean`.\n",
-    "android/assets/whatsnew/v0.1.0.en.md": "Old note `scripts/appjs.mjs`.\n",
-    "gateway/web/changelog/v0.1.md": "Old note `scripts/appjs.mjs`.\n",
     "node_modules/pkg/README.md": "Broken [x](missing.md) and `scripts/nope.mjs`.\n",
     "tools/droidhand/build/README.md": "Broken [x](missing.md).\n",
     "android/assets/app/TOOLS.md": "Broken [x](missing.md).\n",
@@ -183,7 +181,6 @@ function makeValidBrandFiles(overrides = {}) {
     "devkit-sources.txt": "https://github.com/chenshi723/hachineo\n",
     "scripts/release.sh": 'REPO="chenshi723/hachineo"\n',
     "scripts/ship.mjs": 'const REPO = "chenshi723/hachineo";\n',
-    "scripts/changelog.mjs": 'const REPO = "chenshi723/hachineo";\n',
     "docs/archive/HACHIMIA-MIGRATION.md": "Repo: chenshi723/hachineo\n",
     ".github/ISSUE_TEMPLATE/config.yml": "url: https://github.com/chenshi723/hachineo/discussions\n",
     "scripts/publish-devkit.mjs": 'const REPO = "chenshi723/hachineo";\n',
@@ -196,16 +193,16 @@ test("brand/release-link integrity passes on valid HachiNeo layout (API and CLI)
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   const brand = checkBrandReleaseIntegrity(dir);
-  assert.equal(brand.checked, 12);
+  assert.equal(brand.checked, 11);
   assert.equal(brand.errors.length, 0, JSON.stringify(brand.errors));
 
   const res = checkDocs(dir);
-  assert.equal(res.brandChecked, 12);
+  assert.equal(res.brandChecked, 11);
   assert.equal(res.errors.length, 0, JSON.stringify(res.errors));
 
   const cli = runCli(dir);
   assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /PASS docs-link-check.*12 brand files/);
+  assert.match(cli.stdout, /PASS docs-link-check.*11 brand files/);
 });
 
 test("brand/release-link integrity rejects legacy brand, cert, or download URL regressions in READMEs", (t) => {

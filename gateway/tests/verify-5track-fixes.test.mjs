@@ -1,7 +1,7 @@
 // 五轨联合验证（Fuzz / PBT / Differential / TLA+ / Z3）+ Lean 4 剩余 P3 全量回归测试
 // 覆盖 5 大批次 Node 侧 P0/P1/P2/P3 修复：
 //   1. runs.mjs / claude.mjs：gatewayReady 门控、.run-active.lock 互斥与 PID 启动时刻复核
-//   2. queue.mjs / sched.mjs：非数组 days 容错、parseCron 畸形语法拒收、无效日历日期拒收
+//   2. queue.mjs：非数组 days 容错（已迁至其他测试）；bus / acp / cc-seal / pathguard / access 回归
 //   3. bus.mjs：循环引用 / 抛错 toJSON 防崩、重入监听器安全遍历
 //   4. acp-client.mjs / acp-events.mjs：poolKey 含 safeMode、completed→cancelled 不重复发射、
 //      failed→cancelled 升级、run_command 终态不回灌 bgTasks、schedule 词边界、captureSubagentSenders msgId 切换重置
@@ -27,7 +27,6 @@ const GUARD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const SERVER = new URL("../server.mjs", import.meta.url).pathname;
 const TMP_BASE = process.env.CCAPP_TMP || os.tmpdir();
 
-const { nextAt, parseCron } = await import("../gw/sched.mjs");
 const { publish, onPublish, currentSeq } = await import("../gw/bus.mjs");
 const { poolKey } = await import("../gw/acp-client.mjs");
 const { translateAcpUpdate, captureSubagentSenders } = await import("../gw/acp-events.mjs");
@@ -87,36 +86,6 @@ test("runs.mjs：监听就绪前 runFlag 不得误删活网关 .run-active，就
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-});
-
-// ── 2. sched.mjs：非数组 days / parseCron 畸形语法 / 无效日历日期 ────────────────────
-test("sched.mjs：weekly 非数组 days 返回 null 不抛错，畸形 cron 与无效 once 日期被拒收", () => {
-  const from = Date.UTC(2026, 0, 1, 0, 0, 0);
-  // 损坏的 weekly days（字符串/数字/对象/空数组）不得触发 TypeError 或按字符下标误匹配
-  for (const badDays of ["1", "123", 1, {}, []]) {
-    assert.equal(nextAt({ freq: { kind: "weekly", days: badDays, time: "09:00" } }, from), null, `bad days=${JSON.stringify(badDays)}`);
-  }
-  // 无效公历日期（平年 2/29、2/30、2/31）返回 null，不回卷到 3 月
-  assert.equal(nextAt({ freq: { kind: "once", date: "2025-02-29", time: "09:00" } }, Date.UTC(2025, 0, 1)), null);
-  assert.equal(nextAt({ freq: { kind: "once", date: "2028-02-30", time: "09:00" } }, Date.UTC(2028, 0, 1)), null);
-  assert.equal(nextAt({ freq: { kind: "once", date: "2099-02-31", time: "09:00" } }, Date.UTC(2026, 0, 1)), null);
-  // 闰年 2/29 合法
-  assert.ok(Number.isFinite(nextAt({ freq: { kind: "once", date: "2028-02-29", time: "09:00" } }, Date.UTC(2028, 0, 1))));
-
-  // parseCron 拒收多斜杠、空逗号项、0/非法步长（抛出 Error）
-  for (const bad of [
-    "*/1/2 * * * *",
-    "1,,2 * * * *",
-    ",1 * * * *",
-    "1, * * * *",
-    "*/0 * * * *",
-    "*/abc * * * *",
-    "*/Infinity * * * *",
-    "1-2-3 * * * *",
-  ]) {
-    assert.throws(() => parseCron(bad), `应拒收畸形 cron: ${bad}`);
-  }
-  assert.ok(parseCron("*/15 9-17 * * 1-5") !== null, "合法 cron 应解析成功");
 });
 
 // ── 3. bus.mjs：循环引用 / 抛错 toJSON 防序号空洞 + 重入 FIFO 顺序 ───────────────────

@@ -105,33 +105,33 @@ test("Queue-CE1：follow 链在 lane 根绑定 sessionId，holdLane/pump/runnabl
   }
 });
 
-// ── Queue-CE2 (P0): 受限轮次（sched / unattended / auto）拒绝普通用户消息插话与 promote 注入 ──
-test("Queue-CE2：sched / unattended / auto 轮次拒绝普通消息 mode=inject 与 /api/queue/promote 注入", async () => {
+// ── Queue-CE2 (P0): 受限轮次（unattended / auto）拒绝普通用户消息插话与 promote 注入 ──
+test("Queue-CE2：unattended / auto 轮次拒绝普通消息 mode=inject 与 /api/queue/promote 注入", async () => {
   const SID = "22222222-2222-4222-8222-222222222299";
   const intent = execIntent({ sessionId: SID });
   const injected = [];
-  const schedRun = {
-    id: "r-sched-lean-ce2",
+  const restrictedRun = {
+    id: "r-unatt-lean-ce2",
     sessionId: SID,
     lane: "s:" + SID,
-    text: "scheduled read-only audit",
+    text: "unattended read-only audit",
     startedAt: Date.now(),
     log: [],
     idle: true,
     ended: false,
-    sched: { taskId: "task-ce2", key: "k-ce2" },
+    auto: "idle",
     unattended: true,
     exec: { provider: intent.P.id, model: intent.model, effort: intent.effort },
     inject: (it) => { injected.push(it.message); return true; },
   };
-  RUNS.set(schedRun.id, schedRun);
-  Q.RUN_LANE.set(schedRun.id, schedRun.lane);
+  RUNS.set(restrictedRun.id, restrictedRun);
+  Q.RUN_LANE.set(restrictedRun.id, restrictedRun.lane);
 
   const items = [];
   try {
     const normalInject = Q.enqueue({ message: "please edit main.js", sessionId: SID, mode: "inject" });
     items.push(normalInject);
-    assert.equal(Boolean(normalInject.injected), false, "普通消息不得注入定时/无人值守轮次");
+    assert.equal(Boolean(normalInject.injected), false, "普通消息不得注入无人值守轮次");
     assert.equal(injected.length, 0);
 
     const qItem = Q.enqueue({ message: "promoted interactive msg", sessionId: SID });
@@ -143,8 +143,8 @@ test("Queue-CE2：sched / unattended / auto 轮次拒绝普通消息 mode=inject
     assert.equal(injected.length, 0, "promote 也不得把普通消息注入受限轮次");
     assert.ok(Q.QUEUE.includes(qItem), "未被注入的 promote 消息应留在队首等待");
   } finally {
-    RUNS.delete(schedRun.id);
-    Q.RUN_LANE.delete(schedRun.id);
+    RUNS.delete(restrictedRun.id);
+    Q.RUN_LANE.delete(restrictedRun.id);
     for (const it of items) {
       const i = Q.QUEUE.indexOf(it);
       if (i >= 0) Q.QUEUE.splice(i, 1);

@@ -10,11 +10,11 @@ import android.os.Build;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,9 +23,8 @@ import java.util.zip.Inflater;
 
 /**
  * 用户导入字体（"u:<12位十六进制id>"）的本地缓存定位与回落链构造。
- * 对齐 Web theme.js:333-334：
- * - 界面槽位：用户字体 → CC Inter → CC Hei → 系统 sans-serif
- * - 回复槽位：用户字体 → CC Spectral → CC Song → 系统 serif
+ * - 界面槽位：用户字体 → CC Inter → 系统 sans-serif
+ * - 回复槽位：用户字体 → CC Spectral → 系统 serif
  */
 public final class UserFontStore {
     private static final Object LOCK = new Object();
@@ -33,12 +32,17 @@ public final class UserFontStore {
     private static final Map<String, Typeface> CACHE = new LinkedHashMap<>(16, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Typeface> e) { return size() > MAX_CACHE_ENTRIES; }
     };
+    private static final Map<String, Integer> ID_GEN = new HashMap<>();
     private static final AtomicInteger GENERATION = new AtomicInteger(1);
     private static final int MAX_SFNT_BYTES = 64 * 1024 * 1024;
 
     private UserFontStore() {}
 
     public static int generation() { return GENERATION.get(); }
+    public static int idGeneration(String id) {
+        if (id == null || id.isEmpty()) return 0;
+        synchronized (LOCK) { return ID_GEN.getOrDefault(id, 0); }
+    }
     public static boolean isCached(Context ctx, String id) { return resolveExistingFile(ctx, id) != null; }
     public static String userFontId(String pref) { return isUserFontPref(pref) ? pref.substring(2) : ""; }
 
@@ -97,8 +101,9 @@ public final class UserFontStore {
         if (id == null || id.isEmpty()) return;
         synchronized (LOCK) {
             CACHE.keySet().removeIf(k -> k.startsWith(id + ":"));
+            ID_GEN.merge(id, 1, Integer::sum);
+            GENERATION.incrementAndGet();
         }
-        GENERATION.incrementAndGet();
     }
 
     public static boolean isWoffHeader(byte[] head, int len) {
@@ -192,51 +197,45 @@ public final class UserFontStore {
         o.write((v >>> 24) & 0xFF); o.write((v >>> 16) & 0xFF); o.write((v >>> 8) & 0xFF); o.write(v & 0xFF);
     }
 
+    /** 在后台线程预热指定字体的常规/粗体回落链并写入内存缓存，返回是否新写入了缓存项。 */
+    public static boolean prewarmSync(Context ctx, String id, boolean serifFallback) {
+        if (ctx == null || !isValidId(id)) return false;
+        String baseKey = id + (serifFallback ? ":s" : ":u");
+        synchronized (LOCK) { if (CACHE.containsKey(baseKey + ":r") && CACHE.containsKey(baseKey + ":b")) return false; }
+        boolean[] added = { false };
+        loadFromDiskAndCache(ctx, id, serifFallback, false, added);
+        loadFromDiskAndCache(ctx, id, serifFallback, true, added);
+        if (added[0]) { synchronized (LOCK) { GENERATION.incrementAndGet(); } return true; }
+        return false;
+    }
+
     static Typeface resolveTypeface(Context ctx, String id, boolean serifFallback, boolean bold) {
         if (ctx == null || !isValidId(id)) return null;
-        String baseKey = id + (serifFallback ? ":s" : ":u");
-        String key = baseKey + (bold ? ":b" : ":r");
+        String key = id + (serifFallback ? ":s" : ":u") + (bold ? ":b" : ":r");
+        synchronized (LOCK) { Typeface hit = CACHE.get(key); if (hit != null) return hit; }
+        // 主线程仅查内存缓存（零磁盘 stat/WOFF 解压/Font.Builder 解析阻塞 144Hz 帧），冷启动预热由 UserFontSync 后台完成
+        if (UserFontCacheHelper.isMainThread()) return null;
+        return loadFromDiskAndCache(ctx, id, serifFallback, bold, null);
+    }
+
+    private static Typeface loadFromDiskAndCache(Context ctx, String id, boolean serifFallback, boolean bold, boolean[] addedOut) {
+        String key = id + (serifFallback ? ":s" : ":u") + (bold ? ":b" : ":r");
+        int idGenBefore;
         synchronized (LOCK) {
             Typeface hit = CACHE.get(key);
             if (hit != null) return hit;
+            idGenBefore = ID_GEN.getOrDefault(id, 0);
         }
         File file = resolveExistingFile(ctx, id);
         if (file == null) return null;
-        int genBefore = GENERATION.get();
-        File usable = ensureUnpackedOnDisk(ctx, id, file);
+        File usable = UserFontCacheHelper.ensureUnpackedOnDisk(ctx, id, file);
         Typeface built = usable != null ? buildChain(ctx, usable, serifFallback, bold) : null;
         if (built == null) return null;
         synchronized (LOCK) {
             Typeface hit = CACHE.get(key);
             if (hit != null) return hit;
-            if (GENERATION.get() == genBefore) CACHE.put(key, built);
+            if (ID_GEN.getOrDefault(id, 0) == idGenBefore) { CACHE.put(key, built); if (addedOut != null) addedOut[0] = true; }
             return built;
-        }
-    }
-
-    private static File ensureUnpackedOnDisk(Context ctx, String id, File file) {
-        try {
-            byte[] head = new byte[4];
-            try (var in = Files.newInputStream(file.toPath())) {
-                if (in.read(head) < 4) return null;
-            }
-            if (!isWoffHeader(head, 4)) return file;
-            byte[] raw = Files.readAllBytes(file.toPath());
-            byte[] sfnt = unpackWoffIfNeeded(raw);
-            if (sfnt == null) return null;
-            File target = cacheFile(ctx, id);
-            if (target == null) return null;
-            File dir = target.getParentFile();
-            if (dir != null && !dir.exists()) dir.mkdirs();
-            File tmp = new File(dir, id + "." + System.nanoTime() + ".sfnt.tmp");
-            try {
-                try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(sfnt); }
-                return replaceFileAtomically(tmp, target);
-            } finally {
-                if (tmp.exists()) tmp.delete();
-            }
-        } catch (IOException ignored) {
-            return file;
         }
     }
 
@@ -266,7 +265,7 @@ public final class UserFontStore {
                 Typeface.CustomFallbackBuilder builder = new Typeface.CustomFallbackBuilder(userFam);
                 AssetManager am = NativeFontLoader.assetsOf(ctx);
                 if (am != null) {
-                    // 粗体槽：用户单字重字体留 400（与 700 差 300 触发 faux-bold），内置中文/西文回落直接挂载 song-600 / hei-500 并标 700（零双层假粗）
+                    // 粗体槽：用户单字重字体留 400（与 700 差 300 触发 faux-bold），内置西文回落直接挂载 spectral-600 / inter-500 并标 700（零双层假粗）
                     FontFamily[] fallbacks = bold
                         ? (serifFallback
                             ? NativeFontLoader.buildBundledBoldSerifFamilies(am, 700)

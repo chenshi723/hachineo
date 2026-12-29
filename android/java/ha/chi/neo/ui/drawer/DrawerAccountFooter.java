@@ -143,6 +143,11 @@ final class DrawerAccountFooter {
         avatarBadge.setProfile(name, avatarDataUrl);
     }
 
+    void destroy() {
+        accountPopover.dismiss();
+        avatarBadge.destroy();
+    }
+
     void setSettingsOpen(boolean open) {
         if (settingsOpen == open) return;
         settingsOpen = open;
@@ -164,6 +169,7 @@ final class DrawerAccountFooter {
             if (adlp.height != ah) { adlp.height = ah; acctDivider.setLayoutParams(adlp); }
         }
         acctBar.setMinimumHeight(theme.dp(68));
+        acctBar.setContentDescription(accountActions.isEmpty() ? null : NativeTheme.t("账户菜单"));
         avatarBadge.applyTheme(theme);
         acctTitle.setText(accountDisplayName);
         acctTitle.setTextColor(theme.fg);

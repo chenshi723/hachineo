@@ -19,6 +19,7 @@ import ha.chi.neo.ui.model.JsonWriter;
 import ha.chi.neo.ui.model.MsgFooterBlock;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.BlockShellFrame;
 
 import java.util.LinkedHashMap;
@@ -38,7 +39,7 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
     }
 
     private static final class StyleState {
-        final ImageView copyBtn, secBtn, markBtn, forkBtn, delBtn;
+        final ImageView copyBtn, secBtn, markBtn, delBtn;
         final TextView meta;
         final BlockShellFrame.CollapsibleContent collapse = new BlockShellFrame.CollapsibleContent();
         NativeTheme theme;
@@ -56,7 +57,6 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         boolean showCopy;
         boolean showSec;
         boolean canBookmark;
-        boolean canFork;
         boolean canDelete;
         boolean bookmarked;
         boolean copyFeedbackActive;
@@ -64,8 +64,8 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         final Runnable resetCopyIcon;
         final View.OnClickListener copyClick;
 
-        StyleState(ImageView copyBtn, ImageView secBtn, ImageView markBtn, ImageView forkBtn, ImageView delBtn, TextView meta) {
-            this.copyBtn = copyBtn; this.secBtn = secBtn; this.markBtn = markBtn; this.forkBtn = forkBtn; this.delBtn = delBtn; this.meta = meta;
+        StyleState(ImageView copyBtn, ImageView secBtn, ImageView markBtn, ImageView delBtn, TextView meta) {
+            this.copyBtn = copyBtn; this.secBtn = secBtn; this.markBtn = markBtn; this.delBtn = delBtn; this.meta = meta;
             this.resetCopyIcon = () -> {
                 copyFeedbackActive = false;
                 if (this.copyBtn != null && theme != null) {
@@ -96,11 +96,6 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         final View.OnClickListener bookmarkClick = v -> {
             if (actionSink != null && block != null) {
                 actionSink.onBlockAction("toggle_bookmark", block.blockId(), buildPayload(block));
-            }
-        };
-        final View.OnClickListener forkClick = v -> {
-            if (actionSink != null && block != null) {
-                actionSink.onBlockAction("fork_msg", block.blockId(), buildPayload(block));
             }
         };
         final View.OnClickListener deleteClick = v -> {
@@ -144,12 +139,6 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         return new FooterActions(visible, showCopy, showSec, canBookmark, canDelete);
     }
 
-    /** 仅在已落定的助手回复底栏展示「分叉」图标（不挤占用户气泡底栏，也不在流式生成中触发）。 */
-    public static boolean canFork(MsgFooterBlock fb) {
-        if (fb == null) return false;
-        return !fb.streaming() && !"user".equals(fb.role()) && !"system".equals(fb.role());
-    }
-
     private NativeTheme theme;
 
     public MsgFooterBinder(NativeTheme theme) {
@@ -169,19 +158,16 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         row.setLayoutParams(new ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        ImageView copyBtn = makeIconBtn(ctx, NativeTheme.t("复制"));
+        ImageView copyBtn = makeIconBtn(ctx, UiCopy.copy());
         row.addView(copyBtn, iconLp(0));
 
         ImageView secBtn = makeIconBtn(ctx, NativeTheme.t("转发"));
         row.addView(secBtn, iconLp(2));
 
-        ImageView markBtn = makeIconBtn(ctx, NativeTheme.t("书签"));
+        ImageView markBtn = makeIconBtn(ctx, UiCopy.navBookmarks());
         row.addView(markBtn, iconLp(2));
 
-        ImageView forkBtn = makeIconBtn(ctx, NativeTheme.t("从此处分叉"));
-        row.addView(forkBtn, iconLp(2));
-
-        ImageView delBtn = makeIconBtn(ctx, NativeTheme.t("删除"));
+        ImageView delBtn = makeIconBtn(ctx, UiCopy.delete());
         row.addView(delBtn, iconLp(2));
 
         TextView meta = new TextView(ctx);
@@ -194,11 +180,10 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         mlp.setMarginStart(theme.dp(6));
         row.addView(meta, mlp);
 
-        StyleState state = new StyleState(copyBtn, secBtn, markBtn, forkBtn, delBtn, meta);
+        StyleState state = new StyleState(copyBtn, secBtn, markBtn, delBtn, meta);
         copyBtn.setOnClickListener(state.copyClick);
         secBtn.setOnClickListener(state.secondaryClick);
         markBtn.setOnClickListener(state.bookmarkClick);
-        forkBtn.setOnClickListener(state.forkClick);
         delBtn.setOnClickListener(state.deleteClick);
         row.setTag(state);
         return row;
@@ -233,7 +218,6 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         ImageView copyBtn = state.copyBtn;
         ImageView secBtn = state.secBtn;
         ImageView markBtn = state.markBtn;
-        ImageView forkBtn = state.forkBtn;
         ImageView delBtn = state.delBtn;
         TextView meta = state.meta;
 
@@ -254,10 +238,9 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         boolean showCopy = actions.showCopy();
         boolean showSec = actions.showSecondary();
         boolean showMark = actions.canBookmark();
-        boolean showFork = canFork(block);
         boolean showDel = actions.canDelete();
         String nextMeta = block.meta();
-        boolean anyVisible = actions.visible() || showFork;
+        boolean anyVisible = actions.visible();
         boolean uncollapsed = state.collapse.sync(row, !anyVisible);
         if (!anyVisible) return;
 
@@ -289,7 +272,6 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
                 meta.setTypeface(theme.uiTypeface);
                 meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(11f));
             }
-            ThemeIcons.applyTo(forkBtn, "ic_git_branch", theme.tokens.fg3Decor);
             ThemeIcons.applyTo(delBtn, "ic_trash", theme.tokens.fg3Decor);
         }
         if (themeChanged || colorChanged || roleChanged) {
@@ -330,10 +312,6 @@ public final class MsgFooterBinder implements BlockBinder<MsgFooterBlock, Linear
         if (!state.initialized || state.canBookmark != showMark) {
             state.canBookmark = showMark;
             markBtn.setVisibility(showMark ? View.VISIBLE : View.GONE);
-        }
-        if (!state.initialized || state.canFork != showFork) {
-            state.canFork = showFork;
-            forkBtn.setVisibility(showFork ? View.VISIBLE : View.GONE);
         }
         if (!state.initialized || state.canDelete != showDel) {
             state.canDelete = showDel;

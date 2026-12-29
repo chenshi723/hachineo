@@ -14,6 +14,7 @@ import ha.chi.neo.ui.model.SettingsDeviceModels.DeviceToolToggle;
 import ha.chi.neo.ui.model.SettingsDeviceModels.DeviceToolsStatus;
 import ha.chi.neo.ui.model.SettingsDeviceModels.NotifyStatus;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
@@ -108,7 +109,7 @@ final class DeviceSettingsHelper {
             block.headerRow().setTitle(NativeTheme.t("通知"));
             doneRow.setTitle(NativeTheme.t("任务跑完时通知（应用在后台时才发）"));
             askRow.setTitle(NativeTheme.t("等你确认时通知（命令、计划、选择题；通知里只能拒绝，允许要回到应用里看完整内容再点）"));
-            retryBtn.setText(NativeTheme.t("重试"));
+            retryBtn.setText(UiCopy.retry());
             sysBtn.setText(NativeTheme.t("去系统通知设置"));
         }
 
@@ -245,7 +246,7 @@ final class DeviceSettingsHelper {
         void refreshTexts() {
             masterBlock.headerRow().setTitle(NativeTheme.t("设备工具"));
             masterBlock.headerRow().setDescription(deviceToolsDescription());
-            retryBtn.setText(NativeTheme.t("重试"));
+            retryBtn.setText(UiCopy.retry());
             for (ToolRow tr : toolRows.values()) tr.labelTv().setText(NativeTheme.t(tr.labelKey()));
             a11yRow.setTitle(NativeTheme.t("读屏与点按（无障碍）"));
             a11yRow.setDescription(
@@ -258,7 +259,7 @@ final class DeviceSettingsHelper {
                 new String[] { NativeTheme.t("关"), NativeTheme.t("自动"), NativeTheme.t("常开") }
             );
             a11yIdleRow.setTitle(NativeTheme.t("空闲多久自动关（分钟）"));
-            a11yIdleSaveBtn.setText(NativeTheme.t("保存"));
+            a11yIdleSaveBtn.setText(UiCopy.save());
             a11ySysBtn.setText(NativeTheme.t("去系统无障碍设置"));
         }
 

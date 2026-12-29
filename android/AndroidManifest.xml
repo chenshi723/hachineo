@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ha.chi.neo"
-    android:versionCode="64"
-    android:versionName="0.4.2">
+    android:versionCode="72"
+    android:versionName="0.4.9">
 
     <!-- targetSdk 28：29 起禁止执行应用可写目录里的程序（W^X），工具链只能「经加载器」跑（Env.applyLoader）。
          build.sh 的 TARGET_SDK=36 会改这一行出 36 的包；下面为 36 加的声明在 28 的包里都不改变行为 -->
@@ -39,10 +39,8 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- 设备工具 open(kind=alarm/timer)：只是把闹钟应用打开并预填，普通权限，装时自动给 -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- 以下为 targetSdk 36：前台服务类型（34 起必须声明）、定时任务的精确闹钟（31 起要权限，用户在设置里给）、
-         共享目录 /sdcard/hachineo（30 起分区存储，旧的存储权限不再管用，要「所有文件访问」） -->
+    <!-- 以下为 targetSdk 36：前台服务类型（34 起必须声明）、共享目录 /sdcard/hachineo（30 起分区存储，旧的存储权限不再管用，要「所有文件访问」） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- 软件包可见性（30 起）：查 Shizuku / 双持姐妹应用装没装、设备工具列应用 / 打开别的应用 -->
@@ -141,14 +139,11 @@
 
         <!-- 应用内部回调：安装结果、通知栏填的配对码。不导出 -->
         <receiver android:name=".Events" android:exported="false" />
-        <!-- 定时任务的系统闹钟：到点拉起网关。不导出 -->
-        <receiver android:name=".SchedAlarm" android:exported="false" />
         <!-- 系统广播：自更新装完、开机。不导出：系统发的照样收得到，别的应用（连同经 Shizuku 的 shell）发不进来（审查 v0513b 低-17） -->
         <receiver android:name=".SysEvents" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

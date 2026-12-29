@@ -16,20 +16,27 @@ import java.util.Map;
  * 仅在当前仍为新会话（sessionId 为空）且中断记录携带 req 时恢复项目绑定与模型 pin，
  * 并统一判断截断提示条件。
  */
-final class InterruptedResendHelper {
+public final class InterruptedResendHelper {
     private InterruptedResendHelper() {}
 
-    static NativeSessionMetaSync.ResendResult plan(
+    public record ResendPlan(
+        boolean restoreProject, String projectId, String projectPath, String projectName,
+        boolean restorePin, Map<String, String> pin, boolean showTextCutNotice
+    ) {
+        static final ResendPlan NONE = new ResendPlan(false, "", "", "", false, Map.of(), false);
+    }
+
+    static ResendPlan plan(
         String curSid,
         LiveStatusModels.InterruptedRun run,
         List<NativeDrawerClient.ProjectItem> projects,
         boolean hasText
     ) {
-        if (run == null) return NativeSessionMetaSync.ResendResult.NONE;
+        if (run == null) return ResendPlan.NONE;
         boolean showCut = hasText && run.textCut();
         boolean isNewCtx = (curSid == null || curSid.isEmpty()) && run.sessionId().isEmpty();
         if (!isNewCtx) {
-            return new NativeSessionMetaSync.ResendResult(false, "", "", "", false, Map.of(), showCut);
+            return new ResendPlan(false, "", "", "", false, Map.of(), showCut);
         }
         String pid = run.projectId();
         boolean restoreProj = !pid.isEmpty();
@@ -43,7 +50,7 @@ final class InterruptedResendHelper {
         }
         Map<String, String> pin = run.pin();
         boolean restorePin = pin != null && !pin.isEmpty();
-        return new NativeSessionMetaSync.ResendResult(
+        return new ResendPlan(
             restoreProj, pid, pPath, pName, restorePin,
             restorePin ? new LinkedHashMap<>(pin) : Map.of(), showCut);
     }

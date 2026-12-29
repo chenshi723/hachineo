@@ -1,14 +1,9 @@
-界面与回复正文用的字体（web/fonts/ 下的 inter-*、spectral-*、hei-*、song-*）
+界面与回复正文用的字体（web/fonts/ 下的 inter-*、spectral-*）
 
 · inter-*.woff2     Inter UI（西文无衬线）：只留拉丁、标点与常用符号
   Copyright 2017 The Inter UI project authors
 · spectral-*.woff2  Spectral（西文衬线）：只留拉丁、标点与常用符号
   Copyright 2017 The Spectral Project Authors (https://github.com/productiontype/Spectral)
-· hei-*.woff2       CC Hei，衍生自思源黑体 Source Han Sans CN（100font 行高修正版）
-· song-*.woff2      CC Song，衍生自思源宋体 Source Han Serif CN（100font 行高修正版）
-  Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-  只留 GB2312 常用字、界面各语言文案用到的字、中日文标点与假名；
-  按 SIL OFL 1.1 对保留字名（Source）的要求改名为 CC Hei / CC Song。
 
 以上字体都按 SIL Open Font License 1.1 授权，许可证原文如下。
 

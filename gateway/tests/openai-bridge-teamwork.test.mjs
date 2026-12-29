@@ -981,12 +981,6 @@ test("正式发行版默认 SEALED=true：老用户升级自动清理旧 openai 
       { id: "proj-1", name: "P1", path: ws, provider: "openai", model: "gpt-4o" },
     ]));
 
-    fs.writeFileSync(path.join(home, "ccapp-sched.json"), JSON.stringify({
-      tasks: [
-        { id: "task-1", name: "T1", cwd: ws, prompt: "hi", on: false, provider: "openai", model: "gpt-4o" },
-      ],
-    }));
-
     // 预置旧版托管插件与 hooks.json
     const cfgDir = path.join(home, ".gemini", "config");
     const twDir = path.join(cfgDir, "plugins", TEAMWORK_COMPAT_PLUGIN);
@@ -1016,7 +1010,6 @@ test("正式发行版默认 SEALED=true：老用户升级自动清理旧 openai 
       const { routeSettings } = await import(path.join(gw, "settings.mjs"));
       const { sessModel } = await import(path.join(gw, "sessmodel.mjs"));
       const { projectById, projectDefaults } = await import(path.join(gw, "projects.mjs"));
-      const { migrateHiddenTaskPins } = await import(path.join(gw, "sched.mjs"));
       const { ensureOpenAiIngress, openAiIngressFor } = await import(path.join(gw, "openaicompat.mjs"));
       const { cleanupLegacyTeamworkGuards } = await import(path.join(gw, "teamwork-guard.mjs"));
   (await import(path.join(gw, "engine-agy-adapter.mjs"))).bindAgyEnginePorts();
@@ -1037,7 +1030,7 @@ test("正式发行版默认 SEALED=true：老用户升级自动清理旧 openai 
       assert.equal(fs.existsSync(path.join(process.env.CCAPP_HOME, ".cache", "ccapp-key-openai")), false);
       assert.equal(fs.existsSync(path.join(process.env.CCAPP_HOME, ".cache", "ccapp-key-term-openai")), false);
 
-      // 全局设置、会话钉选、项目、定时任务全部自动迁移
+      // 全局设置、会话钉选、项目全部自动迁移
       assert.equal(SETTINGS.provider, null);
       assert.equal(SETTINGS.model, null);
       assert.equal(SETTINGS.titleModel, null);
@@ -1055,12 +1048,6 @@ test("正式发行版默认 SEALED=true：老用户升级自动清理旧 openai 
       assert.equal(p1Def.model, undefined);
       assert.equal(p1?.provider, "antigravity");
       assert.equal(p1?.model, "");
-
-      const movedTasks = migrateHiddenTaskPins();
-      assert.deepEqual(movedTasks, ["task-1"]);
-      const diskSched = JSON.parse(fs.readFileSync(path.join(process.env.CCAPP_HOME, "ccapp-sched.json"), "utf8"));
-      assert.equal(diskSched.tasks[0]?.provider, "antigravity");
-      assert.equal(diskSched.tasks[0]?.model, "");
 
       // API 与转发桥全部硬拒绝
       async function callRoute(fn, method, url, body) {

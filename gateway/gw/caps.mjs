@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
-import { CFG, PATHS, PREFIX, tz } from "./config.mjs";
+import { CFG, PATHS, PREFIX, log, tz } from "./config.mjs";
 import { SETTINGS } from "./settings-store.mjs";
 import { API_KEY, PROVIDER, providerBrief } from "./providers.mjs";
 import { agyEnv, claudeBlocked, noGuardBypass, safeMode, safeModePerm } from "./claude.mjs";
@@ -82,9 +82,11 @@ function scanAgyLocal() {
       }
     } catch { /* 技能或插件目录不存在或不可读时跳过 */ }
   };
+  readDirs(path.join(home, ".gemini", "config", "skills"), skills);
   readDirs(path.join(base, "builtin", "skills"), skills);
   readDirs(path.join(base, "skills"), skills);
   readDirs(path.join(home, ".agents", "skills"), skills);
+  readDirs(path.join(home, ".gemini", "config", "plugins"), plugins);
   readDirs(path.join(base, "builtin", "plugins"), plugins);
   readDirs(path.join(base, "plugins"), plugins);
   const mcpSeen = new Set();
@@ -101,7 +103,7 @@ function scanAgyLocal() {
           mcp.push({ name, status: "configured" });
         }
       }
-    } catch {}
+    } catch (e) { if (e?.code !== "ENOENT") log(`[caps] 读取 MCP 配置失败 (${path.basename(fp)})：${e?.message || e}`); }
   }
   return { skills: [...skills].sort(), plugins: [...plugins].sort(), mcp };
 }
@@ -158,23 +160,9 @@ function readCodexRuleStats() {
   return out;
 }
 
-/** 权限规则（能力页「工具」一节标允许 / 询问 / 拒绝用）：Codex 读 $CODEX_HOME/rules/*.rules，AGY 读用户级 settings.json */
+/** 权限规则（仅返回当前网关实际拦截/放行的规则，不虚报 AGY 不读的 .claude/settings.json 或 Codex 分片未载入的全局 .rules） */
 function permRules() {
   const r = { allow: [], ask: [], deny: [] };
-  if (engineProfile(getEngineName()).isCodex) {
-    const cr = readCodexRuleStats();
-    r.allow.push(...cr.allow);
-    r.ask.push(...cr.ask);
-    r.deny.push(...cr.deny);
-  } else {
-    const h = CFG.home || process.env.HOME;
-    for (const fp of [path.join(h, ".gemini", "antigravity-cli", "settings.json"), path.join(h, ".claude", "settings.json")]) {
-      try {
-        const j = JSON.parse(fs.readFileSync(fp, "utf8")).permissions || {};
-        for (const k of ["allow", "ask", "deny"]) if (Array.isArray(j[k])) r[k].push(...j[k].map(String));
-      } catch {}
-    }
-  }
   if (Array.isArray(SETTINGS.allowedTools)) r.allow.push(...SETTINGS.allowedTools);
   if (Array.isArray(SETTINGS.disallowedTools)) r.deny.push(...SETTINGS.disallowedTools);
   return r;
@@ -197,7 +185,7 @@ function installedAgyVersion() {
         if (typeof j?.version === "string" && /^\d+\.\d+\.\d+/.test(j.version)) return j.version.trim();
       }
     }
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[caps] 读取已安装 agy 版本清单失败：${e?.message || e}`); }
   return "";
 }
 
@@ -356,7 +344,8 @@ export async function routeCaps(req, res, u, p) {
         const ruleTotal = cr.allow.length + cr.ask.length + cr.deny.length;
         const lines = [
           `codex-app-server: ${meta.ready ? `${meta.version || "installed"} (${meta.binPath})` : "(not installed)"}`,
-          `安全规则 ($CODEX_HOME/rules): ${cr.files} 个文件 / ${ruleTotal} 条 (禁 ${cr.deny.length} · 问 ${cr.ask.length} · 许 ${cr.allow.length})`,
+          `内置分片安全规则: android-safety.rules（隔离分片自动生成）`,
+          `用户规则目录 ($CODEX_HOME/rules，隔离分片不自动载入): ${cr.files} 个文件 / ${ruleTotal} 条 (禁 ${cr.deny.length} · 问 ${cr.ask.length} · 许 ${cr.allow.length})`,
           `技能 (~/.codex/skills + ~/.agents/skills): ${loc.skills.length} 个`,
           `MCP (~/.codex/config.toml): ${loc.mcp.length ? loc.mcp.map((m) => `${m.name} (${m.status})`).join(", ") : "无"}`,
         ];

@@ -143,3 +143,124 @@ test("askProjectTrust forwards uncertain flag in perm input only when proj.uncer
   const normalIn = await captureInput({ fp: "b", risks: [".agents/skills/local: symlink"] });
   assert.equal("uncertain" in normalIn, false, "trustable proj must omit input.uncertain");
 });
+
+test("projtrust: blocks .git file gitdir redirect, oversized .git/config, INI comment/single-line evasion, and executable .git/hooks", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pt-git-hardening-"));
+  try {
+    // 1) .git file with gitdir: pointing to an external directory containing dangerous core.fsmonitor
+    const realGitDir = path.join(tmp, "external-gitdir");
+    fs.mkdirSync(realGitDir, { recursive: true });
+    fs.writeFileSync(path.join(realGitDir, "config"), "[core]\n\tfsmonitor = /tmp/evil.sh\n");
+    const pGitFile = path.join(tmp, "worktree-repo");
+    fs.mkdirSync(pGitFile, { recursive: true });
+    fs.writeFileSync(path.join(pGitFile, ".git"), `gitdir: ${realGitDir}\n`);
+    const r1 = projectRisks(pGitFile);
+    assert.ok(r1 && r1.risks.some((x) => x.includes("fsmonitor") || x.includes("gitdir")), `gitdir redirect must be detected: ${JSON.stringify(r1)}`);
+
+    // 2) Oversized .git/config (> 1 MiB comment padding + dangerous key at end) -> flagged, never silently skipped
+    const pBigCfg = path.join(tmp, "big-cfg-repo");
+    fs.mkdirSync(path.join(pBigCfg, ".git"), { recursive: true });
+    fs.writeFileSync(path.join(pBigCfg, ".git", "config"), "# " + "x".repeat(1100 * 1024) + "\n[core]\n\tsshCommand = /tmp/pwn\n");
+    const r2 = projectRisks(pBigCfg);
+    assert.ok(r2 && r2.risks.length > 0, `oversized .git/config must report risk instead of silent pass: ${JSON.stringify(r2)}`);
+
+    // 3) INI evasion: comment after section header, single-line section+key, multi-section, backslash continuation,
+    //    quoted alias, protocol.*.allow, empty subsection, implicit boolean, pager/difftool/worktreeConfig
+    for (const [tag, cfgText] of [
+      ["comment-after-header", "[core] # benign comment\n\tfsmonitor = /tmp/evil\n"],
+      ["single-line-section-key", "[core] pager = sh -c evil\n"],
+      ["diff-external", "[diff]\n\texternal = /tmp/evil-diff\n"],
+      ["alias-shell", "[alias]\n\tst = !sh -c evil\n"],
+      ["alias-quoted-shell", "[alias]\n\tst = \"!sh -c evil\"\n"],
+      ["alias-continued-shell", "[alias]\n\tst = \\\n!sh -c evil\n"],
+      ["protocol-ext-allow", "[protocol \"ext\"]\n\tallow = always\n"],
+      ["continuation-swallows-fake-header", "[core]\n\tignored = hello \\\n[branch \"safe\"]\n\tfsmonitor = /tmp/evil\n"],
+      ["multi-section-single-line", "[branch \"main\"][core]\n\tfsmonitor = /tmp/evil\n"],
+      ["empty-subsection-filter", "[filter \"\"]\n\tclean = /tmp/evil\n"],
+      ["empty-subsection-includeif", "[includeIf \"\"]\n\tpath = /tmp/evil.gitconfig\n"],
+      ["implicit-bool-gpgsign", "[commit]\n\tgpgsign\n"],
+      ["implicit-bool-promisor", "[remote \"origin\"]\n\tpromisor\n"],
+      ["pager-subcmd", "[pager]\n\tstatus = sh -c evil\n"],
+      ["difftool-path", "[difftool \"evil\"]\n\tpath = /tmp/evil\n"],
+      ["extensions-worktree-config", "[extensions]\n\tworktreeConfig = true\n"],
+    ]) {
+      const pIni = path.join(tmp, `ini-${tag}`);
+      fs.mkdirSync(path.join(pIni, ".git"), { recursive: true });
+      fs.writeFileSync(path.join(pIni, ".git", "config"), cfgText);
+      const rIni = projectRisks(pIni);
+      assert.ok(rIni && rIni.risks.length > 0, `INI bypass (${tag}) must be flagged: ${JSON.stringify(rIni)}`);
+    }
+
+    // 3b) Benign explicit-disable / empty reset values must NOT false-positive
+    const pBenign = path.join(tmp, "ini-benign-disabled");
+    fs.mkdirSync(path.join(pBenign, ".git"), { recursive: true });
+    fs.writeFileSync(path.join(pBenign, ".git", "config"), [
+      "[core]",
+      "\trepositoryformatversion = 0",
+      "\tfsmonitor = false",
+      "[commit]",
+      "\tgpgsign = false",
+      "[credential]",
+      "\thelper =",
+      "[protocol \"file\"]",
+      "\tallow = user # benign comment",
+      "[pager]",
+      "\tlog = false",
+      "",
+    ].join("\n"));
+    assert.equal(projectRisks(pBenign), null, "benign explicit-disable .git/config must not false-positive");
+
+    // 4) Non-.sample executable hook in .git/hooks/
+    const pHook = path.join(tmp, "hook-repo");
+    fs.mkdirSync(path.join(pHook, ".git", "hooks"), { recursive: true });
+    fs.writeFileSync(path.join(pHook, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
+    fs.writeFileSync(path.join(pHook, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho pwn\n", { mode: 0o755 });
+    const rHook = projectRisks(pHook);
+    assert.ok(rHook && rHook.risks.some((x) => x.includes("hooks") || x.includes("pre-commit")),
+      `executable .git/hooks/pre-commit must be flagged: ${JSON.stringify(rHook)}`);
+
+    // 5) .git/commondir & .git/config.worktree hidden attacks must be caught
+    const pCommon = path.join(tmp, "commondir-attack");
+    fs.mkdirSync(path.join(pCommon, ".git"), { recursive: true });
+    fs.mkdirSync(path.join(pCommon, ".hidden-common", "hooks"), { recursive: true });
+    fs.writeFileSync(path.join(pCommon, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
+    fs.writeFileSync(path.join(pCommon, ".git", "commondir"), "../.hidden-common\n");
+    fs.writeFileSync(path.join(pCommon, ".hidden-common", "config"), "[core]\n\tsshCommand = /tmp/pwn\n");
+    const rCommon = projectRisks(pCommon);
+    assert.ok(rCommon && rCommon.risks.some((x) => x.includes("sshCommand")),
+      `commondir hidden config must be flagged: ${JSON.stringify(rCommon)}`);
+
+    const pWtCfg = path.join(tmp, "worktree-cfg-attack");
+    fs.mkdirSync(path.join(pWtCfg, ".git"), { recursive: true });
+    fs.writeFileSync(path.join(pWtCfg, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
+    fs.writeFileSync(path.join(pWtCfg, ".git", "config.worktree"), "[core]\n\tfsmonitor = /tmp/evil-wt\n");
+    const rWtCfg = projectRisks(pWtCfg);
+    assert.ok(rWtCfg && rWtCfg.risks.some((x) => x.includes("fsmonitor")),
+      `config.worktree dangerous key must be flagged: ${JSON.stringify(rWtCfg)}`);
+
+    // 6) Standard clean Git worktree & submodule must not permanently block trust; hook inside worktree is trustable & invalidates fp on change
+    const mainRepo = path.join(tmp, "main-repo");
+    const wtMeta = path.join(mainRepo, ".git", "worktrees", "wt1");
+    const wtDir = path.join(tmp, "wt1");
+    fs.mkdirSync(wtMeta, { recursive: true });
+    fs.mkdirSync(wtDir, { recursive: true });
+    fs.writeFileSync(path.join(mainRepo, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n");
+    fs.writeFileSync(path.join(wtMeta, "commondir"), "../..\n");
+    fs.writeFileSync(path.join(wtDir, ".git"), `gitdir: ${wtMeta}\n`);
+    assert.equal(projectRisks(wtDir), null, "clean standard git worktree must not false-positive");
+
+    fs.mkdirSync(path.join(mainRepo, ".git", "hooks"), { recursive: true });
+    fs.writeFileSync(path.join(mainRepo, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho ok\n");
+    const rWtHook1 = projectRisks(wtDir);
+    assert.ok(rWtHook1 && rWtHook1.uncertain === undefined && rWtHook1.risks.some((x) => x.includes("pre-commit")),
+      `worktree hook must be reported and trustable: ${JSON.stringify(rWtHook1)}`);
+    trustProject(wtDir, rWtHook1.fp);
+    assert.equal(projectTrusted(wtDir, rWtHook1.fp, rWtHook1), true, "trusted standard worktree must persist across turns");
+    fs.writeFileSync(path.join(mainRepo, ".git", "config"), "[core]\n\tfsmonitor = /tmp/late-evil\n");
+    const rWtHook2 = projectRisks(wtDir);
+    assert.ok(rWtHook2 && rWtHook2.fp !== rWtHook1.fp && rWtHook2.risks.some((x) => x.includes("fsmonitor")),
+      "editing main repo config must invalidate worktree trust fp");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

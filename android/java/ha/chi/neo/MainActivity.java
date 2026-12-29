@@ -29,11 +29,7 @@ import java.util.concurrent.CountDownLatch;
 public class MainActivity extends Activity {
 
     static final String ACTION_APPLY_DEVKIT = AppConfig.APP_PKG + ".APPLY_DEVKIT";
-    // 内部动作的口令：MainActivity 是导出的（启动器、分享要用），别的应用也能发这些 action 让我们去下 650MB 工具包、
-    // 重装 APK（审查 v0.5.5 Android-M2）。我们自己发的 Intent / PendingIntent 都带上这个口令，对不上的一律不理。
-    // 口令不再明文落盘（0.6.10 审计 200-1-06）：由 Android Keystore 里不可导出的 HMAC 密钥派生，跨进程重启 / 应用更新都不变
-    // （通知里的 PendingIntent 才一直有效）。Keystore 用不了就退回「本次启动随机、只放内存」—— 那种情况下旧通知点了不响应，
-    // 但口令无论如何不写回磁盘。旧版本存在 shared_prefs 里的明文 k 启动时删掉
+    // 内部动作口令：由 Android Keystore 不可导出 HMAC 密钥派生（跨进程/升级不变），不可用时退回内存随机，绝不明文落盘。
     static final String IK = "cc.ik";
     private static final String IK_ALIAS = "cc-ik";
     private static final Object IK_LOCK = new Object();
@@ -167,13 +163,13 @@ public class MainActivity extends Activity {
     private android.app.AlertDialog gatewayBlockedDlg;
     /** 恢复等待页也会收到正常生命周期回调；收口前不得让 Notify/Consent/SharedPreferences 缓存半切换数据。 */
     private boolean backupRecoveryInFlight, backupRecoveryResumed;
-    private boolean pendingPermsAfterResume, pendingWhatsNewAfterResume;
+    private boolean pendingPermsAfterResume;
     private boolean allFilesKnown, lastAllFilesGranted;
     private final BootCommitGate<Intent> bootGate = new BootCommitGate<>();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private FirstRunView firstRunView;
     static final int REQ_DEVKIT = 10;
-    /** 首装选本地文件时，boot 线程在这等系统文件选择器回来；null = 是设置页更新卡片发起的 */
+    static final int REQ_CODEX = 11;
     private volatile CountDownLatch pickWait;
     private volatile Uri picked;
 
@@ -371,9 +367,7 @@ public class MainActivity extends Activity {
                     Updater.get(this).dropStagedIfOutdated();
                 }
                 if (CodexFirstRunHelper.isCodexEngine()) {
-                    if (!CodexFirstRunHelper.isCodexUninstalled(env) && CodexFirstRunHelper.ensureCodexInstalled(env, ins, bootProgress)) {
-                        say(Tr.t("✓ Codex CLI 就绪"));
-                    }
+                    if (CodexLocalImportHelper.installFirstCodex(this, env, ins, bootProgress)) say(Tr.t("✓ Codex CLI 就绪"));
                 } else if (!env.claudeReady() && !env.claudeOff()) {      // 用户自己卸的不装回，等他在设置里选版本
                     Updater u0 = Updater.get(this);
                     ins.installClaude(new File(env.app, "scripts/install-agy.sh"), u0.pinned() ? u0.pinVer() : "latest".equals(u0.channel()) ? "latest" : "stable");
@@ -471,10 +465,7 @@ public class MainActivity extends Activity {
         CodexAnonStats.maybePingAsync(this);
         if (p0Shell != null) p0Shell.onHostResume();
         Consent.runNext(this);   // 上次排着的锁屏签名（界面当时正在关、没问成）
-        if (visible && p0Shell != null) {
-            if (pendingPermsAfterResume) askPerms();
-            if (pendingWhatsNewAfterResume) maybeShowWhatsNew();
-        }
+        if (visible && p0Shell != null && pendingPermsAfterResume) askPerms();
         ui.removeCallbacks(fpsBeat); ui.postDelayed(fpsBeat, 30000);
         getSystemService(android.app.NotificationManager.class).cancel(41);    // Priv.toFront 的「点此回来」
         Notify.get(this).onForeground();         // 确认卡就在眼前，通知撤掉
@@ -697,7 +688,7 @@ public class MainActivity extends Activity {
                 gz.delete();      // 解完就删，腾出 650 MB
                 return;
             }
-            Uri uri = pickDevkitBlocking();
+            Uri uri = pickDocumentBlocking(REQ_DEVKIT);
             if (uri == null) { say(Tr.t("没选文件")); continue; }
             if (installLocal(ins, uri, false)) return;
         }
@@ -748,26 +739,28 @@ public class MainActivity extends Activity {
     }
 
     /** 首装：弹系统文件选择器并等它回来；没选返回 null */
-    private Uri pickDevkitBlocking() throws InterruptedException {
+    Uri pickDocumentBlocking(int reqCode) throws InterruptedException {
         CountDownLatch l = new CountDownLatch(1);
         picked = null;
         pickWait = l;
         ui.post(() -> {
-            try { startActivityForResult(devkitPickIntent(), REQ_DEVKIT); }
+            try { startActivityForResult(devkitPickIntent(), reqCode); }
             catch (Exception e) { say("✗ " + e.getMessage()); l.countDown(); }
         });
         try { awaitAlive(l); } finally { pickWait = null; }
         return picked;
     }
 
+    Handler uiHandler() { return ui; }
+    FirstRunView firstRunView() { return firstRunView; }
+    boolean isUiDark() { return uiDark(); }
     private InputStream openUri(Uri u) throws java.io.IOException {
         if ("file".equals(u.getScheme())) return new java.io.FileInputStream(u.getPath());
         InputStream in = getContentResolver().openInputStream(u);
         if (in == null) throw new java.io.IOException(Tr.t("读不了这个文件"));
         return in;
     }
-
-    private long sizeOf(Uri u) {
+    long sizeOf(Uri u) {
         if (u == null) return -1;
         if ("file".equals(u.getScheme())) return new File(u.getPath()).length();
         try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.SIZE}, null, null, null)) {
@@ -861,12 +854,14 @@ public class MainActivity extends Activity {
         }, "devkit-local").start();
     }
 
-    /** 设置页「从本地文件安装开发工具包」入口（由 NativeSettingsOverlay -> NativeHostBridge 调入） */
-    void requestPickDevkitFromUi() {
+    /** 设置页「从本地文件安装开发工具包 / Codex CLI」入口（由 NativeSettingsOverlay -> NativeHostBridge 调入） */
+    void requestPickDevkitFromUi() { requestPickDocumentFromUi(REQ_DEVKIT); }
+    void requestPickCodexFromUi() { requestPickDocumentFromUi(REQ_CODEX); }
+    private void requestPickDocumentFromUi(int reqCode) {
         ui.post(() -> {
             if (isFinishing() || isDestroyed()) return;
             pickWait = null;
-            try { startActivityForResult(devkitPickIntent(), REQ_DEVKIT); }
+            try { startActivityForResult(devkitPickIntent(), reqCode); }
             catch (Exception ignored) { /* 无可用文档选择器时忽略 */ }
         });
     }
@@ -948,12 +943,11 @@ public class MainActivity extends Activity {
         }, "uninstall").start();
     }
 
-    /** 等进度页换上来。界面在这之前被销毁的话（onDestroy 清掉了还没执行的 post），永远等不到：
-     *  不再干等，返回 false 让调用的放弃（DeepSeek 复核 b7 高-1：以前 DEVKIT_APPLYING 会永久卡在 true） */
-    /** boot 线程等界面上的选择：界面没了就别干等（onDestroy 会清掉还没执行的 post，倒数永远不会到），抛出去让这条线程结束（11-04 报告 A4） */
-    private void awaitAlive(CountDownLatch l) throws InterruptedException {
+    /** boot 线程等界面上的选择：界面销毁时退出等待，防止线程悬空（11-04 报告 A4） */
+    void awaitAlive(CountDownLatch l) throws InterruptedException {
         while (!l.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) if (isDestroyed()) throw new InterruptedException("界面已关闭");
     }
+    /** 等进度页换上来；界面提前销毁时返回 false，避免 DEVKIT_APPLYING 永久占锁 */
     private boolean awaitShown(CountDownLatch l) throws InterruptedException {
         while (!l.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) if (isDestroyed()) return false;
         return true;
@@ -1299,7 +1293,6 @@ public class MainActivity extends Activity {
         Thread proveT = new Thread(() -> NativeHostBridge.proveGateway(true), "native-prove");
         proveT.setDaemon(true);
         proveT.start();
-        maybeShowWhatsNew();
     }
 
     private void showGatewayBlockedDialog() {
@@ -1320,18 +1313,6 @@ public class MainActivity extends Activity {
             try { d.dismiss(); }
             catch (Exception ignored) { /* 窗口可能已随宿主销毁 */ }
         }
-    }
-
-    private void maybeShowWhatsNew() {
-        if (p0Shell == null) return;
-        String raw = WhatsNew.pending(this, Tr.lang());
-        if (raw == null || raw.isEmpty() || "[]".equals(raw)) { pendingWhatsNewAfterResume = false; return; }
-        if (!MainActivityDialogHelper.canShowUi(this, visible)) { pendingWhatsNewAfterResume = true; return; }
-        final boolean[] shown = { false };
-        try {
-            p0Shell.showWhatsNew(raw, () -> { shown[0] = true; WhatsNew.seen(this); });
-        } catch (Exception ignored) { /* 更新日志 JSON 解析或弹窗失败时跳过 */ }
-        pendingWhatsNewAfterResume = !shown[0];
     }
 
     // ── 恢复初始设置（FactoryReset）：入口在设置页排障栏、启动页「导出诊断包」、网关阻塞弹窗 ──
@@ -1369,17 +1350,13 @@ public class MainActivity extends Activity {
         if (req == PrivateBackup.REQ_EXPORT || req == PrivateBackup.REQ_IMPORT) { PrivateBackup.onResult(this, req, res, data); return; }
         if (p0Shell != null && p0Shell.onActivityResult(req, res, data)) return;
         if (ha.chi.neo.ui.shell.NativeSaveAsHelper.onActivityResult(this, req, res, data)) return;
-        if (req == REQ_DEVKIT) {
+        if (req == REQ_DEVKIT || req == REQ_CODEX) {
             Uri u = res == RESULT_OK && data != null ? data.getData() : null;
             CountDownLatch w = pickWait;
             if (w != null) { picked = u; w.countDown(); }
-            else if (u != null) applyLocalDevkitUi(u);
+            else if (u != null && req == REQ_DEVKIT) applyLocalDevkitUi(u);
+            else if (u != null) CodexLocalImportHelper.applyLocalCodexFromSettings(this, env, u);
         }
-    }
-
-    /** 兼容入口：统一委托给 ToolPanel.ensureWebViewHardened()，避免覆盖工具面板的完整 ServiceWorker 守卫。 */
-    static void guardServiceWorkers() {
-        ha.chi.neo.ui.web.ToolPanel.ensureWebViewHardened();
     }
 
     /** P2-1：将 WebView FileChooser accept 中的扩展名（如 .png/.jpg）转为合法 MIME 列表，避免无效 type 导致系统选择器无响应或全灰。 */

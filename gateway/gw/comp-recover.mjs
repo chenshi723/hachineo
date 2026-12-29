@@ -15,6 +15,7 @@ import {
   docLinkDangling,
   existsNoFollow,
   readSmall,
+  rmForceQuiet as rmForceQuietBase,
   rmTreeBatched,
   safeCompRel,
   unlinkNoFollow,
@@ -34,10 +35,7 @@ function isOtherAliveGateway(hbRaw) {
   return false;
 }
 
-function rmForceQuiet(fp, label) {
-  try { fs.rmSync(fp, { force: true }); }
-  catch (err) { if (err?.code !== "ENOENT") log(`[comp] 启动恢复清理${label}失败（${fp}）：${err?.code || err?.message}`); }
-}
+const rmForceQuiet = (fp, label) => rmForceQuietBase(fp, label, "启动恢复清理");
 
 /**
  * 安装中断恢复（compRecover 单飞）与已下线遗留组件清理控制器。

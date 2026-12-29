@@ -103,10 +103,22 @@ public final class ExtCoreModels {
     public record PluginsResponse(boolean ok, String message, List<PluginItem> installed) {}
     public record SkillItem(
         String dir, String name, String description, String descEn, String component,
-        boolean official, boolean orphan, String source, boolean readonly, String mode
+        boolean official, boolean orphan, String source, boolean readonly, String mode,
+        boolean deletable, boolean toggleable
     ) {
+        public SkillItem(
+            String dir, String name, String description, String descEn, String component,
+            boolean official, boolean orphan, String source, boolean readonly, String mode
+        ) {
+            this(dir, name, description, descEn, component, official, orphan, source, readonly, mode, !readonly, !readonly);
+        }
         public String effectiveDesc(boolean isZh) { return (!isZh && !descEn.isEmpty()) ? descEn : description; }
-        public String categoryTag() { return !component.isEmpty() ? "comp" : (official ? "official" : "user"); }
+        public String categoryTag() {
+            if (!component.isEmpty()) return "comp";
+            if (official) return "official";
+            if (source != null && source.startsWith("plugin")) return "plugin";
+            return "user";
+        }
         public String normalizedMode() { return SKILL_MODES.contains(mode) ? mode : "on"; }
     }
     public record SkillsResponse(boolean ok, String message, List<SkillItem> items, String dir, String revision) {

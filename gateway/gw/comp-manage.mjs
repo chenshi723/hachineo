@@ -6,30 +6,28 @@ import { CFG, PREFIX, log, tz } from "./config.mjs";
 import { killTree } from "./claude.mjs";
 import { termEnv } from "./terminal.mjs";
 import { addMcp, removeMcp } from "./ext-cli.mjs";
+import { getEngineName, isEnginePortsBound, poolPort } from "./engine-port.mjs";
+import { engineProfile } from "./engine-catalog.mjs";
 import { activeSkillsDir, resolveSkillRoots, skillMeta } from "./skill-meta.mjs";
-import { SKILL_OWNER, copySkillDirNoLink, readSkillOwnerStrict, removeOwnedSkillDir, writeSkillOwnershipFiles } from "./comp-skill-own.mjs";
+import { SKILL_OWNER, copySkillDirNoLink, readSkillOwnerStrict, reconcileLegacySkillDir, removeOwnedSkillDir, writeSkillOwnershipFiles } from "./comp-skill-own.mjs";
 import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
 import { publishToolSnapshot } from "./runtime-assets.mjs";
 import {
-  COMP_DIR,
-  COMP_RUN_DIR,
-  RETIRED_COMPONENTS,
-  baseOwnedPaths,
-  breathe,
-  compClearStage,
-  compNeeds,
-  compRecFile,
-  compSweepDanglingDocs,
-  createPhaseErrorAggregator,
-  devkitIdentity,
-  existsNoFollow,
-  readSmall,
-  safeCompRel,
-  skillDst,
+  COMP_DIR, COMP_RUN_DIR, RETIRED_COMPONENTS, baseOwnedPaths, breathe, compClearStage,
+  compNeeds, compRecFile, compSweepDanglingDocs, createPhaseErrorAggregator,
+  deriveComponentMcpTargets, devkitIdentity, existsNoFollow, readSmall, rmForceQuiet,
+  safeCompRel, skillDst,
 } from "./comp-store.mjs";
 
 // ~/.cccodroid 下别的子系统的目录：不是组件的运行数据，永远不许按「组件」删（11-03 审查 M-8）
 const COMP_DATA_RESERVED = new Set(["custom", "bin", "services", "agents", "local-mode", "cache", "tmp", "logs"]);
+const isSymlinkNoThrow = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+
+function evictAgyPoolForComp(reason) {
+  if (!isEnginePortsBound() || engineProfile(getEngineName()).isCodex) return;
+  try { poolPort().reloadMcpServers?.()?.catch?.((e) => log(`[comp] 组件变更回收 AGY 空闲进程失败 (${reason})：${e?.message || e}`)); }
+  catch (e) { log(`[comp] 组件变更回收 AGY 空闲进程失败 (${reason})：${e?.message || e}`); }
+}
 
 function readJsonOrNull(fp) {
   try { return JSON.parse(fs.readFileSync(fp, "utf8")); }
@@ -92,11 +90,6 @@ export function matchesMarkedProcess(cmdlineRaw, markObj) {
     }
   }
   return true;
-}
-
-function rmForceQuiet(fp, label) {
-  try { fs.rmSync(fp, { force: true }); }
-  catch (err) { if (err?.code !== "ENOENT") log(`[comp] 清理${label}失败（${fp}）：${err?.code || err?.message}`); }
 }
 
 function rmdirEmptyQuiet(dir) {
@@ -287,7 +280,10 @@ export function createCompManager({ store, index, jobs }) {
       const ucb = ucAppBegin();
       try {
         const res = removeOwnedSkillDir(sk, id, rec);
-        if (!res.skipped) ucAppWrote([sk], ucb);
+        if (res.ok === false) {
+          skillFailures.push({ path: sk, error: res.reason || "skill_cleanup_failed", failedFiles: res.failedFiles || [] });
+          log(`[comp] ${id} 删除技能目录未完成（${sk}）：${res.reason || "cleanup_failed"}`);
+        } else if (!res.skipped) ucAppWrote([sk], ucb);
         else if (res.reason === "unowned_or_unreadable") log(`[comp] ${id}：跳过无归属标记的技能目录（保留为只读） ${sk}`);
       } catch (err) {
         skillFailures.push({ path: sk, error: String(err?.code || err?.message || err) });
@@ -316,11 +312,15 @@ export function createCompManager({ store, index, jobs }) {
   async function compRegisterMcp(id, b, rec) {
     const m = b.mcp;
     if (!m || !(rec.files || []).includes("bin/" + m.bin)) return;
-    const r = await addMcp({ name: m.name, transport: "stdio", target: path.join(PREFIX, "bin", m.bin) });
+    const mcpTarget = path.join(PREFIX, "bin", m.bin);
+    const r = await addMcp({ name: m.name, transport: "stdio", target: mcpTarget });
     if (!r.ok) { log(`[comp] ${id} 注册 MCP ${m.name} 失败：${r.message || "?"}`); return; }
     rec.mcp = m.name;
+    rec.mcpTarget = mcpTarget;
+    rec.mcpBin = m.bin;
     if (!store.compWriteRecord(id, rec)) log(`[comp] ${id} 注册了 MCP ${m.name}，但安装记录没写进去`);
     else log(`[comp] ${id} 已注册 MCP ${m.name}`);
+    evictAgyPoolForComp("comp-mcp-register");
   }
 
   /** 把组件带的 skill 目录拷进当前引擎技能目录 */
@@ -331,8 +331,11 @@ export function createCompManager({ store, index, jobs }) {
     if (!dst) { log(`[comp] ${id} 技能名不合法，没装：${String(name).slice(0, 80)}`); return; }
     const ucb = ucAppBegin();
     rmdirEmptyQuiet(dst);
-    if (readSkillOwnerStrict(dst).owner === id) removeOwnedSkillDir(dst, id, rec);
-    if (fs.existsSync(dst)) { log(`[comp] ${id} 的技能 ${name} 跟已有技能同名，没装（保留原来的）`); return; }
+    if (readSkillOwnerStrict(dst).owner === id) {
+      const rmOld = removeOwnedSkillDir(dst, id, rec);
+      if (rmOld.ok === false) { log(`[comp] ${id} 清理旧技能目录未完成，暂不覆盖安装：${rmOld.reason || "cleanup_failed"}`); return; }
+    }
+    if (existsNoFollow(dst)) { log(`[comp] ${id} 的技能 ${name} 跟已有技能同名，没装（保留原来的）`); return; }
     const skillsDir = activeSkillsDir(), stage = path.join(skillsDir, `.stage-${id}-${process.pid}-${crypto.randomBytes(4).toString("hex")}`);
     try {
       fs.mkdirSync(skillsDir, { recursive: true });
@@ -341,6 +344,15 @@ export function createCompManager({ store, index, jobs }) {
       fs.renameSync(stage, dst);
       rec.skill = name;
       ucAppWrote([dst], ucb);
+      if (resolveSkillRoots().engine !== "codex") {
+        const legacyDst = skillDst(name, path.join(CFG.home, ".claude", "skills"));
+        if (legacyDst && legacyDst !== dst && readSkillOwnerStrict(legacyDst).owner === id) {
+          const ucbOld = ucAppBegin();
+          const rmLeg = removeOwnedSkillDir(legacyDst, id, rec);
+          if (rmLeg.ok !== false && !rmLeg.skipped) ucAppWrote([legacyDst], ucbOld);
+        }
+      }
+      evictAgyPoolForComp("comp-skill-install");
     } catch (e) {
       try { fs.rmSync(stage, { recursive: true, force: true }); }
       catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[comp] ${id} 清理技能暂存目录失败：${rmErr?.code || rmErr?.message}`); }
@@ -348,8 +360,49 @@ export function createCompManager({ store, index, jobs }) {
     }
   }
 
-  // v0.1.9 拼错了 skill 路径（多了一层 usr/），装好的组件没有 skill：发现就补上
-  function compHealSkills() {
+  /** AGY 存量组件技能安全迁移：~/.claude/skills/<dir> → ~/.gemini/config/skills/<dir>（默认仅发布核验，不自动删源；拒绝软链与残缺覆盖） */
+  function compMigrateLegacySkillsSync(opts = {}) {
+    const res = { migrated: 0, cleaned: 0, verified: 0, skipped: 0, failed: 0 };
+    if (resolveSkillRoots().engine === "codex") return res;
+    const claudeDir = path.join(CFG.home, ".claude"), legacyRoot = path.join(claudeDir, "skills");
+    const geminiDir = path.join(CFG.home, ".gemini"), gCfgDir = path.join(geminiDir, "config"), activeRoot = activeSkillsDir();
+    if (path.resolve(legacyRoot) === path.resolve(activeRoot) || !existsNoFollow(legacyRoot)) return res;
+    for (const p of [claudeDir, legacyRoot, geminiDir, gCfgDir, activeRoot]) {
+      if (isSymlinkNoThrow(p)) { log(`[comp] 跳过遗留技能迁移（发现软链）：${p}`); return res; }
+    }
+    let files; try { files = fs.readdirSync(COMP_DIR); } catch { return res; }
+    let anyBackfilled = false;
+    for (const f of files) {
+      if (!f.endsWith(".json")) continue;
+      const id = f.slice(0, -5), rec = store.compRecord(id);
+      if (!rec || rec.state !== "ok" || !rec.skill || (jobs.get(id) && !jobs.get(id).finished)) continue;
+      const src = skillDst(rec.skill, legacyRoot), dst = skillDst(rec.skill, activeRoot);
+      if (!src || !dst || !existsNoFollow(src)) continue;
+      const ownSrc = readSkillOwnerStrict(src);
+      if (!ownSrc.ok || ownSrc.owner !== id) { res.skipped++; continue; }
+      const ucb = ucAppBegin();
+      try {
+        const st = reconcileLegacySkillDir(src, dst, id, rec, opts);
+        if (st.backfilled) anyBackfilled = true;
+        if (st.skillFiles) rec.skillFiles = st.skillFiles;
+        const nextMig = { state: st.state, ...(st.reason ? { reason: st.reason } : {}), at: Date.now() };
+        const changedMig = !rec.skillMigration || rec.skillMigration.state !== nextMig.state || rec.skillMigration.reason !== nextMig.reason;
+        if (st.skillFiles || changedMig) { rec.skillMigration = nextMig; store.compWriteRecord(id, rec); }
+        if (st.touched?.length) ucAppWrote(st.touched, ucb);
+        if (st.action === "migrated") { res.migrated++; log(`[comp] ${id} 已安全迁移遗留技能 ${rec.skill}（${st.state}）`); }
+        else if (st.action === "cleaned") res.cleaned++;
+        else if (st.action === "verified") res.verified++;
+        else if (st.action === "failed") { res.failed++; res.skipped++; log(`[comp] ${id} 遗留技能迁移/清理未完成（${st.reason || st.state}）`); }
+        else res.skipped++;
+      } catch (e) { log(`[comp] ${id} 迁移遗留技能 ${rec.skill} 失败：${e.message}`); res.failed++; res.skipped++; }
+    }
+    if (res.migrated || res.cleaned || anyBackfilled) { publishToolSnapshot(); evictAgyPoolForComp("comp-skill-migrate"); }
+    return res;
+  }
+
+  // v0.1.9 拼错了 skill 路径（多了一层 usr/），装好的组件没有 skill：发现就补上；同时自愈迁移 AGY 遗留技能
+  function compHealSkillsSync() {
+    compMigrateLegacySkillsSync();
     let fs_; try { fs_ = fs.readdirSync(COMP_DIR); } catch { return; }
     for (const f of fs_) {
       if (!f.endsWith(".json")) continue;
@@ -374,6 +427,8 @@ export function createCompManager({ store, index, jobs }) {
       } catch (e) { log(`[comp] ${id} 补装技能出错：${e.message}`); }
     }
   }
+  const compMigrateLegacySkills = (opts) => store.compFsExclusive(() => compMigrateLegacySkillsSync(opts));
+  const compHealSkills = () => store.compFsExclusive(() => compHealSkillsSync());
 
   function compCancel(id) {
     const job = jobs.get(id);
@@ -399,45 +454,58 @@ export function createCompManager({ store, index, jobs }) {
     const removal = { phase: "removing", finished: false };
     jobs.set(id, removal);
     try {
-      let mcpName = "";
+      let mcpName = "", mcpOwnerRec = null, removedFilesLen = 0;
+      const finalizeRemoval = async () => {
+        fs.rmSync(compRecFile(id), { force: true });
+        rmForceQuiet(compRecFile(id) + ".prev", "旧组件记录备份");
+        rmForceQuiet(path.join(COMP_RUN_DIR, id + ".installing"), "安装心跳标记");
+        await compClearStage(id);
+        log(`[comp] ${id} 已卸载（${removedFilesLen} 个文件）`);
+      };
       const out = await store.compFsExclusive(async () => {
         const { exists, rec } = store.compRemovalRecord(id);
         mcpName = rec && typeof rec.mcp === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(rec.mcp) ? rec.mcp : "";
+        mcpOwnerRec = rec ? { ...rec } : null;
+        removedFilesLen = rec ? rec.files.length : 0;
         if (!exists) return { ok: false, message: "not installed" };
         let rmRes = null;
         if (rec) rmRes = await compRemoveFiles(id, rec);
         else log(`[comp] ${id} 卸载恢复：安装记录缺失或损坏，未删除工具包内文件和技能`);
         if (rmRes && !rmRes.ok) {
           const failCount = rmRes.failedFiles.length + rmRes.pycFailures + rmRes.ownershipFailures.length + rmRes.skillFailures.length;
-          const retryRec = {
-            ...rec,
-            state: "removing",
-            files: rmRes.remainingFiles,
-            removeError: rmRes.firstError || "uninstall io error",
-            at: Date.now(),
-          };
-          // 若重试记录写不进去，绝不删除原安装记录，保证下次仍可重试卸载
-          store.compWriteRecord(id, retryRec);
+          store.compWriteRecord(id, { ...rec, state: "removing", files: rmRes.remainingFiles, removeError: rmRes.firstError || "uninstall io error", at: Date.now() });
+          publishToolSnapshot();
           log(`[comp] ${id} 卸载未完成（${failCount} 项失败，首例：${rmRes.firstError || "unknown"}），保留记录进入异常态`);
-          return {
-            ok: false,
-            state: "damaged",
-            failedCount: failCount,
-            failedFiles: rmRes.failedFiles.length,
-            ownershipFailures: rmRes.ownershipFailures.length,
-            message: tz("卸载未完成（部分文件删除或共享归属保存失败），请重试卸载"),
-          };
+          return { ok: false, state: "damaged", failedCount: failCount, failedFiles: rmRes.failedFiles.length, ownershipFailures: rmRes.ownershipFailures.length, message: tz("卸载未完成（部分文件删除或共享归属保存失败），请重试卸载") };
         }
-        fs.rmSync(compRecFile(id), { force: true });
-        rmForceQuiet(compRecFile(id) + ".prev", "旧组件记录备份");
-        rmForceQuiet(path.join(COMP_RUN_DIR, id + ".installing"), "安装心跳标记");
-        await compClearStage(id);
-        log(`[comp] ${id} 已卸载（${rec ? rec.files.length : 0} 个文件）`);
+        if (mcpName) {
+          // 在移除受管 MCP 成功前保留可重试记录（清空 files 前保留从 files/bin 派生的所有权目标路径，防止重试退化为按名匹配）
+          const derivedTargets = deriveComponentMcpTargets(rec, PREFIX);
+          mcpOwnerRec = {
+            ...rec, state: "removing", files: [], skill: "", mcpPendingRemove: true,
+            ...(derivedTargets.length ? { mcpOwnedTargets: derivedTargets } : {}), at: Date.now(),
+          };
+          store.compWriteRecord(id, mcpOwnerRec);
+          publishToolSnapshot();
+          return { ok: true, pendingMcp: true };
+        }
+        await finalizeRemoval();
         return { ok: true };
       });
+      if (out.ok && out.pendingMcp) {
+        const rev = isEnginePortsBound() ? poolPort().currentExtRevision() : undefined;
+        const r = await removeMcp(mcpName, { verifyComponentOwner: mcpOwnerRec, ...(rev ? { expectedRevision: rev } : {}) });
+        if (r && !r.ok && !r.notFound && r.reason !== "not_found" && !r.ownerMismatch) {
+          log(`[comp] ${id} 移除 MCP ${mcpName} 失败（保留可重试卸载记录）：${r.message || "?"}`);
+          return { ok: false, state: "damaged", message: r.message || tz("卸载未完成（部分文件删除或共享归属保存失败），请重试卸载") };
+        }
+        log(r?.ownerMismatch ? `[comp] ${id} 跳过移除 MCP ${mcpName}（已不再归属该组件）` : `[comp] ${id} 已移除 MCP ${mcpName}`);
+        await store.compFsExclusive(finalizeRemoval);
+      }
       if (out.ok) {
-        if (mcpName) { const r = await removeMcp(mcpName); log(r.ok ? `[comp] ${id} 已移除 MCP ${mcpName}` : `[comp] ${id} 移除 MCP ${mcpName} 失败：${r.message || "?"}`); }
         publishToolSnapshot();
+        evictAgyPoolForComp("comp-remove");
+        return { ok: true };
       }
       return out;
     } catch (e) {
@@ -520,16 +588,5 @@ export function createCompManager({ store, index, jobs }) {
     return { ok: true };
   }
 
-  return {
-    reapComponentRuns,
-    compRemoveFiles,
-    compRegisterMcp,
-    compInstallSkill,
-    compHealSkills,
-    compCancel,
-    compRemove,
-    compDataInfo,
-    compLeftovers,
-    compPurgeData,
-  };
+  return { reapComponentRuns, compRemoveFiles, compRegisterMcp, compInstallSkill, compMigrateLegacySkills, compHealSkills, compCancel, compRemove, compDataInfo, compLeftovers, compPurgeData };
 }

@@ -1,284 +1,18 @@
 import fs from "node:fs";
-import { holdsPrivate, isPrivate } from "./pathguard.mjs";
-import crypto from "node:crypto";
 import path from "node:path";
-import { execFile, spawn } from "node:child_process";
-import { CFG, log, tz } from "./config.mjs";
+import { log, tz } from "./config.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { planGitBranchSwitch } from "./gitsafe.mjs";
-import { termEnv } from "./terminal.mjs";
+import {
+  EMPTY_TREE, EMPTY_TREE_256, GIT_MAX, GIT_STATUS_MAX_BYTES, GIT_TRUST_MAX, _gitTrustForTest,
+  buildSafeGitSubprocessEnv, checkGitTrustReadOnly, git, gitGate, gitNet,
+  gitNetHuman, gitPrivate, gitRel, gitRepo, recordGitTrust, runHardenedGitFetch,
+} from "./git-exec.mjs";
 
-/** 终端里的环境：与 claude 的工具子进程同一套 PATH / TMPDIR / terminfo，但它是给人用的 —— 要颜色，不要 CI 标记。 */
-// ── git 可视化：改了哪些文件、逐行对比、提交历史、提交 / 撤销 ──────────────
-// 只是 git 命令的薄壳，用终端同一套环境（PATH 里有 git）。仓库位置由前端给（文件面板当前目录 / 编辑器里的文件）
-const GIT_MAX = 768 * 1024;
-// 文件面板一进目录就自动跑 status/diff：仓库自带的配置不能借机执行命令（safe.directory=* 让本地配置一律被信任）。
-// fsmonitor 全关；只读命令再把属性来源换成空树（仓库 .gitattributes 挂的 clean 过滤器 / diff 驱动不生效），diff 类关外部比较与 textconv。
-// add/commit 是用户点的，不换属性来源——否则 LFS 之类的过滤器在提交时被跳过
-// 光换属性来源不够：.git/info/attributes 与 core.attributesFile 不受 --attr-source 影响，照样能给文件挂上仓库配置里的
-// clean 过滤器。所以只读命令还要把配置里出现的每个过滤器都覆盖成空（实测空值即不执行），子模块不递归（它的配置另算），
-// 签名校验关掉（log.showSignature + gpg.program 能执行命令）
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const EMPTY_TREE_256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
-const GIT_RO = new Set(["status", "diff", "show", "log", "for-each-ref", "rev-parse", "remote", "branch", "check-ref-format"]);
-// safe.directory=*：全局那条已经撤了（P1-10），面板自己的调用照样要能开共享存储上没登记的仓库（/sdcard 上的属主是媒体 uid，
-// git 一律当「属主可疑」拒跑）。放开是安全的：只读命令已经把仓库配置中和掉，会执行仓库配置的操作先过 gitGate 让用户确认
-const GIT_PRE = ["-c", "safe.directory=*", "-c", "core.quotePath=false", "-c", "color.ui=false", "-c", "core.fsmonitor=false", "-c", "protocol.ext.allow=never"];
-function gitArgs(args, tree = EMPTY_TREE) {
-  if (!GIT_RO.has(args[0])) return [...GIT_PRE, ...args];
-  const extra = args[0] === "diff" || args[0] === "show" || args[0] === "log" ? ["--no-ext-diff", "--no-textconv"] : [];
-  if ((args[0] === "status" || args[0] === "diff") && !args.includes("--no-index")) extra.push("--ignore-submodules=all");
-  return [...GIT_PRE, "-c", "log.showSignature=false", `--attr-source=${tree}`, args[0], ...extra, ...args.slice(1)];
-}
-/** 仓库能读到的全部配置（含 include 进来的）：{ ok, list: [{ scope, raw, key, value }], odd }。读配置本身不执行任何东西。
- *  raw 是原样的键：过滤器名（中间那段）区分大小写，[filter "Evil"] 只能用 filter.Evil.* 盖住；key 是小写的，只拿来认。
- *  --null 下键和值用第一个换行分开，名字里带换行（[filter "a\nb"]）就切错了 —— 值里有换行、键里有引号反斜杠控制字符的
- *  一律记 odd，调用方按「看不懂」处理（DeepSeek 复核 11-03）。读失败 ok=false，同样不能当成「没有配置」 */
-function gitConfigList(cwd, { safeEnv = false, signal = null } = {}) {
-  if (signal?.aborted) return Promise.resolve({ ok: false, list: [], odd: 0, aborted: true });
-  return new Promise((resolve) => {
-    const env = safeEnv ? buildSafeGitSubprocessEnv() : { ...termEnv(), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C.UTF-8" };
-    // 也要 safe.directory=*：不带时属主可疑的仓库 config --list 照样退出 0，却一条本地配置都不列——风险检查会当成「没有」漏报（P1-10）
-    execFile("git", ["-c", "safe.directory=*", "config", "--list", "--null", "--show-scope"], { cwd, env, timeout: 10000, maxBuffer: 4 << 20, encoding: "utf8", ...(signal ? { signal } : {}) },
-      (err, out) => {
-        const a = String(out || "").split("\0"), list = [];
-        let odd = 0;
-        for (let i = 0; i + 1 < a.length; i += 2) {
-          const kv = a[i + 1], nl = kv.indexOf("\n");
-          const raw = nl < 0 ? kv : kv.slice(0, nl), value = nl < 0 ? "" : kv.slice(nl + 1);
-          if (/[\x00-\x1f\x7f"\\]/.test(raw) || value.includes("\n")) odd++;
-          list.push({ scope: a[i], raw, key: raw.toLowerCase(), value });
-        }
-        // 没有任何配置时 git config --list 退出码是 1、输出为空：那是正常的「没有」
-        const ok = !err || (err.code === 1 && !String(out || "").length);
-        resolve({ ok, list, odd, aborted: Boolean(signal?.aborted) });
-      });
-  });
-}
-async function gitNeutral(cwd, opts = {}) {
-  const names = new Set(), c = await gitConfigList(cwd, opts);
-  if (!c.ok || c.odd || opts.signal?.aborted) return null;   // 看不懂的配置：盖不准，宁可不跑
-  // 只认 local / worktree：git 自己定对象格式也只看仓库的配置文件，global / system 不算，放宽了两边会对不上。
-  // 万一还是选错，git 解析 --attr-source 时直接 fatal（两个方向都实测过），不会退回仓库自己的 .gitattributes
-  let fmt = "sha1";
-  for (const e of c.list) {
-    if (e.key === "extensions.objectformat" && (e.scope === "local" || e.scope === "worktree")) fmt = e.value.trim().toLowerCase();
-    const m = e.raw.match(/^filter\.(.+)\.(clean|smudge|process|required)$/i); if (m) names.add(m[1]);
-  }
-  const tree = fmt === "sha256" ? EMPTY_TREE_256 : fmt === "sha1" ? EMPTY_TREE : null;
-  if (!tree) return null;
-  const env = {}; let n = 0;
-  for (const nm of names) for (const [k, v] of [["clean", ""], ["smudge", ""], ["process", ""], ["required", "false"]]) {
-    env["GIT_CONFIG_KEY_" + n] = `filter.${nm}.${k}`; env["GIT_CONFIG_VALUE_" + n] = v; n++;
-  }
-  if (n) env.GIT_CONFIG_COUNT = String(n);
-  return { env, tree };
-}
-// 仓库自己的配置（local / worktree，含它 include 进来的）里这些项会让提交、撤销、切分支、拉取推送执行命令。
-// git-lfs 装在仓库里时写的是固定的几行，放行
-const RISKY_KEY = /^(filter\..+\.(clean|smudge|process)|core\.(sshcommand|gitproxy|askpass|hookspath|alternaterefscommand)|credential\.(.+\.)?helper|gpg\.(.+\.)?program|remote\..+\.(uploadpack|receivepack)|protocol\.(.+\.)?allow|include\.path|includeif\..+\.path)$/;
-const LFS_OK = new Set(["git-lfs clean -- %f", "git-lfs smudge -- %f", "git-lfs filter-process"]);
-async function gitRisks(root, opts = {}) {
-  const risks = [], fp = [], c = await gitConfigList(root, opts);
-  if (opts.signal?.aborted) return { risks: ["aborted"], fp: "aborted", aborted: true };
-  if (!c.ok) { risks.push("git config: ?"); fp.push("config:?"); }
-  if (c.odd) { risks.push(`git config: ${c.odd} odd entries`); fp.push(`config-odd:${c.odd}`); }
-  for (const e of c.list) {
-    if (e.scope !== "local" && e.scope !== "worktree") continue;
-    if (!RISKY_KEY.test(e.key) || LFS_OK.has(e.value.trim())) continue;
-    if (/^protocol\./.test(e.key) && /^(never|user)$/i.test(e.value.trim())) continue;
-    const shown = e.value.length > 200
-      ? `${JSON.stringify(e.value.slice(0, 200)).slice(1, -1)}…（共 ${e.value.length} 字符，sha256 ${crypto.createHash("sha256").update(e.value).digest("hex").slice(0, 12)}）`
-      : JSON.stringify(e.value).slice(1, -1);
-    risks.push(`${JSON.stringify(e.raw).slice(1, -1)} = ${shown}`);
-    fp.push(`cfg\0${e.key}\0${e.value}`);
-  }
-  const gd = await git(root, ["rev-parse", "--absolute-git-dir"], opts);
-  if (opts.signal?.aborted) return { risks: ["aborted"], fp: "aborted", aborted: true };
-  if (!gd.code) {
-    let real = gd.out.trim();
-    try { real = fs.realpathSync(real); } catch {}
-    if (real) fp.push(`gitdir\0${real}`);
-  }
-  const hp = await git(root, ["rev-parse", "--git-path", "hooks"], opts);
-  if (opts.signal?.aborted) return { risks: ["aborted"], fp: "aborted", aborted: true };
-  if (!hp.code) {
-    const rel = hp.out.trim();
-    // core.hooksPath= 时 rev-parse 会回 "./"：不能把仓库根当钩子目录，否则会把顶层所有文件都读一遍
-    if (!rel || rel === "." || rel === "./") {
-      fp.push("hooks\0invalid");
-      risks.push("hook: core.hooksPath 指向仓库根");
-    } else {
-      const dir = path.resolve(root, rel);
-      let names = [];
-      try { names = fs.readdirSync(dir).filter((n) => !n.endsWith(".sample") && (() => { try { return fs.statSync(path.join(dir, n)).isFile(); } catch { return false; } })()); } catch {}
-      // 指纹覆盖全部钩子的内容 + 权限，且不再只取前 20 个（审查 11-05）。
-      // 大钩子只记大小/时间，不整读：钩子可由仓库自带，1GB 的文件能把网关读挂
-      for (const n of names) {
-        let h = "";
-        try {
-          const p = path.join(dir, n), st = fs.statSync(p);
-          h = st.size > (1 << 20)
-            ? `big:${st.size}:${st.mtimeMs}:${(st.mode & 0o777).toString(8)}`
-            : crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex") + ":" + (st.mode & 0o777).toString(8);
-        } catch (e) { h = "unreadable:" + (e.code || e.message); }
-        fp.push(`hook\0${n}\0${h}`);
-      }
-      for (const n of names.slice(0, 20)) risks.push(`hook: ${n}`);
-      if (names.length > 20) risks.push(`hook: …（共 ${names.length} 个钩子）`);
-    }
-  }
-  return { risks, fp: fp.join("\n") };
-}
-/** 用户确认过的仓库：根目录 → 当时那份风险清单的指纹。清单一变（配置被改）就重新问 */
-export const GIT_TRUST_MAX = 200;
-export const GIT_STATUS_MAX_BYTES = 16 << 20;
-const GIT_TRUST = new Map();
-export function recordGitTrust(root, fp) {
-  GIT_TRUST.set(root, fp);
-  // 打开过的仓库只增不减：最多留最近 200 个（200-6-05）
-  if (GIT_TRUST.size > GIT_TRUST_MAX) GIT_TRUST.delete(GIT_TRUST.keys().next().value);
-  return GIT_TRUST.size;
-}
-export const _gitTrustForTest = GIT_TRUST;
-async function gitGate(root, body, opts = {}) {
-  const { risks, fp: src, aborted } = await gitRisks(root, opts);
-  if (aborted || opts.signal?.aborted) return { error: "aborted" };
-  if (!risks.length) return null;
-  const fp = crypto.createHash("sha256").update(root + "\0" + src).digest("hex").slice(0, 24);
-  if (GIT_TRUST.get(root) === fp) return null;
-  if (body && body.trust === fp) {
-    recordGitTrust(root, fp);
-    log(`[git] 用户确认信任仓库配置 @ ${root}`);
-    return null;
-  }
-  return { error: "untrusted", fp, risks, message: tz("这个仓库自己的配置会在这一步执行命令。只有信得过这个仓库时才继续。") };
-}
-async function git(cwd, args, opts = {}) {
-  if (opts.signal?.aborted) return { code: 1, out: "", err: "aborted" };
-  const ro = GIT_RO.has(args[0]) ? await gitNeutral(cwd, opts) : { env: {}, tree: EMPTY_TREE };
-  if (opts.signal?.aborted) return { code: 1, out: "", err: "aborted" };
-  if (!ro) return { code: 1, out: "", err: tz("这个仓库的配置读不懂（名字里有换行、引号之类），为安全起见没有执行。") };
-  return gitRun(cwd, args, opts, ro.env, ro.tree);
-}
-function gitRun(cwd, args, { input, timeout = 30000, max = GIT_MAX, safeEnv = false, signal = null } = {}, extraEnv = {}, tree = EMPTY_TREE) {
-  if (signal?.aborted) return Promise.resolve({ code: 1, out: "", err: "aborted" });
-  return new Promise((resolve) => {
-    const out = [], errs = [];
-    let timedOut = false, aborted = false, spawnErr = null, over = false, outLen = 0, errLen = 0;
-    const env = safeEnv ? buildSafeGitSubprocessEnv({ GIT_OPTIONAL_LOCKS: "0", GIT_LITERAL_PATHSPECS: "1", ...extraEnv })
-      : { ...termEnv(), GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_LITERAL_PATHSPECS: "1", LC_ALL: "C.UTF-8", ...extraEnv };
-    const c = spawn("git", gitArgs(args, tree), { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
-    const killGroup = () => { try { process.kill(-c.pid, "SIGKILL"); } catch { try { c.kill("SIGKILL"); } catch { /* 进程已退出 */ } } };
-    const onAbort = () => { aborted = true; killGroup(); };
-    if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true }); }
-    const timer = setTimeout(() => { timedOut = true; killGroup(); }, timeout);
-    c.stdout.on("data", (d) => { outLen += d.length; if (outLen > max * 2) { over = true; killGroup(); } else out.push(d); });
-    c.stderr.on("data", (d) => { errLen += d.length; if (errLen <= max * 2) errs.push(d); });
-    c.on("error", (e) => { spawnErr = e; });
-    c.on("close", (code) => {
-      clearTimeout(timer); if (signal) signal.removeEventListener("abort", onAbort);
-      const err = aborted ? "aborted" : timedOut ? tz("git 超时（{s} 秒），已结束它和它启动的钩子", { s: Math.round(timeout / 1000) })
-        : spawnErr ? (spawnErr.code === "ENOENT" ? "找不到 git" : spawnErr.message) : over ? "输出太长" : Buffer.concat(errs).toString("utf8");
-      resolve({ code: aborted || timedOut || spawnErr || over ? (code || 1) : (code ?? 1), out: Buffer.concat(out).toString("utf8"), err: String(err || "").trim(), over });
-    });
-    c.stdin.on("error", () => {}); c.stdin.end(input != null ? input : undefined);
-  });
-}
-const PEER_GIT_STRIP_ENV_RE = /^(?:(?:HTTP|HTTPS|ALL|NO)_PROXY|.*_PROXY|(?:CCAPP|HACHINEO)_PEER_.*|CCAPP_(?:GW_TOKEN|TOKEN_FILE|KEY_FILE|PRIV_SESS)|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|CODEX_RELAY_KEY|.*(?:SECRET|TOKEN|API_KEY|PASSWORD|PASSWD|CREDENTIAL).*)$/i;
-export function buildSafeGitSubprocessEnv(extra = {}) {
-  const env = { ...termEnv(), ...extra };
-  for (const k of Object.keys(env)) if (PEER_GIT_STRIP_ENV_RE.test(k)) delete env[k];
-  return { ...env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", GIT_CONFIG_NOSYSTEM: "1", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "https:ssh", LC_ALL: "C.UTF-8" };
-}
-/** 供 Peer Bridge 只读复用 Git 信任门禁与仓库根核对（绝不自动信任新指纹，全链安全环境+取消信号）。 */
-export async function checkGitTrustReadOnly(root, { signal = null } = {}) {
-  if (signal?.aborted) return { trusted: false, error: "git_fetch_aborted" };
-  if (gitPrivate(root)) return { trusted: false, error: "project_blocked" };
-  let realRoot = "", realTop = "";
-  try { realRoot = fs.realpathSync(root); } catch { /* 无效项目根 fail-closed */ return { trusted: false, error: "project_not_found" }; }
-  const top = await git(realRoot, ["rev-parse", "--show-toplevel"], { safeEnv: true, signal });
-  if (signal?.aborted) return { trusted: false, error: "git_fetch_aborted" };
-  if (top.code) return { trusted: false, error: "peer_git_not_repo" };
-  try { realTop = fs.realpathSync(top.out.trim()); } catch { /* 仓库根不可解析 fail-closed */ return { trusted: false, error: "peer_git_root_mismatch" }; }
-  if (realTop !== realRoot) return { trusted: false, error: "peer_git_root_mismatch" };
-  const g = await gitGate(realRoot, null, { safeEnv: true, signal });
-  return (signal?.aborted || g?.error === "aborted") ? { trusted: false, error: "git_fetch_aborted" } : (g ? { trusted: false, error: "peer_git_untrusted" } : { trusted: true, gitRoot: realTop });
-}
-export async function runHardenedGitFetch(root, { timeout = 20000, signal = null } = {}) {
-  if (signal?.aborted || gitPrivate(root)) return { ok: false, error: signal?.aborted ? "git_fetch_aborted" : "project_blocked" };
-  const r = await gitNet(root, ["fetch", "--no-tags", "origin"], { timeout, signal, safeEnv: true });
-  return r.code ? { ok: false, error: signal?.aborted ? "git_fetch_aborted" : "git_fetch_failed" } : { ok: true };
-}
-async function gitNet(root, args, { timeout = 180000, signal = null, safeEnv = false } = {}) {
-  if (signal?.aborted) return { code: 1, out: "", err: "aborted" };
-  const sc = await git(root, ["config", "core.sshCommand"], { safeEnv, signal });
-  if (signal?.aborted) return { code: 1, out: "", err: "aborted" };
-  const sshEnv = sc.out.trim() ? {} : { GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" };
-  const baseEnv = safeEnv ? buildSafeGitSubprocessEnv(sshEnv) : { ...termEnv(), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C.UTF-8", ...sshEnv };
-  if (signal?.aborted) return { code: 1, out: "", err: "aborted" };
-  return new Promise((resolve) => {
-    const max = 4 << 20, out = [], errs = [];
-    let timedOut = false, aborted = false, spawnErr = null, over = false, outLen = 0, errLen = 0;
-    const child = spawn("git", [...GIT_PRE, ...args], { cwd: root, env: baseEnv, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    const killGroup = () => { try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* 进程已退出 */ } } };
-    const onAbort = () => { aborted = true; killGroup(); };
-    if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true }); }
-    const timer = setTimeout(() => { timedOut = true; killGroup(); }, timeout);
-    child.stdout.on("data", (d) => { outLen += d.length; if (outLen > max) { over = true; killGroup(); } else out.push(d); });
-    child.stderr.on("data", (d) => { errLen += d.length; if (errLen <= max) errs.push(d); });
-    child.on("error", (e) => { spawnErr = e; });
-    child.on("close", (code) => {
-      clearTimeout(timer); if (signal) signal.removeEventListener("abort", onAbort);
-      const err = Buffer.concat(errs).toString("utf8") || (aborted ? "aborted" : timedOut ? "timeout" : spawnErr ? spawnErr.message : over ? "output too large" : "");
-      resolve({ code: aborted || timedOut || spawnErr || over ? (code || 1) : (code ?? 1), out: Buffer.concat(out).toString("utf8"), err: String(err).trim() });
-    });
-  });
-}
-function gitNetHuman(err) {
-  const e = String(err || "");
-  if (/timeout/i.test(e) && e.length < 20) return tz("三分钟没连上，网络可能不通。");
-  if (/could not read Username|Authentication failed|terminal prompts disabled|Invalid username or password|403/i.test(e))
-    return tz("远端要登录。GitHub 的仓库：到「扩展 → GitHub」登录一次（会顺便配好 git 的 https 推送）；别的网站请在终端里配好凭据。");
-  if (/Permission denied \(publickey\)|Host key verification failed/i.test(e))
-    return tz("SSH 钥匙不被接受。把本机公钥加到远端账户，或者把远端地址换成 https 再用 GitHub 登录。");
-  if (/Could not resolve host|Network is unreachable|Connection timed out|Connection refused|unable to access/i.test(e))
-    return tz("连不上远端，检查一下网络或代理。");
-  if (/\[rejected\]|non-fast-forward|fetch first/i.test(e)) return tz("远端有你本地没有的新提交，先「拉取」再推送。");
-  if (/Not possible to fast-forward|diverging|have diverged/i.test(e))
-    return tz("本地和远端各有新提交（分叉了），没法直接快进。可以让 Claude 帮你合并或变基。");
-  if (/would be overwritten|Please commit your changes or stash them/i.test(e)) return tz("有没提交的改动会被覆盖。先提交或撤销那些文件再试。");
-  if (/No configured push destination|does not appear to be a git repository|No such remote/i.test(e)) return tz("这个仓库还没有设置远端（remote）。");
-  if (/no tracking information/i.test(e)) return tz("当前分支没有对应的远端分支，先推送一次建立关联。");
-  return "";
-}
-
-/** 从任意路径（文件或目录）找到所在仓库；密钥所在的私有目录一律不碰 */
-async function gitRepo(p) {
-  let dir = String(p || CFG.workspace).trim();
-  if (!path.isAbsolute(dir)) dir = path.join(CFG.workspace, dir);
-  try { dir = fs.realpathSync(dir); } catch { return { error: tz("路径不存在") }; }
-  try { if (!fs.statSync(dir).isDirectory()) dir = path.dirname(dir); } catch {}
-  const r = await git(dir, ["rev-parse", "--show-toplevel"]);
-  if (r.code) return { error: /not a git repository/i.test(r.err) ? "not_repo" : r.err, notRepo: /not a git repository/i.test(r.err), dir };
-  const root = r.out.trim();
-  if (gitPrivate(root)) return { error: "forbidden", status: 403 };
-  return { root, dir };
-}
-/** 仓库根落在私有目录（HOME / 运行时）里就不碰；但 cccodroid 的工作区本身就在 HOME 下面，工作区里的仓库放行 */
-// 私有目录按目录身份判（gw/pathguard.mjs）：别名、应用数据目录里的 shared_prefs 之类也算（0.6.9 审计 P0-1 / P2 R1）
-function gitPrivate(d) {
-  return isPrivate(d) || holdsPrivate(d, { workspace: false });
-}
-/** 仓库里的相对路径：前端给的可能是绝对路径，且 /sdcard 与 /storage/emulated/0 是同一处，按真实路径比。
- *  只解析所在目录、最后一级照字面留着：它自己是符号链接时，git 条目是链接本身，跟过去会撤销 / 删掉它指向的文件（审查 B02） */
-function gitRel(root, f) {
-  let a = path.isAbsolute(f) ? f : path.join(root, f);
-  try { a = path.join(fs.realpathSync(path.dirname(a)), path.basename(a)); } catch {}
-  const r = path.relative(root, a);
-  // 按路径分量判越界：..notes.txt 是仓库里的正常文件名（#106 07-011）
-  return r === ".." || r.startsWith(".." + path.sep) || path.isAbsolute(r) ? null : r;
-}
+export {
+  GIT_TRUST_MAX, GIT_STATUS_MAX_BYTES, recordGitTrust, _gitTrustForTest,
+  buildSafeGitSubprocessEnv, checkGitTrustReadOnly, runHardenedGitFetch,
+};
 /** 暂存的重命名：新路径 → 旧路径。不截断（状态列表最多 1000 项，这里要全量）；读不出来返回 null，别当成「没有重命名」 */
 async function gitRenames(root) {
   const r = await git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=no"], { max: 64 << 20 });
@@ -352,7 +86,9 @@ async function gitStatus(root) {
         f.add = t.includes(0) ? null : (t.length ? t.toString("utf8").split("\n").length - (t[t.length - 1] === 10 ? 1 : 0) : 0);
         f.del = 0; f.binary = t.includes(0);
       }
-    } catch {}
+    } catch (e) {
+      if (e?.code !== "ENOENT") log(`[git] 统计未跟踪文件行数跳过 ${f.path}：${e?.message || e}`);
+    }
   }
   return out;
 }
@@ -585,10 +321,12 @@ async function handleGit(req, res, p, u) {
 
   if (act === "identity") {
     const name = String(body.name || "").trim(), email = String(body.email || "").trim();
-    if (!name || !/^[^@\s]+@[^@\s]+$/.test(email)) return sendJson(res, 400, { error: tz("名字和邮箱都要填") });
-    const r1 = await git(root, ["config", "--global", "user.name", name]);
+    if (!name || !/^[^@\s]+@[^@\s]+$/.test(email) || name.startsWith("-") || email.startsWith("-") || /[\r\n\x00-\x1f\x7f]/.test(name + email)) {
+      return sendJson(res, 400, { error: tz("名字和邮箱都要填") });
+    }
+    const r1 = await git(root, ["config", "--global", "--", "user.name", name]);
     if (r1.code) return sendJson(res, 500, { error: r1.err || r1.out.trim() || "git config user.name failed" });
-    const r2 = await git(root, ["config", "--global", "user.email", email]);
+    const r2 = await git(root, ["config", "--global", "--", "user.email", email]);
     if (r2.code) return sendJson(res, 500, { error: r2.err || r2.out.trim() || "git config user.email failed" });
     return sendJson(res, 200, { ok: true });
   }

@@ -35,10 +35,8 @@ public final class P0BridgeEnvTest {
         eq("Events.ACTION_PAIR", Events.ACTION_PAIR, AppConfig.APP_PKG + ".PAIR");
         eq("GatewayService.ACTION_STOP", GatewayService.ACTION_STOP, AppConfig.APP_PKG + ".STOP");
         eq("GatewayService.ACTION_BOOT", GatewayService.ACTION_BOOT, AppConfig.APP_PKG + ".BOOT");
-        eq("GatewayService.ACTION_ALARM", GatewayService.ACTION_ALARM, AppConfig.APP_PKG + ".ALARM");
         eq("Notify.ACTION_DENY", Notify.ACTION_DENY, AppConfig.APP_PKG + ".PERM_DENY");
         eq("Notify.ACTION_OPEN", Notify.ACTION_OPEN, AppConfig.APP_PKG + ".OPEN_SESSION");
-        eq("SchedAlarm.ACTION", SchedAlarm.ACTION, AppConfig.APP_PKG + ".SCHED_ALARM");
         eq("Usb.ACTION", Usb.ACTION, AppConfig.APP_PKG + ".USB_PERMISSION");
         eq("MainActivity.ACTION_APPLY_DEVKIT", MainActivity.ACTION_APPLY_DEVKIT, AppConfig.APP_PKG + ".APPLY_DEVKIT");
 
@@ -46,7 +44,10 @@ public final class P0BridgeEnvTest {
         eq("Env.port default", Env.port(), AppConfig.PORT);
         eq("Env.host default", Env.host(), Env.HOST);
         eq("NativeHostBridge.gatewayPort", NativeHostBridge.gatewayPort(), AppConfig.PORT);
-        eq("NativeHostBridge.bridgeOnly", NativeHostBridge.bridgeOnly(), false);
+        check("NativeHostBridge.bridgeOnly retired", noDeclaredMethod(NativeHostBridge.class, "bridgeOnly"));
+        check("NativeHostBridge.shareMimeFor retired", noDeclaredMethod(NativeHostBridge.class, "shareMimeFor",
+            String.class, String.class));
+        check("NativeHostBridge.guardServiceWorkers retired", noDeclaredMethod(NativeHostBridge.class, "guardServiceWorkers"));
         check("Env.applyBridge retired", noDeclaredMethod(Env.class, "applyBridge",
             String.class, int.class, String.class, String.class, String.class));
         check("NativeHostBridge.appPkg retired", noDeclaredMethod(NativeHostBridge.class, "appPkg"));

@@ -3,11 +3,11 @@ package ha.chi.neo.ui.settings;
 import android.content.Context;
 import android.widget.TextView;
 
-import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.DevkitActionPolicy;
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -167,7 +167,7 @@ final class UpdateSettingsActionsHelper implements UpdateSettingsHelper.ItemRowC
         }
         if ("devkit".equals(it.id())) {
             host.showModal(NativeTheme.t("开发工具包"), UpdateSettingsHelper.updateDevkitBody(),
-                NativeTheme.t("确定"), false, () -> execApplyUpdate(it.id(), insVer, btn), null);
+                UiCopy.confirm(), false, () -> execApplyUpdate(it.id(), insVer, btn), null);
         } else {
             execApplyUpdate(it.id(), insVer, btn);
         }
@@ -191,16 +191,24 @@ final class UpdateSettingsActionsHelper implements UpdateSettingsHelper.ItemRowC
 
     @Override
     public void onPickLocalDevkit() {
-        if (NativeHostBridge.bridgeOnly()) return;
         host.showModal(NativeTheme.t("本地文件…"), UpdateSettingsHelper.localDevkitBody(),
-            NativeTheme.t("确定"), false, host.settingsHost()::requestPickDevkit, null);
+            UiCopy.confirm(), false, host.settingsHost()::requestPickDevkit, null);
+    }
+
+    @Override
+    public void onPickLocalCodex() {
+        host.showModal(NativeTheme.t("本地文件…"), UpdateSettingsHelper.localCodexBody(),
+            UiCopy.confirm(), false, () -> {
+                host.settingsHost().requestPickCodex();
+                host.armFollow();
+                host.schedulePoll(600L, host.activeVisit());
+            }, null);
     }
 
     @Override
     public void onUninstallItem(String itemId) {
-        if (NativeHostBridge.bridgeOnly()) return;
-        host.showModal(NativeTheme.t("卸载"), UpdateSettingsHelper.uninstallBody(itemId),
-            NativeTheme.t("卸载"), true, () -> {
+        host.showModal(UiCopy.uninstall(), UpdateSettingsHelper.uninstallBody(itemId),
+            UiCopy.uninstall(), true, () -> {
                 host.settingsHost().requestUninstall(itemId);
                 host.armFollow();
                 host.schedulePoll(600L, host.activeVisit());

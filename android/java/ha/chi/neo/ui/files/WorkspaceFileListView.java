@@ -16,7 +16,6 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import ha.chi.neo.ui.model.WorkspaceFiles;
@@ -24,11 +23,12 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-/** 1:1 对齐主力 .fs-item 卡片式文件列表（144Hz RecyclerView + DiffUtil，支持单选高亮与多选复选框）。 */
+/** 1:1 对齐主力 .fs-item 卡片式文件列表（144Hz RecyclerView + 同步 DiffUtil，乐观删除零残影，支持单选高亮与多选复选框）。 */
 final class WorkspaceFileListView extends RecyclerView {
     record RowItem(WorkspaceFileTree.Row row, boolean selected, boolean multiMode, boolean picked, long treeGen) {}
 
@@ -50,7 +50,8 @@ final class WorkspaceFileListView extends RecyclerView {
     }
 
     void submit(List<RowItem> items) {
-        rows.submitList(items, () -> { if (pendingTop) { pendingTop = false; scrollToPosition(0); } });
+        rows.submitSync(items);
+        if (pendingTop) { pendingTop = false; scrollToPosition(0); }
     }
 
     void toTop() { pendingTop = true; scrollToPosition(0); }
@@ -62,44 +63,55 @@ final class WorkspaceFileListView extends RecyclerView {
         if (rows.getItemCount() > 0) rows.notifyItemRangeChanged(0, rows.getItemCount(), "theme");
     }
 
-    private static final class Rows extends ListAdapter<RowItem, NodeHolder> {
-        private static final DiffUtil.ItemCallback<RowItem> DIFF = new DiffUtil.ItemCallback<>() {
-            @Override public boolean areItemsTheSame(@NonNull RowItem a, @NonNull RowItem b) {
-                return a.row().path().equals(b.row().path());
-            }
-            @Override public boolean areContentsTheSame(@NonNull RowItem a, @NonNull RowItem b) {
-                return a.equals(b);
-            }
-        };
+    private static final class Rows extends Adapter<NodeHolder> {
+        private List<RowItem> items = List.of();
         private final Consumer<RowItem> onRow;
         private final BiConsumer<RowItem, View> onLongPress;
         NativeTheme theme;
 
         Rows(NativeTheme theme, Consumer<RowItem> onRow, BiConsumer<RowItem, View> onLongPress) {
-            super(DIFF);
             this.theme = theme;
             this.onRow = onRow;
             this.onLongPress = onLongPress;
         }
+
+        void submitSync(List<RowItem> nextRaw) {
+            List<RowItem> prev = items;
+            List<RowItem> next = nextRaw == null || nextRaw.isEmpty() ? List.of() : new ArrayList<>(nextRaw);
+            DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
+                @Override public int getOldListSize() { return prev.size(); }
+                @Override public int getNewListSize() { return next.size(); }
+                @Override public boolean areItemsTheSame(int o, int n) {
+                    return prev.get(o).row().path().equals(next.get(n).row().path());
+                }
+                @Override public boolean areContentsTheSame(int o, int n) {
+                    return prev.get(o).equals(next.get(n));
+                }
+            }, false);
+            items = next;
+            diff.dispatchUpdatesTo(this);
+        }
+
+        @Override public int getItemCount() { return items.size(); }
 
         @NonNull @Override public NodeHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             NodeView v = new NodeView(parent.getContext(), theme);
             NodeHolder holder = new NodeHolder(v);
             v.setOnClickListener(view -> {
                 int i = holder.getBindingAdapterPosition();
-                if (i != NO_POSITION) onRow.accept(getItem(i));
+                if (i != NO_POSITION && i < items.size()) onRow.accept(items.get(i));
             });
             v.setOnLongClickListener(view -> {
                 int i = holder.getBindingAdapterPosition();
-                if (i == NO_POSITION) return false;
-                onLongPress.accept(getItem(i), view);
+                if (i == NO_POSITION || i >= items.size()) return false;
+                onLongPress.accept(items.get(i), view);
                 return true;
             });
             return holder;
         }
 
         @Override public void onBindViewHolder(@NonNull NodeHolder holder, int position) {
-            holder.node.bind(getItem(position), theme);
+            holder.node.bind(items.get(position), theme);
         }
     }
 

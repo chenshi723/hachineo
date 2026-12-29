@@ -65,7 +65,7 @@ public final class WorkspaceColumns extends FrameLayout {
     private boolean dragActive, draggingEnd;
 
     WorkspaceColumns(Activity act, NativeTheme theme, View drawer, View chat, View files,
-                     View drawerOverlay, PlacementListener placementChanged) {
+                     View drawerOverlay, int initialDrawerDp, PlacementListener placementChanged) {
         super(act);
         this.act = act;
         this.drawer = drawer;
@@ -76,7 +76,7 @@ public final class WorkspaceColumns extends FrameLayout {
         drawerFocus = new FocusState(drawer);
         filesFocus = new FocusState(files);
         this.placementChanged = placementChanged;
-        drawerDp = ShellLayoutHelper.resolveInitialDrawerWidthDp(act, theme);
+        drawerDp = initialDrawerDp;
         var prefs = NativeHostBridge.readUiPrefs(act);
         filesDp = Math.max(FILES_MIN_DP, Math.min(FILES_MAX_DP, savedDp(prefs.get(KEY_FILES_WIDTH), FILES_DEFAULT_DP)));
         terminalDp = Math.max(0, savedDp(prefs.get(KEY_TERMINAL_WIDTH), 0));
@@ -203,6 +203,7 @@ public final class WorkspaceColumns extends FrameLayout {
     }
 
     boolean hasFileOverlay() { return plan != null && plan.filesOverlay(); }
+    Boolean requestedFilesOpen() { return showFiles; }
 
     boolean willOverlayFiles() {
         return measuredW > 0 && WorkspaceGeometry.plan(measuredW, verticalFolds, limits, drawerOpen, true,

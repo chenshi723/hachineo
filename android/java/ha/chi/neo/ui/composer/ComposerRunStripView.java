@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import ha.chi.neo.ui.model.LiveStatusModels;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -182,7 +183,7 @@ final class ComposerRunStripView {
             }
 
             ImageView closeBtn = ComposerPermStripView.makeBorderlessIconBtn(ctx, theme,
-                "ic_close", theme.tokens.fg3Decor, NativeTheme.t("关闭"));
+                "ic_close", theme.tokens.fg3Decor, UiCopy.close());
             closeBtn.setOnClickListener(v -> {
                 dismissedTasksSig = sig;
                 rebuildRunStrip();

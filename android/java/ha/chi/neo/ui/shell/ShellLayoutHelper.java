@@ -15,6 +15,7 @@ import ha.chi.neo.ui.model.LiveStatusModels;
 import ha.chi.neo.ui.model.LiveStatusQueries;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemePrefs;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -186,12 +187,21 @@ public final class ShellLayoutHelper {
         return Math.max(0, Math.min(cutout, span.width()));
     }
 
+    public interface ChatInsetsTarget {
+        void applySystemInsets(int left, int top, int right, int bottom, boolean inMeasure);
+    }
+
+    public interface SurfaceInsetsTarget {
+        void setCenterInsets(int left, int top, int right, int bottom);
+        void setWindowInsets(int left, int top, int right, int bottom);
+    }
+
     static void dispatchSplitInsets(
         WorkspaceColumns columns, WorkspaceGeometry.Plan plan,
         int sysL, int sysT, int sysR, int sysB, boolean inMeasure,
         ha.chi.neo.ui.drawer.SessionDrawerView drawerView,
-        NativeChatView chatView, ha.chi.neo.ui.composer.ComposerView composerView,
-        NativeSurfaceCoordinator surfaces, ha.chi.neo.ui.files.WorkspaceFilesController files, View endPane
+        ChatInsetsTarget chatView, ha.chi.neo.ui.composer.ComposerView composerView,
+        SurfaceInsetsTarget surfaces, ha.chi.neo.ui.files.WorkspaceFilesController files, View endPane
     ) {
         boolean rtl = columns.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
         int total = columns.windowWidth();
@@ -222,7 +232,7 @@ public final class ShellLayoutHelper {
 
     static void syncTopAndChatInsets(
         WorkspaceColumns columns, WorkspaceGeometry.Plan plan,
-        int sysL, int sysT, int sysR, boolean inMeasure, NativeChatView chatView
+        int sysL, int sysT, int sysR, boolean inMeasure, ChatInsetsTarget chatView
     ) {
         int total = columns.windowWidth();
         boolean rtl = columns.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
@@ -249,16 +259,8 @@ public final class ShellLayoutHelper {
         return new DrawerDelegateProxy(ref);
     }
 
-    static DrawerCallbacks drawerProxy(NativeWorkspaceController[] ref) {
-        return drawerProxy(() -> ref == null || ref.length == 0 || ref[0] == null ? null : ref[0].drawerCallbacks());
-    }
-
     public static ComposerCallbacks composerProxy(Supplier<? extends ComposerCallbacks> ref) {
         return new ComposerDelegateProxy(ref);
-    }
-
-    static ComposerCallbacks composerProxy(NativeWorkspaceController[] ref) {
-        return composerProxy(() -> ref == null || ref.length == 0 ? null : ref[0]);
     }
 
     private static final class ComposerDelegateProxy implements ComposerCallbacks {
@@ -269,7 +271,6 @@ public final class ShellLayoutHelper {
         @Override public void onAbortRun() { var c = c(); if (c != null) c.onAbortRun(); }
         @Override public void onPickFiles() { var c = c(); if (c != null) c.onPickFiles(); }
         @Override public void onTakePhoto() { var c = c(); if (c != null) c.onTakePhoto(); }
-        @Override public void onTakeScreenshot() { var c = c(); if (c != null) c.onTakeScreenshot(); }
         @Override public void onQuickAllowPerm(String p) { var c = c(); if (c != null) c.onQuickAllowPerm(p); }
         @Override public void onBatchAllowPerms(List<String> ps) { var c = c(); if (c != null) c.onBatchAllowPerms(ps); }
         @Override public void onJumpToPerm(String p) { var c = c(); if (c != null) c.onJumpToPerm(p); }
@@ -289,10 +290,10 @@ public final class ShellLayoutHelper {
         @Override public void onOpenUsagePage() { var c = c(); if (c != null) c.onOpenUsagePage(); }
         @Override public boolean onBrowseFiles() { var c = c(); return c != null && c.onBrowseFiles(); }
         @Override public void onNewSession() { var c = c(); if (c != null) c.onNewSession(); }
-        @Override public void onOpenCapabilities() { var c = c(); if (c != null) c.onOpenCapabilities(); }
+        @Override public void onOpenExtensionsTools() { var c = c(); if (c != null) c.onOpenExtensionsTools(); }
+        @Override public void onOpenExtensionsCommands() { var c = c(); if (c != null) c.onOpenExtensionsCommands(); }
         @Override public void onPreviewAttachment(ComposerModels.AttachmentItem att) { var c = c(); if (c != null) c.onPreviewAttachment(att); }
         @Override public boolean onLoadAttachmentThumb(String p, int px, Consumer<Bitmap> cb) { var c = c(); return c != null && c.onLoadAttachmentThumb(p, px, cb); }
-        @Override public void onTakeScreenshotDelayed(int delaySec) { var c = c(); if (c != null) c.onTakeScreenshotDelayed(delaySec); }
         @Override public void onProjectClick() { var c = c(); if (c != null) c.onProjectClick(); }
         @Override public void onReceiveContentUris(List<Uri> uris) { var c = c(); if (c != null) c.onReceiveContentUris(uris); }
     }
@@ -320,15 +321,9 @@ public final class ShellLayoutHelper {
         @Override public void onDeleteBookmark(String id) { if (d() != null) d().onDeleteBookmark(id); }
         @Override public void onOpenSessionsPage() { if (d() != null) d().onOpenSessionsPage(); }
         @Override public void onOpenBookmarksPage() { if (d() != null) d().onOpenBookmarksPage(); }
-        @Override public void onNavPinsChanged(java.util.List<String> pins) { if (d() != null) d().onNavPinsChanged(pins); }
         @Override public void onOpenProjects() { if (d() != null) d().onOpenProjects(); }
-        @Override public void onOpenScheduledTasks() { if (d() != null) d().onOpenScheduledTasks(); }
         @Override public void onOpenExtensions() { if (d() != null) d().onOpenExtensions(); }
-        @Override public void onOpenCapabilities() { if (d() != null) d().onOpenCapabilities(); }
         @Override public void onOpenUsage() { if (d() != null) d().onOpenUsage(); }
-        @Override public void onOpenHelp() { if (d() != null) d().onOpenHelp(); }
-        @Override public void onOpenChangelog() { if (d() != null) d().onOpenChangelog(); }
-        @Override public void onCustomizePins() { if (d() != null) d().onCustomizePins(); }
         @Override public void onToggleBookmarks() { if (d() != null) d().onToggleBookmarks(); }
         @Override public void onToggleTrash() { if (d() != null) d().onToggleTrash(); }
         @Override public void onToggleSearch() { if (d() != null) d().onToggleSearch(); }
@@ -339,7 +334,7 @@ public final class ShellLayoutHelper {
     static String formatSubtitle(LiveStatusQueries.ChatSubtitleStatus st) {
         return switch (st.kind()) {
             case CLOSED -> "";
-            case LOADING -> NativeTheme.t("加载中…");
+            case LOADING -> UiCopy.loading();
             case ERROR -> NativeTheme.t("出错");
             case WAITING_PERM -> NativeTheme.t("等待确认");
             case GENERATING -> NativeTheme.t("生成中…");

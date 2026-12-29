@@ -1,10 +1,12 @@
 package ha.chi.neo.ui.theme;
 
+import ha.chi.neo.ui.model.SettingsGeneralModels;
+
 /**
  * 纯 JVM Material You OKLCH 拾色引擎（精确移植 gateway/web/theme.js:154-192，零 android.* 依赖）。
  */
 public final class OklchMonet {
-    public static final String DEFAULT_SEED = "#4285f4";
+    public static final String DEFAULT_SEED = SettingsGeneralModels.DEFAULT_ACCENT_HEX;
 
     private OklchMonet() {}
 
@@ -93,27 +95,14 @@ public final class OklchMonet {
         int ctxWarn = fixedTone(80, 0.11, dark ? 80 : 72);
         int ctxErr = fixedTone(28, 0.17, dark ? 80 : 68);
 
-        int hlComment = ThemeTokens.parseHex(ThemePalettes.hlCommentHex(dark));
         int inlineFg = dark ? 0xFFF0B984 : 0xFF9B3D1F;
 
-        return ThemeTokens.builder()
+        return ThemePalettes.applySyntax(ThemeTokens.builder()
             .surfaces(bg, bg2, bg3, bg4, bg2, bg3, pc, pc, border, ov, border)
             .textAccent(fg, fgSub, fg3Decor, fgMuted, accent, accent, onAccent, sc,
                 pc, onPc, sc, onSc, sc, onSc, ThemeTokens.withAlpha(accent, 0x44))
             .blocks(bg3, ov, inlineFg, bg3, bg2, ov, fgMuted, dim, bg2, bg2, bg, ov)
-            .status(okColor, warnColor, errColor, ctxWarn, ctxErr, okColor, warnColor, fgMuted)
-            .syntax(
-                dark ? 0xFFC792EA : 0xFF7E22CE,
-                dark ? 0xFFA3D977 : 0xFF1B7F3B,
-                dark ? 0xFFF78C6C : 0xFFC2410C,
-                hlComment,
-                dark ? 0xFF82AAFF : 0xFF1D4ED8,
-                dark ? 0xFFFFCB6B : 0xFF9A5B00,
-                dark ? 0xFF89DDFF : 0xFF0E7490,
-                dark ? 0xFFF07178 : 0xFFBE123C,
-                dark ? 0xFF73C991 : 0xFF15803D,
-                dark ? 0xFFF28B82 : 0xFFB91C1C
-            )
+            .status(okColor, warnColor, errColor, ctxWarn, ctxErr, okColor, warnColor, fgMuted), dark)
             .geometry(fontScale, useSerif, 16f, 20f, 16f, 0f, 0f, false)
             .rules(SkinRules.forSkin(ThemePrefs.SKIN_SHISE))
             .build();

@@ -1,18 +1,16 @@
 // ─────────────────────────────────────────────────────────────────────
-//  session-fork.mjs —— 会话分叉（Fork）与按轮撤回（Rewind，仅撤对话不碰磁盘文件）
+//  session-fork.mjs —— 按轮撤回（Rewind，仅撤对话不碰磁盘文件）与 Codex 历史事务对账
 // ─────────────────────────────────────────────────────────────────────
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { CFG, LAST_LANG, SID_RE, log, tr, tz } from "./config.mjs";
-import { NAMES, findSessionFile, invalidatePeekCache, peekSession, setSessionName } from "./session-meta.mjs";
+import { CFG, SID_RE, log, tz } from "./config.mjs";
+import { findSessionFile, invalidatePeekCache, peekSession } from "./session-meta.mjs";
 import { runOfSession } from "./runs.mjs";
 import { checkSession, resealAfterEdit } from "./integrity.mjs";
 import { forEachLine, lineWriter } from "./bigfile.mjs";
 import { poolPort } from "./engine-port.mjs";
 import { publish } from "./bus.mjs";
-import { noteManaged } from "./sessmanaged.mjs";
-import { commitSessionPinTx, patchSessionPin, sessModel } from "./session-pins.mjs";
 import { putHistorySyncNote } from "./pathnote.mjs";
 import {
   beginHistoryTx,
@@ -26,7 +24,7 @@ import {
   sha256FileHex,
 } from "./session-history-tx.mjs";
 import { hasInFlightRevert, isCodexSessionRuntime, listCodexThreadTurnsDescNow, revertCodexThreadNow } from "./session-rollout.mjs";
-import { EDITS_DIR, SESSION_MUTATING, locateUserTurn, recordUndoEdit, turnUserText } from "./sessionops.mjs";
+import { EDITS_DIR, SESSION_MUTATING, bumpSessionEditGen, locateUserTurn, pruneOrphanHeads, recordUndoEdit, turnUserText } from "./sessionops.mjs";
 
 const sessionBusy = (id, exemptRunId = "") => {
   const r = runOfSession(id);
@@ -72,23 +70,31 @@ function atomicTruncateLocalFile(id, file, fromLine, expectedStat = null, expect
   const tmp = file + ".tmp-rewind-" + process.pid + "-" + crypto.randomBytes(6).toString("hex");
   const w = lineWriter(tmp);
   let removed = 0;
+  const removedUuids = new Set();
   try {
     forEachLine(file, (line, idx) => {
       if (idx >= fromLine) {
-        if (line.trim()) removed++;
+        if (line.trim()) {
+          removed++;
+          if (line.includes('"uuid"')) {
+            try { const ev = JSON.parse(line); if (ev && typeof ev.uuid === "string" && ev.uuid) removedUuids.add(ev.uuid); } catch { /* 忽略损坏截断行 */ }
+          }
+        }
         return;
       }
       if (line.trim()) w.write(line);
     });
     w.close();
+    fs.renameSync(tmp, file);
   } catch (e) {
     try { w.close(); } catch { /* 忽略失败句柄关闭 */ }
     try { fs.rmSync(tmp, { force: true }); } catch { /* 忽略临时文件清理 */ }
     return { ok: false, error: String(e?.message || e) };
   }
-  fs.renameSync(tmp, file);
   resealAfterEdit(id, file, dirty);
   invalidatePeekCache(file);
+  bumpSessionEditGen(id);
+  if (removedUuids.size) pruneOrphanHeads(id, removedUuids);
   const st = fs.statSync(file);
   return { ok: true, size: st.size, mtimeMs: st.mtimeMs, removed };
 }
@@ -139,198 +145,6 @@ export async function reconcileAllPendingHistoryTxs() {
     }
   }
   return { ok: true, corrupt: false, total: listed.items.length, results };
-}
-
-/**
- * 分叉会话：创建独立新会话并复制截至目标轮次的记录，原会话完全不动。
- */
-export async function forkSession(id, { userText = "", after = 0, uuid = "" } = {}, opts = {}) {
-  if (!isValidSessionId(id)) return { ok: false, status: 400, message: tz("会话号不合法。") };
-  if (isHistoryTxLocked(id)) {
-    return { ok: false, status: 409, code: "HISTORY_TX_RECONCILING", message: tz("该会话有未确认的历史撤回正在对账中，请先完成对账。") };
-  }
-  if (SESSION_MUTATING.has(id) || sessionBusy(id)) {
-    return { ok: false, status: 409, message: tz("这个会话正在生成中，等它答完再分叉。") };
-  }
-  const found = findSessionFile(id);
-  if (!found) return { ok: false, status: 404, message: tz("找不到这个会话。") };
-  const codexMode = isCodexSessionRuntime() && !opts.localOnly && typeof opts.acpForkFn !== "function";
-
-  SESSION_MUTATING.add(id);
-  try {
-    let cutBeforeLine = Infinity;
-    let truncatedEarlier = false;
-    let turnsAfter = 0;
-    let keptTurns = 0;
-    let lastTurnId = "";
-    if (uuid || userText) {
-      const loc = locateUserTurn(id, userText, after, uuid);
-      if (!loc.ok) return loc;
-      const targetUser = loc.users[loc.best];
-      if (codexMode && targetUser?.isSteer) {
-        return { ok: false, status: 409, code: "CODEX_STEER_NOT_FORKABLE", message: tz("分叉失败：中途追加消息不能作为分叉起点。") };
-      }
-      const nonSteer = codexMode ? loc.users.filter((u) => !u.isSteer) : loc.users;
-      const anchorPos = codexMode ? nonSteer.indexOf(targetUser) : loc.best;
-      const nextNonSteer = codexMode
-        ? (anchorPos + 1 < nonSteer.length ? nonSteer[anchorPos + 1] : null)
-        : (loc.best + 1 < loc.users.length ? loc.users[loc.best + 1] : null);
-      cutBeforeLine = nextNonSteer ? nextNonSteer.i : loc.count;
-      turnsAfter = Math.max(0, nonSteer.length - 1 - anchorPos);
-      truncatedEarlier = turnsAfter > 0;
-      keptTurns = anchorPos + 1;
-      if (codexMode) {
-        if (targetUser?.engineThreadId && targetUser.engineThreadId !== id) {
-          return { ok: false, status: 409, code: "CODEX_THREAD_OWNERSHIP_MISMATCH", message: tz("分叉失败：记录的引擎线程标识与当前会话不一致。") };
-        }
-        lastTurnId = String(targetUser?.engineTurnId || "").trim();
-        if (truncatedEarlier && !lastTurnId) {
-          return { ok: false, status: 409, code: "CODEX_TURN_ID_UNPROVABLE", message: tz("分叉失败：缺少引擎轮次标识，无法安全截断历史分叉。") };
-        }
-      }
-    }
-
-    const origStat = fs.statSync(found.file);
-    const meta = peekSession(found.file, origStat);
-    const cwd = meta.cwd || CFG.workspace || CFG.home;
-    const srcPin = sessModel(id);
-
-    let newId = "";
-    let acpForked = false;
-    let engineForked = false;
-    let engineTruncated = false;
-
-    if (opts.localOnly) {
-      newId = crypto.randomUUID();
-    } else if (typeof opts.acpForkFn === "function") {
-      try {
-        const r = await opts.acpForkFn({ sessionId: id, cwd, truncatedEarlier, turnsToDrop: turnsAfter });
-        newId = String(r?.sessionId || "").trim();
-        acpForked = Boolean(r?.acpForked);
-        engineForked = Boolean(r?.engineForked ?? r?.acpForked);
-        engineTruncated = Boolean(r?.truncatedOnEngine);
-      } catch (e) {
-        log(`[fork] 引擎分叉失败 (${id.slice(0, 8)}): ${e.message}`);
-        return { ok: false, status: 502, message: tz("分叉失败：{msg}", { msg: String(e.message || e) }) };
-      }
-    } else {
-      const forkFn = poolPort().forkSession;
-      if (typeof forkFn !== "function") {
-        return { ok: false, status: 502, message: tz("分叉失败：当前引擎不支持会话分叉。") };
-      }
-      try {
-        const r = await forkFn({
-          sessionId: id,
-          cwd,
-          turnsToDrop: turnsAfter,
-          ...(lastTurnId ? { lastTurnId } : {}),
-          providerId: srcPin?.provider || "",
-          model: srcPin?.model || "",
-          effort: srcPin?.effort || "",
-        });
-        newId = String(r?.sessionId || "").trim();
-        acpForked = Boolean(r?.acpForked);
-        engineForked = Boolean(r?.engineForked ?? r?.acpForked);
-        engineTruncated = Boolean(r?.truncatedOnEngine);
-      } catch (e) {
-        log(`[fork] 引擎分叉失败 (${id.slice(0, 8)}): ${e.message}`);
-        return { ok: false, status: 502, message: tz("分叉失败：{msg}", { msg: String(e.message || e) }) };
-      }
-    }
-
-    if (!isValidSessionId(newId)) {
-      return { ok: false, status: 502, message: tz("分叉失败：引擎返回了无效的会话号。") };
-    }
-    if (sessionBusy(id)) {
-      return { ok: false, status: 409, message: tz("这个会话正在生成中，等它答完再分叉。") };
-    }
-    const freshFound = findSessionFile(id);
-    if (!freshFound || freshFound.file !== found.file) {
-      return { ok: false, status: 404, message: tz("找不到这个会话。") };
-    }
-    const curStat = fs.statSync(found.file);
-    if (curStat.size !== origStat.size || curStat.mtimeMs !== origStat.mtimeMs) {
-      return { ok: false, status: 409, message: tz("分叉期间原会话发生了变化，请重试。") };
-    }
-
-    const destFile = path.join(path.dirname(found.file), `${newId}.jsonl`);
-    if (newId === id || fs.existsSync(destFile)) {
-      return { ok: false, status: 409, message: tz("分叉失败：目标会话号已存在。") };
-    }
-
-    // 保留原会话完整性状态：已篡改或外部未封签会话不得经分叉洗白
-    const dirty = checkSession(id, found.file);
-    const tmp = destFile + ".tmp-fork-" + process.pid + "-" + crypto.randomBytes(6).toString("hex");
-    const w = lineWriter(tmp);
-    let copied = 0;
-    try {
-      forEachLine(found.file, (line, idx) => {
-        if (idx >= cutBeforeLine) return false;
-        if (!line.trim()) return;
-        let outLine = line;
-        try {
-          const ev = JSON.parse(line);
-          if (ev && typeof ev === "object") {
-            ev.sessionId = newId;
-            if (typeof ev.engineThreadId === "string" && ev.engineThreadId.trim()) ev.engineThreadId = newId;
-            outLine = JSON.stringify(ev);
-          }
-        } catch { /* 保留原行 */ }
-        w.write(outLine);
-        copied++;
-      });
-      w.close();
-    } catch (e) {
-      try { w.close(); } catch { /* 忽略失败句柄关闭 */ }
-      try { fs.rmSync(tmp, { force: true }); } catch { /* 忽略临时文件清理 */ }
-      throw e;
-    }
-
-    fs.renameSync(tmp, destFile);
-    resealAfterEdit(newId, destFile, dirty);
-    noteManaged(newId);
-    invalidatePeekCache(destFile);
-
-    // 继承原会话的模型/厂商/思考强度钉选，避免分叉后悄悄切回全局默认
-    if (srcPin) {
-      const pinPatch = {
-        ...(srcPin.provider ? { provider: srcPin.provider } : {}),
-        model: srcPin.model,
-        effort: srcPin.effort,
-      };
-      commitSessionPinTx(() => patchSessionPin(newId, pinPatch, srcPin.provider || undefined));
-    }
-
-    // 若引擎底层未能截断后续轮次（例如 AGY 历史分叉），给新分支下一轮附带一次性历史对齐提醒（绝不嵌入用户原文防提示注入）
-    if (truncatedEarlier && !engineTruncated && !opts.localOnly) {
-      putHistorySyncNote(
-        newId,
-        `Session fork notice: The user forked this conversation right after turn #${keptTurns} and discarded the ${turnsAfter} subsequent turn(s) from the visible history. Treat everything after turn #${keptTurns} in your prior context as discarded and continue strictly from the state at turn #${keptTurns} (note: files on disk were NOT rolled back).`
-      );
-    }
-
-    const baseTitle = String(NAMES[id] || meta.title || id.slice(0, 8)).trim();
-    const forkPrefix = tr(opts.lang || LAST_LANG, tz("分支 · "));
-    const hasPrefix = baseTitle.startsWith(forkPrefix) || baseTitle.startsWith("分支 · ") || baseTitle.startsWith("Fork · ");
-    const forkTitle = (hasPrefix ? baseTitle : `${forkPrefix}${baseTitle}`).slice(0, 120);
-    setSessionName(newId, forkTitle, { skipUnchanged: false });
-
-    log(`分叉会话 ${id.slice(0, 8)} -> ${newId.slice(0, 8)}（${copied} 行${truncatedEarlier ? "，截断至历史轮" : ""}）`);
-    publish({ type: "sessions_changed", op: "fork", ids: [newId], forkedFrom: id });
-    return {
-      ok: true,
-      sessionId: newId,
-      title: forkTitle,
-      cwd,
-      forkedFrom: id,
-      truncatedEarlier,
-      acpForked,
-      engineForked,
-      engineTruncated,
-    };
-  } finally {
-    SESSION_MUTATING.delete(id);
-  }
 }
 
 /**
@@ -442,81 +256,40 @@ export async function rewindTurn(id, { userText = "", after = 0, uuid = "" } = {
         restoredText,
         turnsRemoved,
       });
+      const dropBackup = () => { try { fs.rmSync(backupPath, { force: true }); } catch { /* 清理未使用撤回备份忽略 */ } };
       if (!txBegin.ok) {
-        return {
-          ok: false,
-          status: 409,
-          code: txBegin.error || "HISTORY_TX_LOCKED",
-          txStatus: "reconciling",
-          backendReverted: false,
-          message: tz("撤回失败：该会话存在未完成的历史事务。"),
-        };
+        dropBackup();
+        return { ok: false, status: 409, code: txBegin.error || "HISTORY_TX_LOCKED", txStatus: "reconciling", backendReverted: false, message: tz("撤回失败：该会话存在未完成的历史事务。") };
       }
       const opId = txBegin.tx.operationId;
       poolPort().closeSession(id);
       const rev = await revertCodexThreadNow({
-        sessionId: id,
-        cwd: metaCwd,
-        numTurns: turnsRemoved,
-        beforeTurnId,
-        expectedTailTurnId,
-        expectedSuffixIds: backendSuffixIds,
+        sessionId: id, cwd: metaCwd, numTurns: turnsRemoved, beforeTurnId, expectedTailTurnId, expectedSuffixIds: backendSuffixIds,
       });
       if (!rev.ok || !rev.reverted) {
         if (rev.ambiguous) {
           markHistoryTxReconciling(id, opId, rev.error || "revert_ambiguous");
-          return {
-            ok: false,
-            status: 502,
-            code: "HISTORY_TX_RECONCILING",
-            txStatus: "reconciling",
-            operationId: opId,
-            backendReverted: false,
-            error: rev.error || "revert_ambiguous",
-            message: tz("撤回结果暂不确定，会话已锁定等待对账，本地记录未改动。"),
-          };
+          return { ok: false, status: 502, code: "HISTORY_TX_RECONCILING", txStatus: "reconciling", operationId: opId, backendReverted: false, error: rev.error || "revert_ambiguous", message: tz("撤回结果暂不确定，会话已锁定等待对账，本地记录未改动。") };
         }
         completeHistoryTx(id, opId);
-        return {
-          ok: false,
-          status: 502,
-          backendReverted: false,
-          error: rev.error || "revert_failed",
-          message: tz("撤回失败：引擎未能回退历史，本地记录未改动。"),
-        };
+        dropBackup();
+        return { ok: false, status: 502, backendReverted: false, error: rev.error || "revert_failed", message: tz("撤回失败：引擎未能回退历史，本地记录未改动。") };
       }
       backendReverted = true;
 
       const trunc = atomicTruncateLocalFile(id, found.file, from, origStat, beforeHash, expectedAfterHash);
       if (!trunc.ok) {
         markHistoryTxReconciling(id, opId, trunc.error || "local_truncate_failed");
-        return {
-          ok: false,
-          status: 409,
-          code: "HISTORY_TX_RECONCILING",
-          txStatus: "reconciling",
-          operationId: opId,
-          backendReverted: true,
-          error: trunc.error || "local_truncate_failed",
-          message: tz("撤回期间本地记录发生变化，会话已转入对账锁保护。"),
-        };
+        return { ok: false, status: 409, code: "HISTORY_TX_RECONCILING", txStatus: "reconciling", operationId: opId, backendReverted: true, error: trunc.error || "local_truncate_failed", message: tz("撤回期间本地记录发生变化，会话已转入对账锁保护。") };
       }
       const marked = markHistoryTxLocalCommitted(id, opId);
       const cleared = completeHistoryTx(id, opId);
       if (!marked?.ok || !cleared) {
         markHistoryTxReconciling(id, opId, "history_tx_clear_failed");
-        return {
-          ok: false,
-          status: 500,
-          code: "HISTORY_TX_CLEAR_FAILED",
-          txStatus: "reconciling",
-          operationId: opId,
-          backendReverted: true,
-          error: "history_tx_clear_failed",
-          message: tz("本地撤回已写入，但事务日志清理失败，会话已锁定等待对账。"),
-        };
+        return { ok: false, status: 500, code: "HISTORY_TX_CLEAR_FAILED", txStatus: "reconciling", operationId: opId, backendReverted: true, error: "history_tx_clear_failed", message: tz("本地撤回已写入，但事务日志清理失败，会话已锁定等待对账。") };
       }
       recordUndoEdit(id, null);
+      dropBackup();
       const finalRestored = restoredText || (userText && userText !== "[图片]" ? userText : "");
       log(`撤回轮次 ${id.slice(0, 8)}：从第 ${nonSteerIdx + 1} 轮起共 ${trunc.removed} 行（engineTurnId=${beforeTurnId}）`);
       publish({ type: "session_msg_deleted", sessionId: id, which: "rewind", removed: trunc.removed, size: trunc.size });

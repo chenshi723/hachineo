@@ -9,13 +9,14 @@ import android.widget.LinearLayout;
 import ha.chi.neo.ui.model.EnergyModels;
 import ha.chi.neo.ui.model.UsageModels;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiColorTokens;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /** 原生「用量」零 onDraw 分配自绘 Canvas 图表集合（14 日柱图 / 模型占比条 / 耗电卡与曲线 / KPI 网格）。 */
 public final class UsageChartsView {
-    public static final int[] MODEL_COLORS = { 0xFFC96442, 0xFF2F6AA8, 0xFFD6A84A, 0xFF8B867A };
+    public static final int[] MODEL_COLORS = UiColorTokens.usageModelChartColors();
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
 

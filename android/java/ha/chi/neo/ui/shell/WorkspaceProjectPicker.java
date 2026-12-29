@@ -19,6 +19,7 @@ import ha.chi.neo.ui.theme.ThemeDialogControls;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.List;
@@ -146,7 +147,7 @@ public final class WorkspaceProjectPicker {
                     List<NativeDrawerClient.ProjectItem> list = binding.cachedProjects();
                     String activePid = resolveActiveProjectId(targetSid, fallbackSessionCwd, list);
                     if (requireActiveMatch && list.isEmpty() && activePid.isEmpty()) {
-                        toast(NativeTheme.t("项目") + ": 0");
+                        toast(UiCopy.navProjects() + ": 0");
                         return;
                     }
                     PickerModel model = buildModel(list, activePid, !targetSid.isEmpty());
@@ -192,7 +193,7 @@ public final class WorkspaceProjectPicker {
                 ui.post(() -> {
                     if (host.isDestroyed() || act.isFinishing() || act.isDestroyed()) return;
                     if (!r.ok()) {
-                        toast(r.error().isEmpty() ? NativeTheme.t("操作失败") : r.error());
+                        toast(r.error().isEmpty() ? UiCopy.opFailed() : r.error());
                         return;
                     }
                     String nextCwd = !r.cwd().isEmpty()

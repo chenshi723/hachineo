@@ -39,7 +39,7 @@ ${alias(["Microsoft YaHei", "微软雅黑", "Microsoft YaHei UI", "SimHei", "黑
     <edit name="family" mode="append"><string>Noto Sans CJK SC</string></edit></match>
 </fontconfig>
 `;
-  let cur = ""; try { cur = fs.readFileSync(f, "utf8"); } catch {}
+  let cur = ""; try { cur = fs.readFileSync(f, "utf8"); } catch (e) { if (e?.code !== "ENOENT") log(`[office] 读取配置文件失败：${e?.message || e}`); }
   if (cur !== xml) writeAtomic(f, xml);
   return f;
 }
@@ -50,14 +50,56 @@ const officeJobs = new Map();
 // 刚转好的那份就找不到了（#145-3）。POST 回执把 key 带给前端，GET 认这张表里同一个文件的 key；只留最近几十条
 const officeDone = new Map();
 let officeQ = Promise.resolve();
-function officePdf(file) {
+const OFFICE_MAX_SRC_BYTES = 128 << 20;
+const OFFICE_MIN_FREE_BYTES = 32 << 20;
+
+function officeCopyNoFollow(file, dst, expected = null) {
+  const C = fs.constants;
+  const srcFd = fs.openSync(file, C.O_RDONLY | (C.O_NOFOLLOW || 0) | (C.O_NONBLOCK || 0));
+  let dstFd = -1;
+  try {
+    const st = fs.fstatSync(srcFd);
+    if (!st.isFile()) throw Object.assign(new Error(tz("不是普通文件，不能转换")), { code: "EINVAL" });
+    if (expected && (st.dev !== expected.dev || st.ino !== expected.ino)) {
+      throw Object.assign(new Error(tz("文件在转换排队期间发生了变更，请重试")), { code: "EAGAIN" });
+    }
+    if (st.size > OFFICE_MAX_SRC_BYTES) throw Object.assign(new Error(tz("文档太大（超过 128 MB），不支持在线转 PDF")), { code: "EFBIG" });
+    try {
+      const sf = fs.statfsSync(path.dirname(dst));
+      const free = sf.bavail * sf.bsize;
+      if (free < OFFICE_MIN_FREE_BYTES || free - st.size < (16 << 20)) {
+        throw Object.assign(new Error(tz("存储空间不够了")), { code: "ENOSPC" });
+      }
+    } catch (e) { if (e?.code === "ENOSPC") throw e; }
+    dstFd = fs.openSync(dst, C.O_WRONLY | C.O_CREAT | C.O_EXCL | (C.O_NOFOLLOW || 0), 0o600);
+    const buf = Buffer.allocUnsafe(64 << 10);
+    let total = 0;
+    for (;;) {
+      const n = fs.readSync(srcFd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      total += n;
+      if (total > OFFICE_MAX_SRC_BYTES) throw Object.assign(new Error(tz("文档太大（超过 128 MB），不支持在线转 PDF")), { code: "EFBIG" });
+      let off = 0;
+      while (off < n) off += fs.writeSync(dstFd, buf, off, n - off);
+    }
+  } finally {
+    try { fs.closeSync(srcFd); } catch { /* 忽略源 fd 关闭错误 */ }
+    if (dstFd >= 0) { try { fs.closeSync(dstFd); } catch { /* 忽略目标 fd 关闭错误 */ } }
+  }
+}
+
+function officePdf(file, expected = null) {
   const st = fs.statSync(file);
+  if (expected && (st.dev !== expected.dev || st.ino !== expected.ino)) {
+    return Promise.reject(Object.assign(new Error(tz("文件在转换排队期间发生了变更，请重试")), { code: "EAGAIN" }));
+  }
   const key = officeKey(file, st), out = path.join(OFFICE_DIR, key + ".pdf");
-  if (fs.existsSync(out)) { try { const n = new Date(); fs.utimesSync(out, n, n); } catch {} return Promise.resolve(out); }
+  if (fs.existsSync(out)) { try { const n = new Date(); fs.utimesSync(out, n, n); } catch (e) { log(`[office] 刷新预览缓存时间失败：${e?.message || e}`); } return Promise.resolve(out); }
   if (officeJobs.has(key)) return officeJobs.get(key);
-  const job = (officeQ = officeQ.catch(() => {}).then(() => officeConvert(file, key, out)));
+  const pin = expected || { dev: st.dev, ino: st.ino };
+  const job = (officeQ = officeQ.catch(() => { /* 前序转换任务已由各自调用方接住失败，保持串行队列不断链 */ }).then(() => officeConvert(file, key, out, pin)));
   officeJobs.set(key, job);
-  job.finally(() => officeJobs.delete(key)).catch(() => {});
+  job.finally(() => officeJobs.delete(key)).catch(() => { /* 转换失败已由返回给调用方的 job Promise 承载，此处仅清理在途索引 */ });
   return job;
 }
 /** 上一次网关被杀 / 转换早期失败留下的 work-*（里面有用户文档副本）：超过 2 小时的一律清掉（200-8-09） */
@@ -67,25 +109,25 @@ function officeCleanWork() {
     for (const f of fs.readdirSync(OFFICE_DIR)) {
       if (!/^work-/.test(f)) continue;
       const p = path.join(OFFICE_DIR, f);
-      try { if (now - fs.statSync(p).mtimeMs > 2 * 3600e3) fs.rmSync(p, { recursive: true, force: true }); } catch {}
+      try { if (now - fs.statSync(p).mtimeMs > 2 * 3600e3) fs.rmSync(p, { recursive: true, force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[office] 清理过期临时目录失败 (${f})：${e?.message || e}`); }
     }
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[office] 扫描预览临时目录失败：${e?.message || e}`); }
 }
-function officeConvert(file, key, out) {
+function officeConvert(file, key, out, expected = null) {
   return new Promise((resolve, reject) => {
     fs.mkdirSync(OFFICE_DIR, { recursive: true });
     const work = path.join(OFFICE_DIR, "work-" + key);
-    // 文件名可能带空格、中文、奇怪符号：先拷成固定名字再转，转出来的就是 in.pdf
+    // 文件名可能带空格、中文、奇怪符号：先按 O_NOFOLLOW + dev/ino 校验分块拷成固定名字再转，防排队期软链替换 TOCTOU
     const ext = path.extname(file).toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
     const src = path.join(work, "in" + ext);
     try {
       officeCleanWork();
       fs.rmSync(work, { recursive: true, force: true });
       fs.mkdirSync(work);
-      fs.copyFileSync(file, src);
+      officeCopyNoFollow(file, src, expected);
     } catch (e) {
       // 早期失败（源文件读不了、空间不够）：把已建的 work 目录收掉，别留文档副本（200-8-09）
-      try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(work, { recursive: true, force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[office] 清理失败任务目录异常：${rmErr?.message || rmErr}`); }
       return reject(e);
     }
     // 解析的是外来文档，LibreOffice 又是出过不少漏洞的解析器（审查 10-30 第九份 后端低6）：HOME / TMPDIR 指到这次的工作目录，
@@ -108,8 +150,8 @@ function officeConvert(file, key, out) {
     let log2 = "";
     const grab = (d) => { if (log2.length < 8192) log2 += d; };
     c.stdout.on("data", grab); c.stderr.on("data", grab);
-    const timer = setTimeout(() => { try { killTree(c); } catch {} }, 4 * 60e3);
-    c.on("error", (e) => { clearTimeout(timer); unmarkChild(mark); try { fs.rmSync(work, { recursive: true, force: true }); } catch {} reject(e); });
+    const timer = setTimeout(() => { try { killTree(c); } catch (e) { log(`[office] 超时终止转换进程失败：${e?.message || e}`); } }, 4 * 60e3);
+    c.on("error", (e) => { clearTimeout(timer); unmarkChild(mark); try { fs.rmSync(work, { recursive: true, force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[office] 清理异常任务目录失败：${rmErr?.message || rmErr}`); } reject(e); });
     c.on("close", (code) => {
       clearTimeout(timer);
       unmarkChild(mark);
@@ -128,7 +170,7 @@ function officeConvert(file, key, out) {
         log(`[office] 转换失败 rc=${code}：${log2.trim().slice(-400)}`);
         reject(new Error(tz("LibreOffice 没转出来") + (why ? "：" + why.slice(0, 200) : `（rc=${code}）`)));
       } catch (e) {
-        try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+        try { fs.rmSync(work, { recursive: true, force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[office] 收尾清理工作目录失败：${rmErr?.message || rmErr}`); }
         log(`[office] 收尾失败：${e && (e.stack || e.message)}`);
         reject(e);
       }
@@ -140,7 +182,7 @@ function officePrune() {
     const list = fs.readdirSync(OFFICE_DIR).filter((f) => f.endsWith(".pdf"))
       .map((f) => ({ f: path.join(OFFICE_DIR, f), t: fs.statSync(path.join(OFFICE_DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t);
     for (const x of list.slice(OFFICE_KEEP)) fs.rmSync(x.f, { force: true });
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[office] 裁剪旧预览缓存失败：${e?.message || e}`); }
 }
 
 // ── 路由：/api/office/pdf ──
@@ -167,14 +209,14 @@ export async function routeOffice(req, res, u, p) {
       if (rg) head["content-range"] = `bytes ${rg.start}-${rg.end}/${st.size}`;
       res.writeHead(rg ? 206 : 200, head);
       const rs = fs.createReadStream(out, rg ? { start: rg.start, end: rg.end } : undefined);
-      rs.on("error", () => { try { res.destroy(); } catch {} });
+      rs.on("error", () => { try { res.destroy(); } catch { /* 读流出错时客户端连接可能已提前断开 */ } });
       res.on("close", () => { if (!res.writableFinished) rs.destroy(); });     // 客户端中途断开就关源（#148-1）
       rs.pipe(res);
       return;
     }
     if (!officeHave()) return sendJson(res, 200, { ok: false, missing: true, can: !!PREFIX });
     let out;
-    try { out = await officePdf(r.file); } catch (e) { return sendJson(res, 200, { ok: false, message: e.message }); }
+    try { out = await officePdf(r.file, { dev: r.dev, ino: r.ino }); } catch (e) { return sendJson(res, 200, { ok: false, message: e.message }); }
     const key = path.basename(out, ".pdf");
     officeDone.delete(key); officeDone.set(key, r.file);
     if (officeDone.size > 64) officeDone.delete(officeDone.keys().next().value);

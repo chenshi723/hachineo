@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", ".lake", "lake-packages"]);
 const SKIP_PREFIXES = ["tools/droidhand/build", "android/build", "android/assets/app", "docs/archive", "devkit/out", "devkit/cache"];
-const HISTORICAL_PREFIXES = ["docs/archive/", "docs/engineering/", "android/assets/whatsnew/", "gateway/web/changelog/"];
+const HISTORICAL_PREFIXES = ["docs/archive/", "docs/engineering/"];
 const IGNORE_SCHEME_RE = /^(?:https?:|mailto:|#|data:|javascript:|file:\/\/)/i;
 const NEGATION_RE = /(?:禁|严禁|已退役|已删|已移除|不再|\bretired\b|\bremoved:?|\bdeleted\b|已无|并无|无此|无该|无\s*(?=`|scripts\/|formal\/))/i;
 const ACTIVE_REF_RE = /(?<![A-Za-z0-9._/-])((?:scripts\/[a-zA-Z0-9._-]+\.(?:mjs|sh))|(?:formal\/[A-Za-z0-9._-]+\.lean))(?![A-Za-z0-9._/-])/g;
@@ -32,7 +32,6 @@ const BRAND_REPO_FILES = [
   "devkit-sources.txt",
   "scripts/release.sh",
   "scripts/ship.mjs",
-  "scripts/changelog.mjs",
   ".github/ISSUE_TEMPLATE/config.yml",
   "scripts/publish-devkit.mjs",
 ];

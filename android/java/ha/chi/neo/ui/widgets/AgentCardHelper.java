@@ -130,9 +130,7 @@ public final class AgentCardHelper {
                 if (onLinkClick != null) onLinkClick.accept(a.report());
             }));
         }
-        card.setOnClickListener(v -> {
-            if (onAgentClick != null) onAgentClick.onOpenAgent(a.tool(), a.name());
-        });
+        card.setClickable(false);
         return card;
     }
 

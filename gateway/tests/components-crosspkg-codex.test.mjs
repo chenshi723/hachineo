@@ -538,7 +538,7 @@ try {
   fs.rmSync(codexSkill, { recursive: true, force: true });
   rec.skill = "";
   _compForTest.compWriteRecord("demo-codex", rec);
-  compHealSkills();
+  await compHealSkills();
   assert.equal(fs.existsSync(path.join(codexSkill, "SKILL.md")), true);
   assert.equal(fs.existsSync(claudeSkill), false);
   assert.equal(compRecord("demo-codex")?.skill, "demo-codex-skill");
@@ -602,7 +602,8 @@ try {
      assert.equal(skillDst("demo"), path.join(want, "demo"));
      const roots = resolveSkillRoots("agy", ${JSON.stringify(agyHome)});
      assert.equal(roots.primary, want);
-     assert.ok(roots.extra.some((x) => x.source === "claude-legacy" && x.dir === path.join(${JSON.stringify(agyHome)}, ".claude", "skills")));`,
+     assert.equal(roots.extra.some((x) => x.source === "claude-legacy"), false);
+     assert.ok(roots.extra.some((x) => x.source === "agents" && x.dir === path.join(${JSON.stringify(agyHome)}, ".agents", "skills")));`,
   ], { env: agyEnv, encoding: "utf8" });
   assert.equal(agyCheck.status, 0, `AGY 技能目录回归失败:\n${agyCheck.stdout}\n${agyCheck.stderr}`);
 });

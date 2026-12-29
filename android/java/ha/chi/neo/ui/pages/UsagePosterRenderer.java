@@ -18,6 +18,7 @@ import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import java.io.ByteArrayOutputStream;
 import java.text.SimpleDateFormat;
@@ -122,7 +123,7 @@ public final class UsagePosterRenderer {
         nav.addView(nextBtn, new LinearLayout.LayoutParams(theme.dp(36), theme.dp(36)));
         dlg.body().addView(nav, mlp(MP, WC, 0, theme.dp(8), 0, theme.dp(8)));
 
-        TextView statusTv = makeTv(ctx, theme, 12.5f, false, theme.tokens.fg3Decor, false, NativeTheme.t("加载中…"));
+        TextView statusTv = makeTv(ctx, theme, 12.5f, false, theme.tokens.fg3Decor, false, UiCopy.loading());
         statusTv.setGravity(Gravity.CENTER);
         dlg.body().addView(statusTv, new LinearLayout.LayoutParams(MP, WC));
 
@@ -142,7 +143,7 @@ public final class UsagePosterRenderer {
             nextBtn.setEnabled(!atMax);
             nextBtn.setAlpha(atMax ? 0.3f : 1f);
             strip.setSelected(y, m);
-            statusTv.setText(NativeTheme.t("加载中…"));
+            statusTv.setText(UiCopy.loading());
             statusTv.setTextColor(theme.tokens.fg3Decor);
             statusTv.setVisibility(View.VISIBLE);
             int myGen = gen.incrementAndGet();
@@ -180,7 +181,7 @@ public final class UsagePosterRenderer {
                     } catch (Throwable t) {
                         recycleQuiet(fresh);
                         String err = (t.getMessage() == null || t.getMessage().isEmpty())
-                                ? NativeTheme.t("失败")
+                                ? UiCopy.failed()
                                 : t.getMessage();
                         mainHandler.post(() -> {
                             if (!dismissed.get() && myGen == gen.get()) {
@@ -226,7 +227,7 @@ public final class UsagePosterRenderer {
             sel[1] = c.get(Calendar.MONTH);
             renderNow.run();
         });
-        expBtns[0] = dlg.addFooterButton(NativeTheme.t("分享"), "ghost", () -> {
+        expBtns[0] = dlg.addFooterButton(UiCopy.share(), "ghost", () -> {
             if (exporting[0] || dismissed.get()) {
                 return;
             }

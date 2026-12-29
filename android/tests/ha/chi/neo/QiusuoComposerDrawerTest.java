@@ -2046,7 +2046,7 @@ public final class QiusuoComposerDrawerTest {
             new SessionsPageLogic.ProjectRef("beta", "Beta", "/work/beta", "#aa6622"));
         SessionsPageLogic.BuildResult fullRes = SessionsPageLogic.buildSessionView(
             base, 12, "", "s-week", "all", "", null, 0, "", false, Set.of(),
-            Map.of(), snap, projects, Set.of(), nowMs, null);
+            Map.of(), snap, projects, nowMs, null);
         List<String> fullGroupIds = fullRes.rows().stream()
             .filter(r -> r instanceof SessionsPageLogic.GroupHeaderRow)
             .map(SessionsPageLogic.Row::stableId).toList();
@@ -2075,7 +2075,7 @@ public final class QiusuoComposerDrawerTest {
 
         SessionsPageLogic.BuildResult fullFoldWeek = SessionsPageLogic.buildSessionView(
             base, 12, "", "s-week", "all", "", null, 0, "", false, Set.of(),
-            Map.of("week", Boolean.TRUE), snap, projects, Set.of(), nowMs, null);
+            Map.of("week", Boolean.TRUE), snap, projects, nowMs, null);
         check(fullFoldWeek.visibleIds().contains("s-week") && !fullFoldWeek.visibleIds().contains("s-yday"),
             "R-109 fold: full page keeps active session visible inside folded week group (distinct from sidebar)");
 
@@ -2127,7 +2127,7 @@ public final class QiusuoComposerDrawerTest {
             "R-109 move project: sidebar preserves today bucket and active marker for moved session");
         SessionsPageLogic.BuildResult fullBetaFilter = SessionsPageLogic.buildSessionView(
             afterProjMove, 8, "", "s-today", "p:beta", "", null, 0, "", false, Set.of(),
-            Map.of(), snap, projects, Set.of(), nowMs, null);
+            Map.of(), snap, projects, nowMs, null);
         check(fullBetaFilter.visibleIds().contains("s-today")
                 && fullBetaFilter.rows().stream().anyMatch(r -> r instanceof SessionsPageLogic.SessionRow sr
                     && "s-today".equals(sr.summary().id()) && "Beta".equals(sr.projectName())),

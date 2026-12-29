@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Wave 2 Slice 2D pure-JVM regression tests for CapsModels, HelpDocModel, ChangelogModels,
+ * Wave 2 Slice 2D pure-JVM regression tests for CapsModels, FeedbackNudgePolicy,
  * and SessionsPageLogic (zero android.* / androidx.* / org.json.* imports).
  */
 public final class CenterPagesWave2Test {
@@ -42,38 +42,16 @@ public final class CenterPagesWave2Test {
         testCapsMcpListOutputAndCliOutput();
         testCapsFilterCapabilities();
 
-        testHelpPickDocLangAndMeta();
-        testHelpParseRealDocs();
-        testHelpSyntheticSlugsFencesAndParts();
-        testHelpActiveSectionFilterAndFind();
-
-        testChangelogRealDocs();
-        testChangelogSyntheticMalformedAndFallbacks();
-        testChangelogVersionNormalizationFilterAndFind();
+        testFeedbackNudgePolicy();
 
         testSessionsFoldPersistence();
         testSessionsProjectMatchingAndColorSanitization();
         testSessionsLiveBadgePriority();
         testSessionsFiltersFoldedActiveAndMiscClear();
         testSessionsPaginationSearchAndSelectionPruning();
-        testSessionsPinPreviewAndShortStamp();
         testSessionsImportParsingTrashAndHelpers();
 
         System.out.println("PASS CenterPagesWave2Test (" + passed + " assertions)");
-    }
-
-    private static String readRepoFileOrFallback(String relativePath, String fallback) throws Exception {
-        String rootProp = System.getProperty("repo.root", "");
-        if (!rootProp.isEmpty()) {
-            Path p = Paths.get(rootProp, relativePath);
-            check(Files.isRegularFile(p), "repo file exists under repo.root: " + relativePath);
-            return Files.readString(p, StandardCharsets.UTF_8);
-        }
-        Path cwdPath = Paths.get(relativePath);
-        if (Files.isRegularFile(cwdPath)) {
-            return Files.readString(cwdPath, StandardCharsets.UTF_8);
-        }
-        return fallback;
     }
 
     // ── 1. CapsModels ─────────────────────────────────────────────────────
@@ -231,6 +209,35 @@ public final class CenterPagesWave2Test {
             "omitted settings permissionMode preserves caps.permissionMode()");
         check(List.of("Read", "Task").equals(mergedOmittedMode.rules().allow()),
             "omitted settings rules preserves caps rules");
+
+        // Empty allowedTools/disallowedTools arrays from /api/settings must NOT clobber caps.rules()
+        CapsModels.PermState emptyArraysSettings = CapsModels.parseSettingsPermState(
+            "{\"permissionMode\":\"default\",\"allowedTools\":[],\"disallowedTools\":[]}");
+        CapsModels.PermState mergedWithEmptyArrays = CapsModels.mergePermState(caps, emptyArraysSettings);
+        check(List.of("Read", "Task").equals(mergedWithEmptyArrays.rules().allow())
+            && List.of("Bash").equals(mergedWithEmptyArrays.rules().ask())
+            && List.of("Write").equals(mergedWithEmptyArrays.rules().deny()),
+            "mergePermState preserves caps rules when settings only has empty allowedTools/disallowedTools arrays");
+
+        // Codex tool classification & Bash<->shell_command / Edit<->apply_patch rule alias matching
+        check("allow".equals(CapsModels.toolPerm("view_image", "default", CapsModels.PermRules.EMPTY))
+            && "allow".equals(CapsModels.toolPerm("web_search", "default", CapsModels.PermRules.EMPTY))
+            && "allow".equals(CapsModels.toolPerm("update_plan", "default", CapsModels.PermRules.EMPTY))
+            && "allow".equals(CapsModels.toolPerm("request_user_input", "default", CapsModels.PermRules.EMPTY))
+            && "allow".equals(CapsModels.toolPerm("spawn_agent", "default", CapsModels.PermRules.EMPTY)),
+            "Codex read/plan tools are classified as allow in default mode");
+        check("allow".equals(CapsModels.toolPerm("apply_patch", "acceptEdits", CapsModels.PermRules.EMPTY))
+            && "deny".equals(CapsModels.toolPerm("apply_patch", "plan", CapsModels.PermRules.EMPTY))
+            && "deny".equals(CapsModels.toolPerm("shell_command", "plan", CapsModels.PermRules.EMPTY)),
+            "Codex apply_patch & shell_command follow acceptEdits/plan policies");
+        CapsModels.PermRules aliasRules = new CapsModels.PermRules(
+            List.of("Edit"), List.of("Bash(git push)"), List.of("Bash"));
+        check("deny".equals(CapsModels.toolPerm("shell_command", "default", aliasRules))
+            && "allow".equals(CapsModels.toolPerm("apply_patch", "default", aliasRules)),
+            "Bash rule matches shell_command and Edit rule matches apply_patch");
+        CapsModels.PermRules partialShellRule = new CapsModels.PermRules(List.of(), List.of("Bash(rm)"), List.of());
+        check("rule".equals(CapsModels.toolPerm("shell_command", "bypassPermissions", partialShellRule)),
+            "partial Bash(...) rule marks shell_command as rule");
 
         // Leading slash stripped on slash commands & P2-7 legacy MCP error-in-command check
         CapsModels.CapsData slashCaps = CapsModels.parseCapabilities(
@@ -503,270 +510,9 @@ public final class CenterPagesWave2Test {
         }
     }
 
-    // ── 2. HelpDocModel ───────────────────────────────────────────────────
+    // ── 2. FeedbackNudgePolicy ────────────────────────────────────────────
 
-    private static void testHelpPickDocLangAndMeta() {
-        check("zh".equals(HelpDocModel.pickDocLang(null)), "pickDocLang(null) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("")), "pickDocLang(\"\") -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("   ")), "pickDocLang(blank) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("zh")), "pickDocLang(zh) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("zh-CN")), "pickDocLang(zh-CN) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("zh_CN")), "pickDocLang(zh_CN) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("zh-SG")), "pickDocLang(zh-SG) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("zh-Hans")), "pickDocLang(zh-Hans) -> zh");
-        check("zh".equals(HelpDocModel.pickDocLang("zh-Hans-CN")), "pickDocLang(zh-Hans-CN) -> zh");
-        check("zh-Hant".equals(HelpDocModel.pickDocLang("zh-Hant")), "pickDocLang(zh-Hant) -> zh-Hant");
-        check("zh-Hant".equals(HelpDocModel.pickDocLang("zh-TW")), "pickDocLang(zh-TW) -> zh-Hant");
-        check("zh-Hant".equals(HelpDocModel.pickDocLang("zh-HK")), "pickDocLang(zh-HK) -> zh-Hant");
-        check("en".equals(HelpDocModel.pickDocLang("en")), "pickDocLang(en) -> en");
-        check("fr".equals(HelpDocModel.pickDocLang("fr-FR")), "pickDocLang(fr-FR) -> fr");
-        check("es".equals(HelpDocModel.pickDocLang("es-ES")), "pickDocLang(es-ES) -> es");
-        check("ru".equals(HelpDocModel.pickDocLang("ru")), "pickDocLang(ru) -> ru");
-        check("ja".equals(HelpDocModel.pickDocLang("ja")), "pickDocLang(ja) -> ja");
-        check("ko".equals(HelpDocModel.pickDocLang("ko-KR")), "pickDocLang(ko-KR) -> ko");
-        check("ar".equals(HelpDocModel.pickDocLang("ar")), "pickDocLang(ar) -> ar");
-        check("id".equals(HelpDocModel.pickDocLang("id")), "pickDocLang(id) -> id");
-        check("id".equals(HelpDocModel.pickDocLang("in-ID")), "pickDocLang(in-ID) -> id");
-        check("en".equals(HelpDocModel.pickDocLang("de")), "pickDocLang(de) -> en");
-
-        check("app/web/help/zh.md".equals(HelpDocModel.helpAssetPath("zh-CN")), "helpAssetPath zh");
-        check("app/web/help/zh-Hant.md".equals(HelpDocModel.helpAssetPath("zh-Hant")), "helpAssetPath zh-Hant");
-        check("app/web/help/ja.md".equals(HelpDocModel.helpAssetPath("ja-JP")), "helpAssetPath ja");
-        check("app/web/help/en.md".equals(HelpDocModel.helpAssetPath("de")), "helpAssetPath unsupported -> en");
-        check(HelpDocModel.contributingUrl("zh-Hant").endsWith("CONTRIBUTING.zh-CN.md"),
-            "contributingUrl zh-Hant -> CONTRIBUTING.zh-CN.md");
-        check(HelpDocModel.contributingUrl("ja").endsWith("CONTRIBUTING.md"),
-            "contributingUrl ja -> CONTRIBUTING.md");
-
-        // All 8 topbar icon legend mappings
-        check("ic_menu".equals(HelpDocModel.topbarIconName("☰")), "icon ☰");
-        check("ic_folder".equals(HelpDocModel.topbarIconName("📁")), "icon 📁");
-        check("ic_term".equals(HelpDocModel.topbarIconName(">_")), "icon >_");
-        check("ic_tool_web".equals(HelpDocModel.topbarIconName("🌐")), "icon 🌐");
-        check("ic_palette".equals(HelpDocModel.topbarIconName("‹›")), "icon ‹›");
-        check("ic_more_horiz".equals(HelpDocModel.topbarIconName("⋯")), "icon ⋯");
-        check("ic_plus".equals(HelpDocModel.topbarIconName(" ＋ ")), "icon ＋ trimmed");
-        check("ic_paperclip".equals(HelpDocModel.topbarIconName("📎")), "icon 📎");
-        check("".equals(HelpDocModel.topbarIconName("?")), "unknown symbol -> empty");
-        check("".equals(HelpDocModel.topbarIconName(null)), "null symbol -> empty");
-    }
-
-    private static void testHelpParseRealDocs() throws Exception {
-        String fallbackZh = "# HachiNeo 使用帮助\n\n简介段落。\n\n"
-            + "## 快速上手\n\n1. **步骤一**：说明一\n2. **步骤二**：说明二\n3. **步骤三**：说明三\n4. **步骤四**：说明四\n\n"
-            + "## 界面一览\n\n| 按钮 | 作用 |\n|---|---|\n"
-            + "| 📁 | 文件：看文件 |\n| >_ | 终端：跑命令 |\n| 🌐 | 浏览器：看网页 |\n"
-            + "| ‹› | 面板：命令 |\n| ＋ | 新会话 |\n| ⋯ | 展开 |\n\n"
-            + "## 权限与安全\n\n| 模式 | 行为 |\n|---|---|\n| 问我 | 先问 |\n\n"
-            + "## 已知问题\n\n- 修好了 · 全部 · **问题A**：已修。\n- 有绕法 · 小米 · **问题B**：绕法。\n- 调查中 · 三星 · **问题C**：在查。\n";
-        String fallbackEn = "# HachiNeo help\n\nIntro paragraph.\n\n"
-            + "## Getting started\n\n1. **Step 1**: one\n2. **Step 2**: two\n3. **Step 3**: three\n4. **Step 4**: four\n\n"
-            + "## The screen\n\n| Button | What it does |\n|---|---|\n"
-            + "| 📁 | Files: browse |\n| >_ | Terminal: run |\n| 🌐 | Browser: view |\n"
-            + "| ‹› | Palette: commands |\n| ＋ | New chat |\n| ⋯ | Expand |\n\n"
-            + "## Permissions and safety\n\n| Mode | Behaviour |\n|---|---|\n| Ask | Asks |\n\n"
-            + "## Known issues\n\n- Fixed · All · **Issue A**: fixed.\n- Workaround · Xiaomi · **Issue B**: bypass.\n- Investigating · Samsung · **Issue C**: looking.\n";
-
-        String zhRaw = readRepoFileOrFallback("gateway/web/help/zh.md", fallbackZh);
-        String enRaw = readRepoFileOrFallback("gateway/web/help/en.md", fallbackEn);
-
-        HelpDocModel.HelpDoc zhDoc = HelpDocModel.parse(zhRaw, "zh-CN");
-        HelpDocModel.HelpDoc enDoc = HelpDocModel.parse(enRaw, "en");
-
-        check("zh".equals(zhDoc.lang()) && "en".equals(enDoc.lang()), "parsed doc langs zh/en");
-        check(!zhDoc.title().isEmpty() && !enDoc.title().isEmpty(), "real help docs have H1 title");
-        check(!zhDoc.introMarkdown().isEmpty() && !enDoc.introMarkdown().isEmpty(), "real help docs have intro");
-        check(zhDoc.sections().size() == enDoc.sections().size() && zhDoc.sections().size() >= 4,
-            "zh and en help docs have matching section count (" + zhDoc.sections().size() + ")");
-
-        verifyHelpDocStructure(zhDoc, "zh");
-        verifyHelpDocStructure(enDoc, "en");
-
-        for (String lang : new String[] { "zh-Hant", "fr", "es", "ru", "ar", "ja", "ko", "id" }) {
-            String raw = readRepoFileOrFallback("gateway/web/help/" + lang + ".md", fallbackEn);
-            HelpDocModel.HelpDoc doc = HelpDocModel.parse(raw, lang);
-            check(lang.equals(doc.lang()), "parsed doc lang " + lang);
-            check(!doc.title().isEmpty() && !doc.introMarkdown().isEmpty(), "real help doc " + lang + " has title & intro");
-            check(doc.sections().size() == zhDoc.sections().size(),
-                "help doc " + lang + " section count matches zh (" + doc.sections().size() + ")");
-            verifyHelpDocStructure(doc, lang);
-        }
-    }
-
-    private static void verifyHelpDocStructure(HelpDocModel.HelpDoc doc, String label) {
-        Set<String> slugs = new HashSet<>();
-        int stepCount = 0;
-        int legendCount = 0;
-        int issueCount = 0;
-        Set<String> issueKinds = new HashSet<>();
-        int permTableLegendCount = 0;
-
-        for (int i = 0; i < doc.sections().size(); i++) {
-            HelpDocModel.HelpSection s = doc.sections().get(i);
-            check(("h" + i).equals(s.id()), label + " section id h" + i);
-            check(!s.slug().isEmpty() && slugs.add(s.slug()), label + " unique non-empty slug: " + s.slug());
-            check(!s.parts().isEmpty(), label + " section has parsed parts: " + s.title());
-            for (HelpDocModel.SectionPart p : s.parts()) {
-                if (p.kind() == HelpDocModel.PartKind.STEPS) {
-                    check(i == 0, label + " STEPS only in first section");
-                    stepCount += p.steps().size();
-                    for (int k = 0; k < p.steps().size(); k++) {
-                        HelpDocModel.StepItem st = p.steps().get(k);
-                        check(st.number() == k + 1 && !st.title().isEmpty() && !st.description().isEmpty(),
-                            label + " step " + (k + 1) + " valid");
-                    }
-                } else if (p.kind() == HelpDocModel.PartKind.LEGEND) {
-                    legendCount += p.legend().size();
-                    if (s.title().contains("权限") || s.title().contains("Permissions")) permTableLegendCount++;
-                    for (HelpDocModel.LegendItem li : p.legend()) {
-                        check(!li.iconName().isEmpty() && li.iconName().equals(HelpDocModel.topbarIconName(li.symbol())),
-                            label + " legend icon mapping for " + li.symbol());
-                        check(!li.title().isEmpty(), label + " legend item title non-empty");
-                    }
-                } else if (p.kind() == HelpDocModel.PartKind.ISSUES) {
-                    issueCount += p.issues().size();
-                    for (HelpDocModel.IssueItem is : p.issues()) {
-                        issueKinds.add(is.statusKind());
-                        check(!is.status().isEmpty() && !is.vendor().isEmpty()
-                            && !is.title().isEmpty() && !is.bodyMarkdown().isEmpty(),
-                            label + " issue item fields non-empty");
-                    }
-                }
-            }
-        }
-        check(stepCount >= 4, label + " has >= 4 quick-start steps, got " + stepCount);
-        check(legendCount >= 6, label + " has >= 6 topbar legend items, got " + legendCount);
-        check(permTableLegendCount == 0, label + " permissions table not misclassified as LEGEND");
-        check(issueCount >= 3 && issueKinds.containsAll(Set.of("ok", "acc", "neutral")),
-            label + " issues cover ok/acc/neutral statuses");
-    }
-
-    private static void testHelpSyntheticSlugsFencesAndParts() {
-        HelpDocModel.HelpDoc empty = HelpDocModel.parse("", "zh-Hant");
-        check("zh-Hant".equals(empty.lang()) && empty.title().isEmpty() && empty.sections().isEmpty(),
-            "empty markdown produces empty doc with picked lang");
-        check(HelpDocModel.parse(null).sections().isEmpty(), "null markdown -> empty sections");
-
-        String md = "\uFEFF# Synthetic Help ###\r\n"
-            + "Intro line.\r\n\r\n"
-            + "## FAQ\r\n"
-            + "1. **First**: do one\r\n"
-            + "2. **Second**：do two\r\n\r\n"
-            + "### Sub One ###\r\n"
-            + "```markdown\r\n"
-            + "## Fake Heading Inside Backticks\r\n"
-            + "### Fake Subheading\r\n"
-            + "1. **Fake Step**: should stay code\r\n"
-            + "- Fixed · All · **Fake Issue**: should stay code\r\n"
-            + "| 📁 | Fake Legend: ignored |\r\n"
-            + "|---|---|\r\n"
-            + "| 📁 | Fake Row: ignored |\r\n"
-            + "```\r\n"
-            + "~~~text\r\n"
-            + "## Fake Heading Inside Tildes\r\n"
-            + "~~~\r\n"
-            + "1. **Second List In Sec0**: stays markdown because stepsUsed\r\n\r\n"
-            + "## FAQ\r\n"
-            + "1. **Not Steps**: section index 1 ignores STEPS\r\n"
-            + "* Workaround · OEM · **Star Bullet**：works too\r\n\r\n"
-            + "## FAQ\r\n"
-            + "#### Sub Four\r\n"
-            + "| Sym | Desc |\r\n|---|---|\r\n| ☰ | Menu：open drawer |\r\n| 📎 | Attach: pick file |\r\n\r\n"
-            + "## !!!\r\n"
-            + "Symbol-only heading 1.\r\n\r\n"
-            + "## ???\r\n"
-            + "Symbol-only heading 2.\r\n";
-
-        HelpDocModel.HelpDoc doc = HelpDocModel.parse(md);
-        check("Synthetic Help".equals(doc.title()), "BOM & trailing ### stripped from H1");
-        check("Intro line.".equals(doc.introMarkdown()), "intro captured before first H2");
-        check(doc.sections().size() == 5, "fenced ## headings did not split sections (expected 5, got " + doc.sections().size() + ")");
-
-        // Deduplicated slugs including fallback "sec"
-        check("faq".equals(doc.sections().get(0).slug()), "slug 0 == faq");
-        check("faq-2".equals(doc.sections().get(1).slug()), "slug 1 == faq-2");
-        check("faq-3".equals(doc.sections().get(2).slug()), "slug 2 == faq-3");
-        check("sec".equals(doc.sections().get(3).slug()), "symbol-only slug 3 == sec");
-        check("sec-2".equals(doc.sections().get(4).slug()), "symbol-only slug 4 == sec-2");
-
-        // Section 0 subsections & fenced code immunity & single STEPS consumption
-        HelpDocModel.HelpSection s0 = doc.sections().get(0);
-        check(List.of("Sub One").equals(s0.subsections()), "subsection excludes fenced ### and strips trailing ###");
-        check(s0.parts().size() == 2 && s0.parts().get(0).kind() == HelpDocModel.PartKind.STEPS
-            && s0.parts().get(1).kind() == HelpDocModel.PartKind.MARKDOWN,
-            "sec0 has STEPS then MARKDOWN (fenced content + second ordered list kept in MARKDOWN)");
-        check(s0.parts().get(0).steps().size() == 2
-            && "do one".equals(s0.parts().get(0).steps().get(0).description())
-            && "do two".equals(s0.parts().get(0).steps().get(1).description()),
-            "steps strip ASCII and CJK colons");
-        check(s0.parts().get(1).markdown().contains("## Fake Heading Inside Backticks")
-            && s0.parts().get(1).markdown().contains("## Fake Heading Inside Tildes")
-            && s0.parts().get(1).markdown().contains("Second List In Sec0"),
-            "fenced blocks preserved intact in MARKDOWN");
-
-        // Section 1: no STEPS in section > 0; star-bullet issue parsed
-        HelpDocModel.HelpSection s1 = doc.sections().get(1);
-        check(s1.parts().size() == 2 && s1.parts().get(0).kind() == HelpDocModel.PartKind.MARKDOWN
-            && s1.parts().get(1).kind() == HelpDocModel.PartKind.ISSUES,
-            "sec1 ordered list stays MARKDOWN, star bullet becomes ISSUES");
-        HelpDocModel.IssueItem issue = s1.parts().get(1).issues().get(0);
-        check("acc".equals(issue.statusKind()) && "OEM".equals(issue.vendor())
-            && "Star Bullet".equals(issue.title()) && "works too".equals(issue.bodyMarkdown()),
-            "star bullet issue fields parsed");
-
-        // Section 2: H4 subsection + LEGEND with ☰ and 📎
-        HelpDocModel.HelpSection s2 = doc.sections().get(2);
-        check(List.of("Sub Four").equals(s2.subsections()), "H4 captured in subsections");
-        check(s2.parts().size() == 2 && s2.parts().get(1).kind() == HelpDocModel.PartKind.LEGEND,
-            "legend table parsed after heading");
-        List<HelpDocModel.LegendItem> leg = s2.parts().get(1).legend();
-        check(leg.size() == 2 && "ic_menu".equals(leg.get(0).iconName()) && "Menu".equals(leg.get(0).title())
-            && "open drawer".equals(leg.get(0).description()) && "ic_paperclip".equals(leg.get(1).iconName())
-            && "Attach".equals(leg.get(1).title()) && "pick file".equals(leg.get(1).description()),
-            "legend splits both fullwidth and ASCII colons");
-    }
-
-    private static void testHelpActiveSectionFilterAndFind() {
-        // activeSectionIndex boundary cases
-        check(HelpDocModel.activeSectionIndex(0, null) == -1, "null tops -> -1");
-        check(HelpDocModel.activeSectionIndex(0, new int[0]) == -1, "empty tops -> -1");
-        int[] tops = new int[] { 100, 350, 700, 1200 };
-        check(HelpDocModel.activeSectionIndex(0, tops) == 0, "top scroll before first section -> 0");
-        check(HelpDocModel.activeSectionIndex(100, tops) == 0, "exact first boundary -> 0");
-        check(HelpDocModel.activeSectionIndex(349, tops) == 0, "just before second boundary -> 0");
-        check(HelpDocModel.activeSectionIndex(350, tops) == 1, "exact second boundary -> 1");
-        check(HelpDocModel.activeSectionIndex(520, tops) == 1, "mid scroll -> 1");
-        check(HelpDocModel.activeSectionIndex(310, tops, 40, false) == 1, "thresholdPx shifts exact boundary");
-        check(HelpDocModel.activeSectionIndex(350, tops, -50, false) == 1, "negative threshold clamped to 0");
-        check(HelpDocModel.activeSectionIndex(1500, tops) == 3, "past last boundary -> last index");
-        check(HelpDocModel.activeSectionIndex(0, tops, 0, true) == 3, "atBottom=true -> last index even at scrollY=0");
-
-        HelpDocModel.HelpDoc doc = HelpDocModel.parse(
-            "# Doc\n\n## Alpha Guide\nContains Shizuku tip.\n\n## Beta Notes\nMentions DroidHand.\n\n## Beta Notes\nDuplicate title.\n");
-
-        // filterSections
-        check(HelpDocModel.filterSections(null, "a").isEmpty(), "filterSections(null) -> empty");
-        check(HelpDocModel.filterSections(doc, "").size() == 3, "blank query returns all sections");
-        check(HelpDocModel.filterSections(doc, "  SHIZUKU ").size() == 1
-            && "h0".equals(HelpDocModel.filterSections(doc, "shizuku").get(0).id()),
-            "filterSections matches body text case-insensitively");
-        check(HelpDocModel.filterSections(doc, "beta").size() == 2, "filterSections matches title");
-        check(HelpDocModel.filterSections(doc, "nonexistent").isEmpty(), "filterSections no match -> empty");
-
-        // findSectionIndex
-        List<HelpDocModel.HelpSection> secs = doc.sections();
-        check(HelpDocModel.findSectionIndex(secs, "h1") == 1, "findSectionIndex by id");
-        check(HelpDocModel.findSectionIndex(secs, "#H2") == 2, "findSectionIndex by #ID case-insensitive");
-        check(HelpDocModel.findSectionIndex(secs, "#beta-notes-2") == 2, "findSectionIndex by deduplicated #slug");
-        check(HelpDocModel.findSectionIndex(secs, "alpha-guide") == 0, "findSectionIndex by slug");
-        check(HelpDocModel.findSectionIndex(secs, "Alpha Guide") == 0, "findSectionIndex by title");
-        check(HelpDocModel.findSectionIndex(secs, "missing") == -1, "findSectionIndex missing -> -1");
-        check(HelpDocModel.findSectionIndex(secs, "   ") == -1, "findSectionIndex blank -> -1");
-        check(HelpDocModel.findSectionIndex(null, "h0") == -1, "findSectionIndex null list -> -1");
-
-        // Community metadata & FeedbackNudgePolicy
-        check("1137344968".equals(HelpDocModel.COMMUNITY_QQ), "COMMUNITY_QQ points to HachiNeo group");
-        check(HelpDocModel.COMMUNITY_CHECKIN.endsWith("/discussions/6"), "COMMUNITY_CHECKIN points to #6");
+    private static void testFeedbackNudgePolicy() {
         check(FeedbackNudgePolicy.isCompletedRunEvent("run_end", false), "run_end non-aborted counts");
         check(FeedbackNudgePolicy.isCompletedRunEvent("done", false), "done non-aborted counts");
         check(!FeedbackNudgePolicy.isCompletedRunEvent("run_end", true), "aborted run does not count");
@@ -789,138 +535,7 @@ public final class CenterPagesWave2Test {
         check(FeedbackNudgePolicy.shouldShow(3, false, false, false, false, false, false, false), "shown when idle at 3 turns");
     }
 
-    // ── 3. ChangelogModels ────────────────────────────────────────────────
-
-    private static void testChangelogRealDocs() throws Exception {
-        String fallbackZh = "[{\"v\":\"0.2.17\",\"date\":\"2026-12-11\",\"pre\":1,\"md\":\"预发布说明。\"},"
-            + "{\"v\":\"0.2.16\",\"date\":\"2026-12-11\",\"md\":\"正式版说明。\"}]";
-        String fallbackEn = "[{\"v\":\"0.2.17\",\"date\":\"2026-12-11\",\"pre\":1,\"md\":\"Prerelease notes.\"},"
-            + "{\"v\":\"0.2.16\",\"date\":\"2026-12-11\",\"md\":\"Stable release notes.\"}]";
-
-        String zhRaw = readRepoFileOrFallback("gateway/web/changelog/zh.json", fallbackZh);
-        String enRaw = readRepoFileOrFallback("gateway/web/changelog/en.json", fallbackEn);
-
-        List<ChangelogModels.ReleaseEntry> zh = ChangelogModels.parseJsonOrThrow(zhRaw);
-        List<ChangelogModels.ReleaseEntry> en = ChangelogModels.parseJson(enRaw);
-        check(!zh.isEmpty() && zh.size() == en.size(),
-            "real changelog zh/en parsed with equal count (" + zh.size() + ")");
-
-        for (int i = 0; i < zh.size(); i++) {
-            ChangelogModels.ReleaseEntry z = zh.get(i);
-            ChangelogModels.ReleaseEntry e = en.get(i);
-            check(!z.version().isEmpty() && !z.version().startsWith("v") && !z.date().isEmpty()
-                && !z.summary().isEmpty() && !z.markdown().isEmpty(),
-                "zh entry " + i + " fields valid");
-            check(z.version().equals(e.version()), "zh/en entry " + i + " version aligned: " + z.version());
-            check(("v" + z.version()).equals(z.displayVersion()) && z.version().equals(z.stableKey()),
-                "displayVersion & stableKey for " + z.version());
-        }
-
-        int idxLatest = ChangelogModels.findVersionIndex(zh, "v" + zh.get(0).version());
-        int idx17 = ChangelogModels.findVersionIndex(zh, "v0.2.17");
-        int idx16 = ChangelogModels.findVersionIndex(en, "0.2.16+gitsha");
-        check(idxLatest == 0 && zh.get(0).prerelease() == en.get(0).prerelease(),
-            "latest changelog entry found with v-prefix and zh/en prerelease aligned");
-        check(idx17 >= 0, "0.2.17 found with v-prefix");
-        check(idx16 >= 0 && !en.get(idx16).prerelease(), "0.2.16 found and not prerelease");
-    }
-
-    private static void testChangelogSyntheticMalformedAndFallbacks() {
-        check("zh".equals(ChangelogModels.pickDocLang("zh-CN"))
-            && "en".equals(ChangelogModels.pickDocLang("zh-Hant")), "ChangelogModels.pickDocLang delegates");
-        check("app/web/changelog/zh.json".equals(ChangelogModels.changelogAssetPath("zh"))
-            && "app/web/changelog/en.json".equals(ChangelogModels.changelogAssetPath("fr")),
-            "changelogAssetPath");
-
-        // Tolerant parseJson on malformed inputs
-        check(ChangelogModels.parseJson(null).isEmpty(), "parseJson(null) -> empty");
-        check(ChangelogModels.parseJson("   ").isEmpty(), "parseJson(blank) -> empty");
-        check(ChangelogModels.parseJson("{}").isEmpty(), "parseJson(object) -> empty");
-        check(ChangelogModels.parseJson("[{\"v\":\"1.0\"").isEmpty(), "parseJson(truncated) -> empty");
-
-        // Strict parseJsonOrThrow rejects invalid inputs
-        checkThrowsIae(() -> ChangelogModels.parseJsonOrThrow(null), "parseJsonOrThrow(null)");
-        checkThrowsIae(() -> ChangelogModels.parseJsonOrThrow(""), "parseJsonOrThrow(empty)");
-        checkThrowsIae(() -> ChangelogModels.parseJsonOrThrow("{\"v\":\"1.0\"}"), "parseJsonOrThrow(non-array)");
-        checkThrowsIae(() -> ChangelogModels.parseJsonOrThrow("not-json"), "parseJsonOrThrow(bad json)");
-
-        // BOM + fallback keys (version, body, items, boolean pre, skipped empty objects, summary extraction)
-        String synthetic = "\uFEFF["
-            + "{},"
-            + "{\"v\":\"\",\"md\":\"\"},"
-            + "{\"version\":\"V1.2.3-rc1\",\"date\":\" 2026-12-01 \",\"pre\":true,\"title\":\"Big Release\","
-            + "  \"body\":\"Details body\"},"
-            + "{\"v\":\"1.2.2+build9\",\"date\":\"2026-11-20\",\"pre\":0,"
-            + "  \"md\":\"## Heading\\n> quote\\n\\nFirst paragraph line 1\\nline 2\\n```\\ncode\\n```\\n\\nSecond para\"},"
-            + "{\"v\":\"1.2.1\",\"date\":\"2026-11-10\",\"items\":[\"Alpha item\",\"   \",\"Beta item\"]},"
-            + "{\"date\":\"2026-11-01\",\"md\":\"Unversioned hotfix note\"}"
-            + "]";
-
-        List<ChangelogModels.ReleaseEntry> list = ChangelogModels.parseJsonOrThrow(synthetic);
-        check(list.size() == 4, "empty objects skipped, 4 valid synthetic entries parsed");
-
-        ChangelogModels.ReleaseEntry e0 = list.get(0);
-        check("1.2.3-rc1".equals(e0.version()) && "2026-12-01".equals(e0.date()) && e0.prerelease()
-            && "Big Release".equals(e0.title()) && "Big Release".equals(e0.summary())
-            && "Details body".equals(e0.markdown()),
-            "fallback version preserves prerelease tag / body / boolean pre / explicit title summary");
-
-        ChangelogModels.ReleaseEntry e1 = list.get(1);
-        check("1.2.2".equals(e1.version()) && !e1.prerelease()
-            && "First paragraph line 1 line 2".equals(e1.summary()),
-            "extractSummary skips headings/quotes/fences and joins first paragraph");
-
-        ChangelogModels.ReleaseEntry e2 = list.get(2);
-        check("- Alpha item\n- Beta item".equals(e2.markdown()) && "- Alpha item - Beta item".equals(e2.summary()),
-            "items array converted to markdown bullets");
-
-        ChangelogModels.ReleaseEntry e3 = list.get(3);
-        check(e3.version().isEmpty() && e3.displayVersion().isEmpty()
-            && e3.stableKey().startsWith("2026-11-01#"),
-            "unversioned entry stableKey fallback and empty displayVersion");
-    }
-
-    private static void testChangelogVersionNormalizationFilterAndFind() {
-        check("0.2.17".equals(ChangelogModels.normalizeVersion("v0.2.17")), "normalize v0.2.17");
-        check("0.2.17".equals(ChangelogModels.normalizeVersion("0.2.17+abc")), "normalize 0.2.17+abc");
-        check("0.2.17-beta1".equals(ChangelogModels.normalizeVersion("V0.2.17-beta1")), "normalize preserves -beta1");
-        check("0.2.17".equals(ChangelogModels.normalizeVersion("0.2.17 (36)")), "normalize 0.2.17 (36)");
-        check("1.0.0".equals(ChangelogModels.normalizeVersion("  v 1.0.0\tdev ")), "normalize spaced v + tab suffix");
-        check("".equals(ChangelogModels.normalizeVersion(null)), "normalize null -> empty");
-        check("".equals(ChangelogModels.normalizeVersion("   ")), "normalize blank -> empty");
-
-        check(ChangelogModels.isCurrentVersion("0.2.17", "v0.2.17+sha999"), "isCurrentVersion matches with v & +meta");
-        check(ChangelogModels.isCurrentVersion("V0.2.17-beta1", "0.2.17-beta1 (36)"), "isCurrentVersion exact prerelease match");
-        check(!ChangelogModels.isCurrentVersion("V0.2.17-beta1", "0.2.17-beta2"), "isCurrentVersion rejects different prerelease");
-        check(!ChangelogModels.isCurrentVersion("V0.2.17-beta1", "0.2.17 (36)"), "isCurrentVersion does not conflate prerelease with stable");
-        check(!ChangelogModels.isCurrentVersion("0.2.16", "0.2.17"), "isCurrentVersion rejects different version");
-        check(!ChangelogModels.isCurrentVersion("", ""), "isCurrentVersion rejects empty versions");
-        check(!ChangelogModels.isCurrentVersion(null, "0.2.17"), "isCurrentVersion rejects null");
-
-        List<ChangelogModels.ReleaseEntry> entries = new ArrayList<>(ChangelogModels.parseJsonOrThrow(
-            "[{\"v\":\"0.2.17\",\"date\":\"2026-12-11\",\"title\":\"Pagination\",\"md\":\"Tool pagination\"},"
-            + "{\"v\":\"0.2.16\",\"date\":\"2026-12-10\",\"md\":\"Native 144Hz cutover\"}]"));
-        // Add a manually constructed entry with empty searchText to verify lazy fallback matching
-        entries.add(new ChangelogModels.ReleaseEntry("0.2.15", "2026-12-09", false, "", "OpenAI Bridge", "Body", ""));
-
-        check(ChangelogModels.filterEntries(null, "0.2").isEmpty(), "filterEntries(null) -> empty");
-        check(ChangelogModels.filterEntries(entries, "  ").size() == 3, "blank query returns copy of all");
-        check(ChangelogModels.filterEntries(entries, "v0.2.17").size() == 1, "filterEntries matches v-prefixed version");
-        check(ChangelogModels.filterEntries(entries, "2026-12-10").size() == 1, "filterEntries matches date");
-        check(ChangelogModels.filterEntries(entries, "144HZ").size() == 1, "filterEntries matches markdown case-insensitively");
-        check(ChangelogModels.filterEntries(entries, "openai").size() == 1,
-            "filterEntries falls back when searchText is empty");
-        check(ChangelogModels.filterEntries(entries, "missing-xyz").isEmpty(), "filterEntries no match -> empty");
-
-        check(ChangelogModels.findVersionIndex(entries, "v0.2.17") == 0, "findVersionIndex 0.2.17");
-        check(ChangelogModels.findVersionIndex(entries, "V0.2.16 (36)") == 1, "findVersionIndex 0.2.16 normalized");
-        check(ChangelogModels.findVersionIndex(entries, "0.2.15+abc") == 2, "findVersionIndex 0.2.15 normalized");
-        check(ChangelogModels.findVersionIndex(entries, "0.9.9") == -1, "findVersionIndex missing -> -1");
-        check(ChangelogModels.findVersionIndex(entries, "") == -1, "findVersionIndex empty -> -1");
-        check(ChangelogModels.findVersionIndex(null, "0.2.17") == -1, "findVersionIndex null -> -1");
-    }
-
-    // ── 4. SessionsPageLogic ──────────────────────────────────────────────
+    // ── 3. SessionsPageLogic ──────────────────────────────────────────────
 
     private static void testSessionsFoldPersistence() {
         check("cc.sessFold".equals(SessionsPageLogic.FOLD_PREF_KEY)
@@ -1073,7 +688,6 @@ public final class CenterPagesWave2Test {
         SessionSummary sMiscIntr = new SessionSummary("s-misc-intr", "Misc interrupted", todayTs, 0L, true, 2, "");
 
         List<SessionSummary> base = List.of(sPin, sToday, sOldActive, sOldHidden, sMiscFree, sMiscRun, sMiscBg, sMiscIntr);
-        Set<String> schedSids = Set.of("s-today");
 
         LiveStatusModels.BgTaskInfo bg = new LiveStatusModels.BgTaskInfo("b1", "sh", "srv", "", 0L, nowMs, nowMs, 0L, false);
         LiveStatusModels.LiveSnapshot snap = new LiveStatusModels.LiveSnapshot(
@@ -1086,40 +700,37 @@ public final class CenterPagesWave2Test {
         SessionsPageLogic.LiveSets live = SessionsPageLogic.LiveSets.fromSnapshot(snap);
 
         // Filter chip resolution
-        SessionsPageLogic.FilterResolution frAll = SessionsPageLogic.resolveFilters(base, "p:unused", live, projects, schedSids);
+        SessionsPageLogic.FilterResolution frAll = SessionsPageLogic.resolveFilters(base, "p:unused", live, projects);
         check("all".equals(frAll.effectiveFilter()), "requested empty project chip falls back to all");
         List<String> chipIds = frAll.chips().stream().map(SessionsPageLogic.ChipOption::id).toList();
-        check(List.of("all", "live", "pin", "none", "p:app", "sched").equals(chipIds),
+        check(List.of("all", "live", "pin", "none", "p:app").equals(chipIds),
             "only populated filter chips emitted, got " + chipIds);
         SessionsPageLogic.ChipOption projChip = frAll.chips().stream().filter(c -> "p:app".equals(c.id())).findFirst().orElseThrow();
         check("MainApp".equals(projChip.label()) && projChip.literalLabel(), "project chip uses literalLabel=true");
 
         // Each filter kind honors requestedFilter
-        for (String flt : List.of("live", "pin", "none", "p:app", "sched")) {
-            check(flt.equals(SessionsPageLogic.resolveFilters(base, flt, live, projects, schedSids).effectiveFilter()),
+        for (String flt : List.of("live", "pin", "none", "p:app")) {
+            check(flt.equals(SessionsPageLogic.resolveFilters(base, flt, live, projects).effectiveFilter()),
                 "resolveFilters keeps valid requestedFilter: " + flt);
         }
-        check(SessionsPageLogic.matchesFilter(sMiscRun, "live", live, projects, schedSids)
-            && SessionsPageLogic.matchesFilter(sMiscBg, "live", live, projects, schedSids)
-            && !SessionsPageLogic.matchesFilter(sMiscIntr, "live", live, projects, schedSids),
+        check(SessionsPageLogic.matchesFilter(sMiscRun, "live", live, projects)
+            && SessionsPageLogic.matchesFilter(sMiscBg, "live", live, projects)
+            && !SessionsPageLogic.matchesFilter(sMiscIntr, "live", live, projects),
             "live filter matches running & acpBg, excludes interrupted");
-        check(SessionsPageLogic.matchesFilter(sPin, "pin", live, projects, schedSids)
-            && !SessionsPageLogic.matchesFilter(sToday, "pin", live, projects, schedSids),
+        check(SessionsPageLogic.matchesFilter(sPin, "pin", live, projects)
+            && !SessionsPageLogic.matchesFilter(sToday, "pin", live, projects),
             "pin filter");
-        check(SessionsPageLogic.matchesFilter(sToday, "none", live, projects, schedSids)
-            && !SessionsPageLogic.matchesFilter(sPin, "none", live, projects, schedSids),
+        check(SessionsPageLogic.matchesFilter(sToday, "none", live, projects)
+            && !SessionsPageLogic.matchesFilter(sPin, "none", live, projects),
             "none filter matches sessions outside any project");
-        check(SessionsPageLogic.matchesFilter(sOldActive, "p:app", live, projects, schedSids),
+        check(SessionsPageLogic.matchesFilter(sOldActive, "p:app", live, projects),
             "p:<id> filter matches project subpath");
-        check(SessionsPageLogic.matchesFilter(sToday, "sched", live, projects, schedSids)
-            && !SessionsPageLogic.matchesFilter(sPin, "sched", live, projects, schedSids),
-            "sched filter");
 
         // Build full view: fold pin explicitly, m:* collapsed by default, active session inside folded m:* stays visible
         Map<String, Boolean> foldMap = Map.of("pin", Boolean.TRUE);
         SessionsPageLogic.BuildResult res = SessionsPageLogic.buildSessionView(
             base, base.size(), "", "s-old-active", "all", "", null, 0, "",
-            false, Set.of(), foldMap, snap, projects, schedSids, nowMs, null);
+            false, Set.of(), foldMap, snap, projects, nowMs, null);
 
         check(res.liveCount() == 2, "liveCount counts s-misc-run + s-misc-bg");
         // Folded pin hides s-pin (not active); default-folded m:* shows ONLY s-old-active and hides s-old-hidden
@@ -1128,22 +739,19 @@ public final class CenterPagesWave2Test {
         check(!res.visibleIds().contains("s-old-hidden"), "non-active sibling inside default-folded m:* hidden");
         check(res.visibleIds().contains("s-today"), "unfolded today session visible");
 
-        // Verify active SessionRow metadata (project name/color, active flag, scheduled flag)
+        // Verify active SessionRow metadata (project name/color, active flag)
         SessionsPageLogic.SessionRow activeRow = null;
-        SessionsPageLogic.SessionRow todayRow = null;
         SessionsPageLogic.GroupHeaderRow miscHeader = null;
         for (SessionsPageLogic.Row r : res.rows()) {
             if (r instanceof SessionsPageLogic.SessionRow sr) {
                 if ("s-old-active".equals(sr.summary().id())) activeRow = sr;
-                if ("s-today".equals(sr.summary().id())) todayRow = sr;
             } else if (r instanceof SessionsPageLogic.GroupHeaderRow gh && "misc".equals(gh.key())) {
                 miscHeader = gh;
             }
         }
         check(activeRow != null && activeRow.active() && "MainApp".equals(activeRow.projectName())
-            && "#3366ff".equals(activeRow.projectColor()) && !activeRow.scheduled(),
+            && "#3366ff".equals(activeRow.projectColor()),
             "active row in folded month group carries project metadata");
-        check(todayRow != null && !todayRow.active() && todayRow.scheduled(), "today row marked scheduled");
 
         // Misc bulk-trash eligible IDs skip active runs & acpBg, keep free & interrupted
         check(List.of("s-misc-free", "s-misc-intr").equals(res.clearableMiscIds()),
@@ -1153,7 +761,7 @@ public final class CenterPagesWave2Test {
         // In selecting mode, misc clear button is hidden
         SessionsPageLogic.BuildResult selRes = SessionsPageLogic.buildSessionView(
             base, base.size(), "", "s-old-active", "all", "", null, 0, "",
-            true, Set.of("s-today"), foldMap, snap, projects, schedSids, nowMs, null);
+            true, Set.of("s-today"), foldMap, snap, projects, nowMs, null);
         boolean clearInSel = selRes.rows().stream()
             .anyMatch(r -> r instanceof SessionsPageLogic.GroupHeaderRow gh && "misc".equals(gh.key()) && gh.showClearMisc());
         check(!clearInSel, "misc header hides clear button in selecting mode");
@@ -1163,66 +771,6 @@ public final class CenterPagesWave2Test {
         check(SessionsPageLogic.eligibleMiscIds(List.of(pinnedMisc, sMiscFree, sMiscRun, sMiscBg),
             List.of("s-pm", "s-misc-free", "s-misc-run", "s-misc-bg"), live).equals(List.of("s-misc-free")),
             "eligibleMiscIds excludes pinned, active run, and acpBg");
-    }
-
-    private static void testSessionsPinPreviewAndShortStamp() {
-        long nowMs = fixedMiddayMs(2026, Calendar.DECEMBER, 11);
-        long todayTs = DrawerLogic.localDayBoundaries(nowMs)[0] + 1000L;
-        List<SessionSummary> base = new ArrayList<>();
-        for (int i = 0; i < 10; i++) base.add(new SessionSummary("p" + i, "pin " + i, todayTs - i, 1000L - i, false, 1, ""));
-        base.add(new SessionSummary("t0", "today", todayTs, 0L, false, 1, ""));
-        LiveStatusModels.LiveSnapshot empty = LiveStatusModels.LiveSnapshot.EMPTY;
-
-        // 默认：置顶 10 条只列前 5 条 + 「还有 5 个」；当前会话排在第 8 条时额外保留
-        SessionsPageLogic.BuildResult res = SessionsPageLogic.buildSessionView(base, base.size(), "", "p7", "all", "", null, 0, "",
-            false, Set.of(), Map.of(), empty, List.of(), Set.of(), nowMs, null);
-        List<String> pinShown = res.visibleIds().stream().filter(id -> id.startsWith("p")).toList();
-        check(List.of("p0", "p1", "p2", "p3", "p4", "p7").equals(pinShown), "pin preview keeps first 5 + active: " + pinShown);
-        SessionsPageLogic.ExpandRow ex = res.rows().stream().filter(r -> r instanceof SessionsPageLogic.ExpandRow)
-            .map(r -> (SessionsPageLogic.ExpandRow) r).findFirst().orElse(null);
-        check(ex != null && ex.hidden() == 4 && !ex.expanded() && SessionsListShape.PIN_EXPAND_KEY.equals(ex.toggleKey()),
-            "collapsed pin group emits ExpandRow(hidden=4)");
-        check(res.rows().stream().noneMatch(r -> r instanceof SessionsPageLogic.TipRow), "footer tip row removed");
-
-        // 展开后全列，尾部给「收起」
-        SessionsPageLogic.BuildResult open = SessionsPageLogic.buildSessionView(base, base.size(), "", "", "all", "", null, 0, "",
-            false, Set.of(), Map.of(SessionsListShape.PIN_EXPAND_KEY, Boolean.TRUE), empty, List.of(), Set.of(), nowMs, null);
-        check(open.visibleIds().stream().filter(id -> id.startsWith("p")).count() == 10
-                && open.rows().stream().anyMatch(r -> r instanceof SessionsPageLogic.ExpandRow er && er.expanded() && er.hidden() == 0),
-            "expanded pin group lists all 10 and offers collapse");
-
-        // 多选 / 筛选置顶时不裁剪，全选不会漏
-        SessionsPageLogic.BuildResult sel = SessionsPageLogic.buildSessionView(base, base.size(), "", "", "all", "", null, 0, "",
-            true, Set.of(), Map.of(), empty, List.of(), Set.of(), nowMs, null);
-        SessionsPageLogic.BuildResult pinF = SessionsPageLogic.buildSessionView(base, base.size(), "", "", "pin", "", null, 0, "",
-            false, Set.of(), Map.of(), empty, List.of(), Set.of(), nowMs, null);
-        check(sel.visibleIds().size() == 11 && pinF.visibleIds().size() == 10
-                && sel.rows().stream().noneMatch(r -> r instanceof SessionsPageLogic.ExpandRow)
-                && pinF.rows().stream().noneMatch(r -> r instanceof SessionsPageLogic.ExpandRow),
-            "selecting mode and pin filter never trim");
-        check(SessionsListShape.pinCap("pin", 6, false, false, "all", Map.of()) == SessionsListShape.NO_TRIM
-                && SessionsListShape.pinCap("pin", 7, false, false, "all", Map.of()) == SessionsListShape.PIN_PREVIEW
-                && SessionsListShape.pinCap("pin", 7, true, false, false, "all", Map.of()) == SessionsListShape.NO_TRIM
-                && SessionsListShape.pinCap("pin", 8, true, false, false, "all", Map.of()) == SessionsListShape.PIN_PREVIEW
-                && SessionsListShape.pinCap("today", 50, false, false, "all", Map.of()) == SessionsListShape.NO_TRIM
-                && SessionsListShape.pinCap("pin", 50, true, false, "all", Map.of()) == SessionsListShape.NO_TRIM,
-            "pinCap: <=6 no trim, 7 with active beyond preview no trim, 7+ trims, only pin group, folded no trim");
-        // 7 条置顶且当前会话是第 7 条时，不出现只藏 1 条的「还有 1 个」
-        List<SessionSummary> sevenPins = new ArrayList<>(base.subList(0, 7));
-        SessionsPageLogic.BuildResult noOneMore = SessionsPageLogic.buildSessionView(sevenPins, sevenPins.size(), "", "p6", "all", "", null, 0, "",
-            false, Set.of(), Map.of(), empty, List.of(), Set.of(), nowMs, null);
-        check(noOneMore.visibleIds().size() == 7 && noOneMore.rows().stream().noneMatch(r -> r instanceof SessionsPageLogic.ExpandRow),
-            "7 pinned with active at index 6 shows all 7 instead of hiding 1");
-
-        // 行尾短时间：当天 时:分，今年 月-日，往年 年-月-日
-        Calendar c = Calendar.getInstance(); c.setTimeInMillis(nowMs); c.set(Calendar.HOUR_OF_DAY, 3); c.set(Calendar.MINUTE, 40);
-        check("03:40".equals(SessionsListShape.formatShortStamp(c.getTimeInMillis(), nowMs)), "short stamp today -> HH:mm");
-        c.set(2026, Calendar.MARCH, 2);
-        check("03-02".equals(SessionsListShape.formatShortStamp(c.getTimeInMillis(), nowMs)), "short stamp this year -> MM-dd");
-        c.set(2025, Calendar.JULY, 9);
-        check("2025-07-09".equals(SessionsListShape.formatShortStamp(c.getTimeInMillis(), nowMs)), "short stamp older -> yyyy-MM-dd");
-        check("—".equals(SessionsListShape.formatShortStamp(0L, nowMs)) && "2025-07-09 03:40".equals(SessionsListShape.formatStamp(c.getTimeInMillis(), nowMs)),
-            "short stamp zero -> dash; full stamp keeps year for older");
     }
 
     private static void testSessionsPaginationSearchAndSelectionPruning() {
@@ -1242,7 +790,7 @@ public final class CenterPagesWave2Test {
         );
         SessionsPageLogic.BuildResult paged = SessionsPageLogic.buildSessionView(
             base, 320, "net glitch", "", "all", "", null, 0, "",
-            false, Set.of(), Map.of(), snap, List.of(), Set.of(), nowMs, null);
+            false, Set.of(), Map.of(), snap, List.of(), nowMs, null);
         check(paged.shownTotal() == 4 && paged.totalCount() == 321 && paged.remaining() == 317,
             "pagination totals account for merged unsaved live run");
         check(paged.rows().get(0) instanceof SessionsPageLogic.BannerRow br && "sess-stale".equals(br.id()),
@@ -1256,7 +804,7 @@ public final class CenterPagesWave2Test {
         // Remaining < 150 -> nextStep == remaining
         SessionsPageLogic.BuildResult tailPage = SessionsPageLogic.buildSessionView(
             base, 45, "", "", "all", "", null, 0, "",
-            false, Set.of(), Map.of(), LiveStatusModels.LiveSnapshot.EMPTY, List.of(), Set.of(), nowMs, null);
+            false, Set.of(), Map.of(), LiveStatusModels.LiveSnapshot.EMPTY, List.of(), nowMs, null);
         SessionsPageLogic.LoadMoreRow lmTail = tailPage.rows().stream()
             .filter(r -> r instanceof SessionsPageLogic.LoadMoreRow)
             .map(r -> (SessionsPageLogic.LoadMoreRow) r).findFirst().orElse(null);
@@ -1266,13 +814,13 @@ public final class CenterPagesWave2Test {
         // Empty list with/without load error
         SessionsPageLogic.BuildResult emptyErr = SessionsPageLogic.buildSessionView(
             List.of(), 0, "timeout", "", "all", "", null, 0, "",
-            false, Set.of(), Map.of(), null, List.of(), Set.of(), nowMs, null);
+            false, Set.of(), Map.of(), null, List.of(), nowMs, null);
         check(emptyErr.rows().size() == 1 && emptyErr.rows().get(0) instanceof SessionsPageLogic.BannerRow bErr
             && "sess-err".equals(bErr.id()) && "retry-sessions".equals(bErr.actionKey()),
             "empty list with loadErr emits sess-err banner");
         SessionsPageLogic.BuildResult emptyOk = SessionsPageLogic.buildSessionView(
             List.of(), 0, "", "", "all", "", null, 0, "",
-            false, Set.of(), Map.of(), null, List.of(), Set.of(), nowMs, null);
+            false, Set.of(), Map.of(), null, List.of(), nowMs, null);
         check(emptyOk.rows().size() == 1 && emptyOk.rows().get(0) instanceof SessionsPageLogic.EmptyRow er
             && "sess-empty".equals(er.id()),
             "empty list without error emits sess-empty row");
@@ -1280,7 +828,7 @@ public final class CenterPagesWave2Test {
         // Search local title fallback while searchHits == null (with active pin filter)
         SessionsPageLogic.BuildResult localSearch = SessionsPageLogic.buildSessionView(
             base, 3, "", "", "pin", "alpha", null, 0, "",
-            true, Set.of("s1", "s3"), Map.of(), null, List.of(), Set.of(), nowMs, null);
+            true, Set.of("s1", "s3"), Map.of(), null, List.of(), nowMs, null);
         check(localSearch.rows().get(0) instanceof SessionsPageLogic.BannerRow bSearch && "searching".equals(bSearch.id()),
             "pending search emits searching info banner");
         check(List.of("s1").equals(localSearch.visibleIds()),
@@ -1293,7 +841,7 @@ public final class CenterPagesWave2Test {
         );
         SessionsPageLogic.BuildResult hitPin = SessionsPageLogic.buildSessionView(
             base, 3, "", "s1", "pin", "alpha", hits, 12, "",
-            true, Set.of("s1", "s2"), Map.of(), null, List.of(), Set.of(), nowMs, null);
+            true, Set.of("s1", "s2"), Map.of(), null, List.of(), nowMs, null);
         check(List.of("s1").equals(hitPin.visibleIds()),
             "server search uses baseSessions byId so pinned s1 passes pin filter even if hit.pinned==0");
         SessionsPageLogic.SessionRow hitRow = (SessionsPageLogic.SessionRow) hitPin.rows().get(0);
@@ -1306,7 +854,7 @@ public final class CenterPagesWave2Test {
         // Search empty & search error
         SessionsPageLogic.BuildResult hitNone = SessionsPageLogic.buildSessionView(
             base, 3, "", "", "all", "zzz", List.of(), 0, "500",
-            false, Set.of(), Map.of(), null, List.of(), Set.of(), nowMs, null);
+            false, Set.of(), Map.of(), null, List.of(), nowMs, null);
         check(hitNone.rows().size() == 2
             && hitNone.rows().get(0) instanceof SessionsPageLogic.BannerRow se && "search-err".equals(se.id())
             && hitNone.rows().get(1) instanceof SessionsPageLogic.EmptyRow sn && "search-none".equals(sn.id()),
@@ -1371,10 +919,6 @@ public final class CenterPagesWave2Test {
             "trash rows include banner + restoring state + stableId");
 
         // Pure utility helpers
-        check(Set.of("s1", "s2").equals(SessionsPageLogic.parseSchedSids("{\"sids\":[\"s1\",\"s2\",\"\"]}")),
-            "parseSchedSids valid");
-        check(SessionsPageLogic.parseSchedSids("{bad").isEmpty() && SessionsPageLogic.parseSchedSids("").isEmpty(),
-            "parseSchedSids malformed/empty -> empty");
         check("".equals(SessionsPageLogic.formatSize(0L)) && "512 B".equals(SessionsPageLogic.formatSize(512L))
             && "1.5 KB".equals(SessionsPageLogic.formatSize(1536L))
             && "2.0 MB".equals(SessionsPageLogic.formatSize(2L * 1048576L)),

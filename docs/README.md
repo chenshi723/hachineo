@@ -42,8 +42,8 @@
 | [参与贡献（中文）](../CONTRIBUTING.zh-CN.md) · [Contributing (EN)](../CONTRIBUTING.md) | 开发环境、四关测试矩阵与 PR 提交要求 |
 | [仓库总工程宪法（RULES）](../RULES.md) | 全仓唯一权威工程宪法根入口、分层规范索引、通用铁律与必过交付门禁 |
 | [原生演进长期工程宪法（RULES-NATIVE）](../RULES-NATIVE.md) | `android/java/ha/chi/neo/ui/**` 15 子包无环依赖矩阵、行数红线与 144 Hz 硬约束 |
-| [后端演进长期工程宪法（RULES-GATEWAY）](../RULES-GATEWAY.md) | 网关 4 层 + `workers`/`entrypoints` 单向依赖矩阵、7 个启动装配端口、状态唯一写者台账与 `gw-lint` 门禁红线 |
-| [界面多语言协作指南（i18n）](../i18n/README.md) | 网关 / D 类工具与 Android 原生双轨 10 语种词典编译与校对流程 |
+| [后端演进长期工程宪法（RULES-GATEWAY）](../RULES-GATEWAY.md) | 网关 4 层 + `workers`/`entrypoints` 单向依赖矩阵、8 个启动装配端口、状态唯一写者台账与 `gw-lint` 门禁红线 |
+| [界面多语言协作指南（i18n）](../i18n/README.md) | 网关 / D 类工具与 Android 原生双轨中英（及社区扩展多语言）词典编译与校对流程 |
 | [安全策略（SECURITY）](../SECURITY.md) | 漏洞披露渠道、威胁模型与安全响应边界 |
 | [隐私说明（中文）](../PRIVACY.zh-CN.md) · [Privacy (EN)](../PRIVACY.md) | 本地数据处理、网络访问清单与诊断包脱敏范围 |
 
@@ -98,8 +98,8 @@ Welcome to the **HachiNeo (`ha.chi.neo`)** documentation hub, organized for four
 | [Contributing](../CONTRIBUTING.md) · [参与贡献](../CONTRIBUTING.zh-CN.md) | Development setup, 4-gate verification matrix, and PR expectations |
 | [Root Engineering Constitution (`RULES.md`)](../RULES.md) | Unified root engineering constitution entry, authority hierarchy, universal laws, and required delivery gates |
 | [Native Engineering Constitution (`RULES-NATIVE.md`)](../RULES-NATIVE.md) | 15-subpackage acyclic dependency matrix, file-size ceilings, and 144 Hz guardrails for native UI |
-| [Gateway Engineering Constitution (`RULES-GATEWAY.md`)](../RULES-GATEWAY.md) | 4-layer + `workers`/`entrypoints` directional dependency matrix, 7 startup wiring ports, state-owner ledger, and `gw-lint` guardrails |
-| [UI Translations Guide (`i18n/README.md`)](../i18n/README.md) | Dual-track 10-language translation workflow for Gateway/D-class Web tools and Android Native |
+| [Gateway Engineering Constitution (`RULES-GATEWAY.md`)](../RULES-GATEWAY.md) | 4-layer + `workers`/`entrypoints` directional dependency matrix, 8 startup wiring ports, state-owner ledger, and `gw-lint` guardrails |
+| [UI Translations Guide (`i18n/README.md`)](../i18n/README.md) | Dual-track Chinese/English (and community-extensible) translation workflow for Gateway/D-class Web tools and Android Native |
 | [Security Policy (`SECURITY.md`)](../SECURITY.md) | Vulnerability reporting, threat model, and security boundaries |
 | [Privacy Policy](../PRIVACY.md) · [隐私说明](../PRIVACY.zh-CN.md) | Local-only data boundaries, network endpoints, and diagnostic scrubbing |
 

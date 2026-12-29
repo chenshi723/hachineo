@@ -1,6 +1,7 @@
 package ha.chi.neo.ui.shell;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -14,6 +15,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import ha.chi.neo.NativeHostBridge;
+import ha.chi.neo.ui.model.SettingsGeneralModels;
+import ha.chi.neo.ui.model.UiPrefsCodec;
+import ha.chi.neo.ui.net.DevBridgeClient;
 import ha.chi.neo.ui.theme.AccentAdjuster;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
@@ -24,11 +28,17 @@ import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemePalettes;
 import ha.chi.neo.ui.theme.ThemePrefs;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
+import ha.chi.neo.ui.theme.UiPrefsStore;
 
 import android.widget.ImageView;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -175,9 +185,15 @@ final class NativeThemeSegHelper {
         }
     }
 
-    static final String[] ACCENT_PRESETS = {
-        "", "#4285f4", "#0f8b8d", "#2f8a4c", "#b7791f", "#d9622b", "#d23a2f", "#c2408a", "#7a4fd0"
-    };
+    static final String[] ACCENT_PRESETS = buildAccentPresets();
+
+    private static String[] buildAccentPresets() {
+        List<SettingsGeneralModels.AccentPreset> src = SettingsGeneralModels.ACCENT_PRESETS;
+        String[] out = new String[src.size() + 1];
+        out[0] = "";
+        for (int i = 0; i < src.size(); i++) out[i + 1] = src.get(i).hex();
+        return out;
+    }
 
     record AccentDot(String hex, ImageView view, GradientDrawable bg) {}
 
@@ -202,7 +218,7 @@ final class NativeThemeSegHelper {
             iv.setClickable(true);
             iv.setFocusable(true);
             iv.setStateListAnimator(null);
-            iv.setContentDescription(hex.isEmpty() ? NativeHostBridge.t("默认") : hex);
+            iv.setContentDescription(hex.isEmpty() ? UiCopy.defaultLabel() : hex);
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
             iv.setBackground(bg);
@@ -234,13 +250,36 @@ final class NativeThemeSegHelper {
             d.bg().setColor(fill);
             d.bg().setStroke(active ? strokeActive : strokeNormal, active ? t.fg : normalRing);
             if (active) {
-                int chkColor = ThemeTokens.contrastRatio(0xFFFFFFFF, fill) >= ThemeTokens.contrastRatio(0xFF141414, fill)
-                    ? 0xFFFFFFFF : 0xFF141414;
-                d.view().setImageDrawable(ThemeIcons.get(act, "ic_check", chkColor));
+                d.view().setImageDrawable(ThemeIcons.get(act, "ic_check", AccentAdjuster.contrastInk(fill)));
             } else {
                 d.view().setImageDrawable(null);
             }
         }
+    }
+
+    private static final ExecutorService ACCENT_SYNC_IO = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "native-accent-sync");
+        t.setDaemon(true);
+        return t;
+    });
+
+    static Map<String, Object> buildAccentUiPatch(String hex) {
+        String norm = AccentAdjuster.normalizeHex6(hex);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("accent", norm.isEmpty() ? null : norm);
+        return payload;
+    }
+
+    /** 同步原生外观选择器改过的强调色到 surfacePrefs("cc.ui") 与网关 /api/ui，防止冷启动 uiSync() 回滚。 */
+    static void syncAccentAsync(Context ctx, String hex) {
+        if (ctx == null) return;
+        Context app = ctx.getApplicationContext();
+        Context reqCtx = app != null ? app : ctx;
+        String norm = AccentAdjuster.normalizeHex6(hex);
+        String merged = UiPrefsCodec.mergeUiJsonWithAccent(UiPrefsStore.getUiJson(reqCtx), norm);
+        UiPrefsStore.putString(reqCtx, "cc.ui", merged);
+        Map<String, Object> payload = buildAccentUiPatch(norm);
+        ACCENT_SYNC_IO.execute(() -> DevBridgeClient.postJsonWithAutoRefresh(reqCtx, "/api/ui", payload, 8000));
     }
 
     private static Typeface mediumOrBold(Typeface base) {

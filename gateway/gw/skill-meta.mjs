@@ -20,10 +20,6 @@ export function resolveSkillRoots(engine = getEngineName(), homeDir = CFG.home) 
     ...(spec.toggleable ? { toggleable: true } : {}),
     ...(spec.requireMeta ? { requireMeta: true } : {}),
   }));
-  if (!prof.isCodex) {
-    const codexDir = codexSkillsDir(baseHome);
-    if (codexDir) extra.push({ dir: codexDir, rel: ".codex/skills", source: "codex" });
-  }
   return {
     engine: prof.engine,
     primary,

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 原生中栏管理整页（9 页）对主控外壳的反向回调门面。
+ * 原生中栏管理整页（5 页）对主控外壳的反向回调门面。
  * 由 ui/shell/NativeCenterPageHost 实现，严禁 ui/pages 直接依赖 ui/shell、ui/files 或 ui/web。
  */
 public interface CenterPageHost {
@@ -27,7 +27,7 @@ public interface CenterPageHost {
     /** 左栏已缓存的会话摘要列表（仅供首帧快速占位，各页按需拉取最新接口）。 */
     default List<SessionSummary> cachedSessions() { return List.of(); }
 
-    /** 当前应用版本名（供 changelog 标注当前版本，空则由页面自查）。 */
+    /** 当前应用版本名（空则由页面自查）。 */
     default String appVersion() { return ""; }
 
     /** 更新原生顶栏标题与副标题（进入整页或切入二级详情时调用）。 */

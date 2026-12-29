@@ -22,10 +22,10 @@ import { privateRoots, zoneOf } from "./pathguard.mjs";
 function normalizeToolCategory(name, kind = "") {
   const n = String(name || "").trim().toLowerCase();
   const k = String(kind || "").trim().toLowerCase();
-  if (n === "bash" || n === "commandexecution" || n === "exec_command" || n === "shell" || n === "shell_command" || k === "execute") return "bash";
-  if (n === "applypatch" || n === "apply_patch" || n === "filechange" || n === "edit" || n === "write" || k === "edit" || k === "write") return "edit";
-  if (n === "websearch" || n === "web_search") return "websearch";
-  if (n === "read" || n === "imageview" || n === "read_file" || k === "read") return "read";
+  if (n === "bash" || n === "commandexecution" || n === "exec_command" || n === "shell" || n === "shell_command" || n === "run_command" || n === "run_shell" || k === "execute") return "bash";
+  if (n === "applypatch" || n === "apply_patch" || n === "filechange" || n === "edit" || n === "write" || n === "multiedit" || n === "notebookedit" || n === "edit_file" || n === "write_file" || n === "replace_file_content" || n === "multi_replace_file_content" || k === "edit" || k === "write") return "edit";
+  if (n === "websearch" || n === "web_search" || n === "search_web") return "websearch";
+  if (n === "read" || n === "imageview" || n === "view_image" || n === "read_file" || k === "read") return "read";
   if (n === "grep" || n === "grep_search" || n === "rg") return "grep";
   if (n === "mcp" || (!n && k === "mcp")) return "mcp";
   return n || k || "unknown";

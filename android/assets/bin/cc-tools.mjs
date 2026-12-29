@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const CMD_RE = /^[A-Za-z0-9._+-]{1,64}$/;
 const INTENT_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-const MAX_JSON_BYTES = 512 * 1024;
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const VALID_PROVIDER_STATES = new Set(["missing", "disabled", "installed", "incompatible", "unknown"]);
 const VALID_CAP_STATES = new Set(["verified", "failed", "unknown"]);
 
@@ -49,10 +49,9 @@ function loadPublishedSnapshot() {
     return j && j.schema === 1 ? { data: j, file: explicit } : { data: null, file: null };
   }
   const home = process.env.HOME || process.env.CCAPP_HOME || "";
-  const candidates = [
-    home ? path.join(home, ".hachineo", "tool-snapshot.json") : "",
-    home ? path.join(home, ".codnexture", "tool-snapshot.json") : "",
-  ].filter(Boolean);
+  const isCodex = String(process.env.APP_ENGINE || process.env.CCAPP_ENGINE || "").trim().toLowerCase() === "codex";
+  const orderedDirs = isCodex ? [".codnexture", ".hachineo"] : [".hachineo", ".codnexture"];
+  const candidates = orderedDirs.map((d) => (home ? path.join(home, d, "tool-snapshot.json") : "")).filter(Boolean);
   for (const fp of candidates) {
     const j = readJsonBounded(fp);
     if (j && j.schema === 1) return { data: j, file: fp };
@@ -112,18 +111,26 @@ function mergeCommandInfo(cmd, staticDict, snap) {
   for (const p of snapProvs) byKey.set(`${p.kind}:${p.id}`, p);
   const providers = [...byKey.values()];
 
-  // 归属核验：若命中的具体 PATH 文件属于已停用来源，或所有已知来源仅剩 disabled/missing（如 targetSdk 36 loader-bin 包装入口），不得按可用上报
+  // 归属核验：若命中的具体 PATH 文件属于已停用来源，或所有已知来源仅剩 disabled/missing（如 targetSdk 36 loader-bin 包装入口），不得按可用上报；
+  // 若工具快照输入不完整（例如存在无法读取的组件记录），不得把无归属的 PATH 命中当作已确认可用。
   let resolvedOwnerDisabled = false;
+  let resolvedOwnerInstalled = false;
   if (pathCheck.resolvedPath && providers.length) {
     const matched = providers.find((p) => p.path && p.path === pathCheck.resolvedPath);
     if (matched && matched.state === "disabled") resolvedOwnerDisabled = true;
+    else if (matched && matched.state === "installed") resolvedOwnerInstalled = true;
     else if (!matched && providers.some((p) => p.state === "disabled") && providers.every((p) => p.state === "disabled" || p.state === "missing")) {
       resolvedOwnerDisabled = true;
+    } else if (!matched && providers.some((p) => p.state === "installed")) {
+      resolvedOwnerInstalled = true;
     }
   }
+  const incompleteList = Array.isArray(snap?.incompleteComponents) ? snap.incompleteComponents : [];
+  const snapshotIncomplete = Boolean(snap?.incomplete === true || incompleteList.length > 0);
+  const unownedUnderIncomplete = Boolean(snapshotIncomplete && !resolvedOwnerDisabled && pathCheck.resolution === "resolved" && !resolvedOwnerInstalled);
 
-  const resolution = resolvedOwnerDisabled ? "unavailable" : pathCheck.resolution;
-  const capability = (!resolvedOwnerDisabled && resolution === "resolved" && VALID_CAP_STATES.has(snapMeta?.capability))
+  const resolution = resolvedOwnerDisabled ? "unavailable" : (unownedUnderIncomplete ? "unknown" : pathCheck.resolution);
+  const capability = (!resolvedOwnerDisabled && !unownedUnderIncomplete && resolution === "resolved" && VALID_CAP_STATES.has(snapMeta?.capability))
     ? snapMeta.capability
     : "unknown";
   const verifiedAt = (capability === "verified" && snapMeta?.verifiedAt != null) ? snapMeta.verifiedAt : null;
@@ -132,8 +139,10 @@ function mergeCommandInfo(cmd, staticDict, snap) {
     command: cmd,
     providers,
     resolution,
-    resolvedPath: resolvedOwnerDisabled ? null : pathCheck.resolvedPath,
+    resolvedPath: (resolvedOwnerDisabled || unownedUnderIncomplete) ? null : pathCheck.resolvedPath,
     ...(resolvedOwnerDisabled ? { blockedByDisabledProvider: true } : {}),
+    ...(unownedUnderIncomplete ? { unverifiedByIncompleteSnapshot: true, incompleteComponents: incompleteList } : {}),
+    ...(snapshotIncomplete ? { snapshotIncomplete: true } : {}),
     capability,
     verifiedAt,
     installHint: typeof snapMeta?.installHint === "string"

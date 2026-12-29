@@ -1,16 +1,13 @@
 package ha.chi.neo.ui.model;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 
-/** 纯 JVM 项目管理数据模型与 MiniJson 解码器（对齐 gateway/gw/projects.mjs 与 14-projects-sched.js，零 Android 依赖）。 */
+/** 纯 JVM 项目管理数据模型与 MiniJson 解码器（对齐 gateway/gw/projects.mjs，零 Android 依赖）。 */
 public final class ProjectModels {
     public static final List<String> DEFAULT_COLORS = List.of("#c96442", "#2f6aa8", "#3d7a2a", "#8a5cb8", "#b08a2e", "#2f8a8a", "#b0506e", "#6b7280");
     public static final List<String> DEFAULT_EFFORT_LEVELS = List.of("low", "medium", "high", "xhigh");
@@ -52,40 +49,12 @@ public final class ProjectModels {
     public record MemoryContent(String file, String name, boolean isIndex, long size, long mtime, String text) {
         public MemoryContent { file = UiBlock.safe(file); name = UiBlock.safe(name); size = Math.max(0L, size); mtime = Math.max(0L, mtime); text = UiBlock.safe(text); }
     }
-    public record SchedFreq(String kind, String time, List<Integer> days, String day, int hours, String from, String to, String date, String cron) {
-        public static final SchedFreq EMPTY = new SchedFreq("", "09:00", List.of(), "", 2, "00:00", "23:59", "", "");
-        public SchedFreq {
-            kind = UiBlock.safe(kind); time = time == null || time.isEmpty() ? "09:00" : time;
-            days = days == null ? List.of() : List.copyOf(days); day = UiBlock.safe(day); hours = hours <= 0 ? 2 : hours;
-            from = from == null || from.isEmpty() ? "00:00" : from; to = to == null || to.isEmpty() ? "23:59" : to;
-            date = UiBlock.safe(date); cron = UiBlock.safe(cron);
-        }
-    }
-    public record SchedTaskBrief(String id, String name, String projectId, boolean on, SchedFreq freq, long nextAt, int runs) {
-        public SchedTaskBrief {
-            id = UiBlock.safe(id); name = UiBlock.safe(name); projectId = UiBlock.safe(projectId);
-            freq = freq == null ? SchedFreq.EMPTY : freq; nextAt = Math.max(0L, nextAt); runs = Math.max(0, runs);
-        }
-    }
-    public record SchedBriefData(List<SchedTaskBrief> tasks, Set<String> sids) {
-        public static final SchedBriefData EMPTY = new SchedBriefData(List.of(), Set.of());
-        public SchedBriefData {
-            tasks = tasks == null ? List.of() : List.copyOf(tasks);
-            sids = sids == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(sids));
-        }
-        public List<SchedTaskBrief> tasksForProject(String projectId) {
-            if (projectId == null || projectId.isEmpty() || tasks.isEmpty()) return List.of();
-            List<SchedTaskBrief> out = new ArrayList<>();
-            for (SchedTaskBrief t : tasks) if (projectId.equals(t.projectId())) out.add(t);
-            return out;
-        }
-    }
     public record ProjectDetail(ProjectSummary project, List<ProjectSession> sessions, List<ProjectFile> files,
-            List<String> mcpServers, String mcpFile, List<MemoryEntry> memory, List<SchedTaskBrief> schedTasks) {
+            List<String> mcpServers, String mcpFile, List<MemoryEntry> memory) {
         public ProjectDetail {
             sessions = sessions == null ? List.of() : List.copyOf(sessions); files = files == null ? List.of() : List.copyOf(files);
             mcpServers = mcpServers == null ? List.of() : List.copyOf(mcpServers); mcpFile = UiBlock.safe(mcpFile);
-            memory = memory == null ? List.of() : List.copyOf(memory); schedTasks = schedTasks == null ? List.of() : List.copyOf(schedTasks);
+            memory = memory == null ? List.of() : List.copyOf(memory);
         }
         public int memoryCount() { return memory.size(); }
         public boolean hasMcpFile() { return hasMcpFile(false); }
@@ -94,8 +63,7 @@ public final class ProjectModels {
             for (ProjectFile f : files) if (isCodex ? (f.dir() && ".codex".equals(f.name())) : (!f.dir() && ".mcp.json".equals(f.name()))) return true;
             return false;
         }
-        public ProjectDetail withProject(ProjectSummary next) { return new ProjectDetail(next, sessions, files, mcpServers, mcpFile, memory, schedTasks); }
-        public ProjectDetail withSchedTasks(List<SchedTaskBrief> next) { return new ProjectDetail(project, sessions, files, mcpServers, mcpFile, memory, next); }
+        public ProjectDetail withProject(ProjectSummary next) { return new ProjectDetail(next, sessions, files, mcpServers, mcpFile, memory); }
     }
     public record ProjectInstr(String text, String path, boolean exists, String error, String targetId, String revision, boolean editable, List<ProjectInstrModels.InstrSource> sources) {
         public ProjectInstr(String text, String path, boolean exists, String error) { this(text, path, exists, error, "", "", true, List.of()); }
@@ -149,7 +117,6 @@ public final class ProjectModels {
     public static List<MemoryEntry> parseMemoryList(String json) { return ProjectModelParsers.parseMemoryList(json); }
     public static MemoryContent parseMemoryContent(String json) { return ProjectModelParsers.parseMemoryContent(json); }
     public static ProviderModelsOption parseProviderModels(String json) { return ProjectModelParsers.parseProviderModels(json); }
-    public static SchedBriefData parseSchedBrief(String json) { return ProjectModelParsers.parseSchedBrief(json); }
     public static CreateProjectData parseCreateProject(String json) { return ProjectModelParsers.parseCreateProject(json); }
     public static ProjectSummary parsePatchedProject(String json) { return ProjectModelParsers.parsePatchedProject(json); }
     public static String parseWherePath(String json) { return ProjectModelParsers.parseWherePath(json); }

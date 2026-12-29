@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
-import { CFG, PREFIX } from "./config.mjs";
+import { CFG, PREFIX, log } from "./config.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { safeFilePath, safeWritePath } from "./files.mjs";
 import { ensureShell, killTree } from "./claude.mjs";
@@ -18,7 +18,7 @@ const bin = (name) => {
   if (!PREFIX) return "";
   for (const suffix of ["", ...(process.platform === "win32" ? [".exe"] : [])]) {
     const p = path.join(PREFIX, "bin", name + suffix);
-    try { if (fs.statSync(p).isFile()) return p; } catch {}
+    try { if (fs.statSync(p).isFile()) return p; } catch { /* 该工具候选后缀不存在，继续探测下一候选 */ }
   }
   return "";
 };
@@ -173,10 +173,10 @@ async function processPdf(j, b) {
   } catch (e) {
     // 只删本次刚交付的文件，别递归删除用户后来放进结果目录的东西。
     for (const { file, st } of delivered) {
-      try { const now = fs.lstatSync(file); if (now.isFile() && now.dev === st.dev && now.ino === st.ino && now.ctimeMs === st.ctimeMs && now.size === st.size) fs.unlinkSync(file); } catch {}
+      try { const now = fs.lstatSync(file); if (now.isFile() && now.dev === st.dev && now.ino === st.ino && now.ctimeMs === st.ctimeMs && now.size === st.size) fs.unlinkSync(file); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[pdf] 回滚清理已交付产物失败：${rmErr?.message || rmErr}`); }
     }
     j.outputs = [];
-    try { fs.rmdirSync(j.dest); } catch {}
+    try { fs.rmdirSync(j.dest); } catch { /* 目标目录非空或已删除时保持原状 */ }
     throw e;
   }
   j.outputBytes = bytes;
@@ -205,7 +205,7 @@ export function startPdfJob(b) {
   for (const name of fs.readdirSync(root)) {
     if (!/^work-[A-Za-z0-9]{6}$/.test(name)) continue;
     const file = path.join(root, name);
-    try { const st = fs.lstatSync(file); if (st.isDirectory() && !st.isSymbolicLink() && Date.now() - st.mtimeMs > 2 * 3600e3) fs.rmSync(file, { recursive: true, force: true }); } catch {}
+    try { const st = fs.lstatSync(file); if (st.isDirectory() && !st.isSymbolicLink() && Date.now() - st.mtimeMs > 2 * 3600e3) fs.rmSync(file, { recursive: true, force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[pdf] 清理过期临时目录失败 (${name})：${e?.message || e}`); }
   }
   const j = { id: crypto.randomBytes(12).toString("hex"), operation: b.operation, dest: d.file, state: "running", outputs: [], inputBytes: 0, abort: new AbortController(), work: fs.mkdtempSync(path.join(root, "work-")) };
   JOBS.set(j.id, j);
@@ -231,7 +231,7 @@ export function startPdfJob(b) {
   j.done = processPdf(j, b).then(() => { j.state = "done"; }, (e) => { j.code = j.stop || e.code || "tool-failed"; j.state = j.code === "cancelled" ? "cancelled" : "error"; }).finally(() => {
     clearTimeout(deadline);
     clearInterval(quota);
-    try { fs.rmSync(j.work, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(j.work, { recursive: true, force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[pdf] 清理任务工作目录失败：${e?.message || e}`); }
   });
   return j;
 }

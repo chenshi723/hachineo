@@ -142,7 +142,7 @@ public final class RichTextFormatter {
         return Math.max(1, Math.round(cssSp * ratio * sd));
     }
 
-    /** 构造自定义字重/字体 Span（供工具步骤动词对齐 Web 600 = hei-500，避免 StyleSpan.BOLD 过粗）。 */
+    /** 构造自定义字重/字体 Span（供工具步骤动词对齐 Web 600 = inter-500，避免 StyleSpan.BOLD 过粗）。 */
     public static MetricAffectingSpan typefaceSpan(Typeface tf) {
         return new RichTextSpans.CustomTypefaceSpan(tf);
     }
@@ -273,7 +273,7 @@ public final class RichTextFormatter {
             switch (sp.kind()) {
                 case "bold" -> {
                     Typeface boldTf = theme != null ? (useSerif ? theme.readBoldTypeface : theme.uiBoldTypeface) : null;
-                    int strongCol = theme != null ? (theme.dark ? 0xFFFFFFFF : 0xFF000000) : 0;
+                    int strongCol = theme != null ? theme.tokens.rules.strongTextInk(theme.dark) : 0;
                     sb.setSpan(
                         boldTf != null
                             ? new RichTextSpans.CustomTypefaceSpan(boldTf, theme.fg, strongCol, true)
@@ -289,7 +289,7 @@ public final class RichTextFormatter {
                     boolean boldCode = RichTextSpans.isSpanBold(spans, st, en);
                     int linkCol = RichTextSpans.enclosingLinkColor(spans, st, en, theme);
                     int fgCol = linkCol != 0 ? linkCol : (localPath ? theme.accent
-                        : (theme != null ? (boldCode ? (theme.dark ? 0xFFFFFFFF : 0xFF000000) : theme.inlineCodeFg) : 0));
+                        : (theme != null ? (boldCode ? theme.tokens.rules.strongTextInk(theme.dark) : theme.inlineCodeFg) : 0));
                     if (codePadHPx > 0f) {
                         int firstEnd = Math.min(en, Character.offsetByCodePoints(s, st, 1));
                         if (firstEnd >= en) {

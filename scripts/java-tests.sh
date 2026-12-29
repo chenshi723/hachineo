@@ -1,6 +1,6 @@
 #!/bin/sh
 # Java 侧的纯逻辑回归（零 aapt2 依赖，CI test job 可独立执行）：
-#   第一档（纯 JVM，无 android.jar）：Ed25519 / PrivRules / KeyAttest + ui/model/ + ui/store/ + 9 份 java-*.json 键数校验
+#   第一档（纯 JVM，无 android.jar）：Ed25519 / PrivRules / KeyAttest + ui/model/ + ui/store/ + java-*.json 键数校验
 #   第二档（含 android.jar + 固定桩 AppConfig，无 aapt2）：双变体（APP_ENGINE="agy" HachiNeo + APP_ENGINE="codex" Codnexture）根包纯逻辑与原生 UI 全量回归单测
 # 全量 Android 编译检查随 build.sh 的 aapt2 + javac --release 17 + d8 一并执行。
 # 编译产物放临时目录并在退出时自动清理，不进仓库。
@@ -42,14 +42,13 @@ ha.chi.neo.ui.model.PathTargetTest
 ha.chi.neo.ui.model.Wave1GitArchiveTest
 ha.chi.neo.ui.model.CenterPagesWave2Test
 ha.chi.neo.ui.model.CenterPagesWave3Test
+ha.chi.neo.ui.model.ExtLifecycleAndPreviewPolicyTest
 ha.chi.neo.ui.model.SettingsModelsWave4Test
 ha.chi.neo.ui.model.ProviderCardFoldStateTest
 ha.chi.neo.ui.model.FirstRunInstallPlanTest
-ha.chi.neo.ui.model.LongPressTouchGuardTest
 ha.chi.neo.ui.model.TerminalCanvasLifecycleTest
 ha.chi.neo.ui.model.ToolEntryInputExtractionTest
 ha.chi.neo.ui.model.ViewerModelsWave6Test
-ha.chi.neo.ui.model.WhatsNewDocTest
 ha.chi.neo.ui.model.StreamRevealPlanTest
 ha.chi.neo.ui.model.StreamRevealAdversarialTest
 ha.chi.neo.ui.model.WorkIslandModelsTest
@@ -62,7 +61,6 @@ ha.chi.neo.Stage5ContractVectorsTest
 "
 
 STANDALONE_TIER2="
-ha.chi.neo.WhatsNewPickTest
 ha.chi.neo.GatewaySquattedTest
 "
 
@@ -104,6 +102,7 @@ ha.chi.neo.ui.shell.IdleFrameProbeTest
 ha.chi.neo.ui.widgets.ParagraphGeometryCacheTest
 ha.chi.neo.ui.widgets.CodeEdgeMetricsCacheTest
 ha.chi.neo.ui.widgets.CodeWidthCacheTest
+ha.chi.neo.ui.widgets.MarkdownParserTest
 ha.chi.neo.ui.widgets.PageShellKitLayoutTest
 ha.chi.neo.QiusuoFontTokensTest
 ha.chi.neo.A3LayoutAndContextQuotaTest
@@ -121,7 +120,6 @@ ha.chi.neo.ui.chat.core.ChatStreamRevealerAdversarialTest
 ha.chi.neo.ui.chat.core.ToolPageAdversarialTest
 ha.chi.neo.ui.chat.core.FiveFeaturesUiContractTest
 ha.chi.neo.NativeGlueContractsTest
-ha.chi.neo.ui.shell.NativeWhatsNewDialogTest
 ha.chi.neo.ShareFlowRegressionTest
 ha.chi.neo.ui.model.Wave0FoundationTest
 ha.chi.neo.CodexHostCollaboratorsTest
@@ -135,12 +133,17 @@ ha.chi.neo.ui.shell.ClearVsNewSlashCommandTest
 ha.chi.neo.ui.widgets.PermCardBeta04PolishTest
 ha.chi.neo.ContextUsageBarDisplayTest
 ha.chi.neo.CodexInstallGenerationTest
+ha.chi.neo.CodexLocalImportTest
 ha.chi.neo.UpdaterFreshnessRepairTest
 ha.chi.neo.DevkitRelocatorTransactionTest
 ha.chi.neo.DroidHandProtocolContractTest
 ha.chi.neo.Stage5ConsumerContractTest
 ha.chi.neo.LargeContextRecoveryUiTest
 ha.chi.neo.PrivShizukuAndUiLifecycleTest
+ha.chi.neo.UiExperiencePolishTest
+ha.chi.neo.ui.theme.UiDialogDimAnimTest
+ha.chi.neo.ui.theme.SurfaceToneAdjusterTest
+ha.chi.neo.ui.theme.ThemeTokensParityTest
 "
 
 # 仅断言 HachiNeo/agy 品牌、包名或默认 agy 编译桩的 Tier-2 用例；
@@ -356,13 +359,13 @@ if [ -n "$UI_PURE_SRCS" ]; then
   done
 fi
 
-# 同步校验 9 份 android/assets/i18n/java-*.json 键数与键集一致
+# 同步校验 android/assets/i18n/java-en.json 及所有现存扩展词典键集一致
 if command -v node >/dev/null 2>&1; then
   node -e '
 const fs = require("fs"), path = require("path");
 const dir = path.join(process.argv[1], "android/assets/i18n");
 const files = fs.readdirSync(dir).filter((f) => /^java-.+\.json$/.test(f)).sort();
-if (files.length !== 9) { console.error("✗ 期望 9 份 java-*.json，实际 " + files.length); process.exit(1); }
+if (!files.includes("java-en.json")) { console.error("✗ 缺少 java-en.json，实际 " + files.join(",")); process.exit(1); }
 let refName = null, refKeys = null;
 for (const f of files) {
   const keys = Object.keys(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"))).sort();
@@ -414,15 +417,13 @@ EOF
   javac --release 17 -encoding UTF-8 -nowarn -d "$OUT" -cp "$AJAR:$LIBS" \
     "$STUB_DIR/AppConfig.java" \
     "$STUB_DIR/R.java" \
-    $ROOT_JAVA $UI_ALL_JAVA \
-    "$ROOT/android/tests/ha/chi/neo/WhatsNewPickTest.java"
-  java -Drepo.root="$ROOT" -cp "$OUT:$AJAR" ha.chi.neo.WhatsNewPickTest
+    $ROOT_JAVA $UI_ALL_JAVA
 
   # MIG-31（fix-G 跟进 #2）：GatewaySquattedTest 接入 CI 入口
   javac --release 17 -encoding UTF-8 -nowarn -d "$OUT" -cp "$OUT:$AJAR" "$ROOT/android/tests/ha/chi/neo/GatewaySquattedTest.java"
   java -Drepo.root="$ROOT" -cp "$OUT:$AJAR" ha.chi.neo.GatewaySquattedTest
 
-  TIER2_AGY_COUNT=2
+  TIER2_AGY_COUNT=1
   for _t in $TIER2_LOOP; do
     _tf="$ROOT/android/tests/$(echo "$_t" | tr '.' '/').java"
     if [ ! -f "$_tf" ]; then

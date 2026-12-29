@@ -21,6 +21,7 @@ import ha.chi.neo.ui.model.PermDisplayLabels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -119,7 +120,7 @@ public final class ComposerPermStripView {
         row.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (first.isQuickAllowable()) {
-            View allowBtn = makePermActionBtn(ctx, theme, NativeTheme.t("允许"), true);
+            View allowBtn = makePermActionBtn(ctx, theme, UiCopy.allow(), true);
             allowBtn.setOnClickListener(v -> {
                 if (callbacks != null) callbacks.onQuickAllowPerm(first.id());
             });
@@ -251,7 +252,7 @@ public final class ComposerPermStripView {
     }
 
     public static String interruptedActionLabel(LiveStatusModels.InterruptedRun run) {
-        return shouldContinueInterrupted(run) ? NativeTheme.t("继续") : NativeTheme.t("重发");
+        return shouldContinueInterrupted(run) ? UiCopy.cont() : NativeTheme.t("重发");
     }
 
     static boolean tryClaimContinueClick(Set<String> claimedIds, String runId) {

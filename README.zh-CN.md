@@ -2,14 +2,14 @@
 
 **简体中文** · [English](README.md) · [文档导航](docs/README.md) · [讨论区](https://github.com/chenshi723/hachineo/discussions) · [Issues](https://github.com/chenshi723/hachineo/issues) · [参与开发](CONTRIBUTING.zh-CN.md)
 
-**把你的安卓手机和平板直接变成免 Root 的本地 AI 编程工作站：运行官方原版 Antigravity CLI（`agy`）与 Google OAuth / Gemini API Key / 自定义 Gemini 端点，内置全厂商通用的 Android 16+ 原生工作岛（灵动岛 / 实况通知），底层自带 19 个按需模块共 329 个真实 Linux 工具包（整包 273 包）——手机原地写代码、编译签名出 APK、跑无头 Chromium / Blender / Godot / Office、定时后台干活，免云端沙箱、免 proot、零遥测。**
+**把你的安卓手机和平板直接变成免 Root 的本地 AI 编程工作站：运行官方原版 Antigravity CLI（`agy`）与 Google OAuth / Gemini API Key / 自定义 Gemini 端点，内置全厂商通用的 Android 16+ 原生工作岛（灵动岛 / 实况通知），底层自带 19 个按需模块共 329 个真实 Linux 工具包（整包 273 包）——手机原地写代码、编译签名出 APK、跑无头 Chromium / Blender / Godot / Office、多会话并行干活，免云端沙箱、免 proot、零遥测。**
 
 [![Release](https://img.shields.io/github/v/release/chenshi723/hachineo?color=4285f4&label=release)](https://github.com/chenshi723/hachineo/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/chenshi723/hachineo/total?color=4285f4)](https://github.com/chenshi723/hachineo/releases)
 [![Stars](https://img.shields.io/github/stars/chenshi723/hachineo?color=4285f4)](https://github.com/chenshi723/hachineo/stargazers)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84)
-![10 种语言](https://img.shields.io/badge/%E5%A4%9A%E8%AF%AD%E8%A8%80-10_%E5%9B%BD%E8%AF%AD%E8%A8%80_(%E5%90%AB_RTL)-0ea5e9)
-[![Lean 4](https://img.shields.io/badge/Lean_4-7_models_%C2%B7_304_public_theorems_%C2%B7_0_sorry-16a34a)](formal/README.md)
+![中英双语](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E4%B8%AD%E8%8B%B1%E5%8F%8C%E8%AF%AD_(%E5%8F%AF%E6%89%A9%E5%B1%95)-0ea5e9)
+[![Lean 4 与现役 PBT](https://img.shields.io/badge/%E9%AA%8C%E8%AF%81-9_Lean_4_%E6%A8%A1%E5%9E%8B_%2B_7_%E7%8E%B0%E5%BD%B9_PBT-16a34a)](verify/README.md)
 [![Obtainium](https://img.shields.io/badge/Obtainium-Track_Updates-7A6AF5)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22ha.chi.neo%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fchenshi723%2Fhachineo%22%2C%22author%22%3A%22chenshi723%22%2C%22name%22%3A%22HachiNeo%22%7D)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
@@ -29,7 +29,7 @@
 
 ## 45 秒全卖点演示
 
-> **建议开启声音观看** — 本机原创轻电子配乐 + 中英双语字幕，45 秒看全：多模型零抽水并行与定时任务、免 Root 手机直出 APK 与 Chromium / Blender / Godot / Office 生态、平板三栏 Eruda 点选直改与金融硬拦截设备操控、**10 国语言实切（含阿拉伯语 RTL 整屏镜像）**、4 套莫奈皮肤、零遥测与 Lean 4 形式化数学证明。
+> **建议开启声音观看** — 本机原创轻电子配乐 + 中英双语字幕。*说明：本演示视频录制于早期版本，画面涵盖 10 国语言实切（含阿拉伯语 RTL 整屏镜像）、4 套莫奈皮肤与旧版定时任务；自 v0.4.3 精简后，当前版本内置中英双语（保留 `i18n/` 社区扩展）、3 套皮肤 6 套深浅主题，并退役了定时任务，核心的免 Root 手机直出 APK、平板三栏 Eruda、金融硬拦截设备操控、零遥测与 Lean 4 / 现役 PBT 均完整保留。*
 
 https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
 
@@ -42,10 +42,10 @@ https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
 | **📱 手机原地写代码，直接编译签名出 APK** | **免 Root、免 proot**，原生直跑 **19 个模块共 329 个官方 Termux 工具包**（整包 273 包：`clang 21`、Python 3.14 / `uv` / `ruff`、Node 26 / `bun` / `deno`、OpenJDK 21 / Kotlin / Scala / Maven、Go 1.27、Rust、PHP、Erlang / Elixir、Lisp / Scheme、Nim / Crystal / D、Haskell、`aapt2`/`d8`/`apksigner`、`git` / `git-lfs`、`tmux`）。终端里还可 `pkg install` 按需扩展，直接在手机上编出签名 APK 装回本机，甚至插根 OTG 线用 `usb-adb` 调试另一台手机。 |
 | **🚀 离谱但真实的桌面级本地生态** | 应用内一键安装 `ed25519` 验签的可选大组件：**无头 Chromium**（AI 自动浏览网页、截屏、导出 PDF）、**Blender 3D**（GPU 渲染）、**Godot**（手机直接导出游戏 APK）、**LibreOffice / 中英 OCR / LaTeX / Typst**、**ffmpeg 9 硬件编码提速 3 倍以上**（`h264_mediacodec`）、本地 **`llama.cpp`** 以及重活防杀后台的 **`cc-mem` 内存管家**。 |
 | **🔀 多账号与多接口并行 + 多子代理协作** | **官方原版 Google `agy`**（个人 Free / Pro / Ultra 与企业号）、**Gemini API Key** 与**自定义 Gemini 兼容端点**自由混搭，最多 **16 路对话同时运行**；支持任务清单、多子代理协同、运行中随时「立即发送」插话、「停止只会真停止」。 |
-| **⏰ 定时闹钟自动干活 + 可选 AI“眼和手”** | **定时任务**由系统闹钟按 cron 唤醒，睡前定好计划半夜自动巡检（无人值守时涉及危险确认一律自动拒绝）；可选 **Shizuku 免电脑无线调试一键激活**（重启自动重连）与 **设备工具 MCP + 无障碍读屏点按**，让 AI 帮你操作应用、发通知、分享文件——并在代码层对**银行、支付宝、密码管理器、2FA 动态口令与系统权限弹窗实施硬拦截**。 |
+| **🤖 可选 AI“眼和手”（Shizuku + 设备工具）** | 可选 **Shizuku 免电脑无线调试一键激活**（重启自动重连）与 **设备工具 MCP + 无障碍读屏点按**，让 AI 帮你操作应用、发通知、分享文件——并在代码层对**银行、支付宝、密码管理器、2FA 动态口令与系统权限弹窗实施硬拦截**。 |
 | **🏝️ 全厂商原生工作岛（Android 16+ 灵动岛）** | 基于标准 `POST_PROMOTED_NOTIFICATIONS` 与 `Notification.ProgressStyle`，**零悬浮窗权限、免伴侣 App、免厂商白名单**，直接接入**荣耀 MagicOS 灵动胶囊、ColorOS 流体云、小米 HyperOS 超级岛、Pixel / OneUI 实况通知**；内置 **10 套专属动作矢量图标**（思考/搜索/读写/跑命令/等你确认/出错/完成）与动态进度圆环，切后台也能在顶部胶囊实时盯进度、一键回会话确认（[详见 `docs/work-island.zh-CN.md`](docs/work-island.zh-CN.md)）。 |
-| **🎨 144Hz 纯原生主力机手感 + 全球 10 国语言** | 拒绝 WebView 卡顿套壳，纯 Java 零 Gradle 原生界面实现**冷启动零 Chromium** 与 **VSYNC 丝滑字符流式渐显**，实测 **120Hz `p50 3.67 ms` / `0%` 掉帧**；平板与折叠屏解锁**三栏分屏工作台**（对话 + 终端 / Git Diff / 离线 PDF、Word、Excel 与实时 HTML 小游戏，配合 **离线 Eruda 点选元素直接发给 AI 改**）；**4 套皮肤 8 套深浅主题**（含莫奈动态壁纸取色与自定义字体导入）；**10 国语言双轨界面，含阿拉伯语 RTL 整屏镜像**。 |
-| **🛡️ 敢装主力机的信任底气：零遥测 + 304 条公开 Lean 4 证明** | **无自建服务器、无 Google Play Services、零第一方遥测**；双回环防重放 HMAC 鉴权，按需工具容器运行在随机 `.tools.hachineo.invalid` 零 Cookie 隔离源；核心鉴权、重放、路径隔离、队列、定时、分页与权限作用域状态机经 **Lean 4.36.0 形式化验证（7 个模型、304 条公开定理 / 共 325 条、0 `sorry`），发版前实打实抓出并修复 62 个真 Bug**。 |
+| **🎨 144Hz 纯原生主力机手感 + 中英双语界面** | 拒绝 WebView 卡顿套壳，纯 Java 零 Gradle 原生界面实现**冷启动零 Chromium** 与 **VSYNC 丝滑字符流式渐显**，实测 **120Hz `p50 3.67 ms` / `0%` 掉帧**；平板与折叠屏解锁**三栏分屏工作台**（对话 + 终端 / Git Diff / 离线 PDF、Word、Excel 与实时 HTML 小游戏，配合 **离线 Eruda 点选元素直接发给 AI 改**）；**3 套皮肤 6 套深浅主题**（含莫奈动态壁纸取色与自定义字体导入）；内置**中英双语界面**（保留开源 `i18n/` 工具链，支持社区自行扩展语种）。 |
+| **🛡️ 敢装主力机的信任底气：零遥测 + Lean 4 与现役 PBT 守门** | **无自建服务器、无 Google Play Services、零第一方遥测**；双回环防重放 HMAC 鉴权，按需工具容器运行在随机 `.tools.hachineo.invalid` 零 Cookie 隔离源；核心安全与协议状态机沉淀了 **9 个 Lean 4.36.0 形式化模型（396 条公开定理 / 共 421 条、0 `sorry`）** 作为规格基线档案（早期 7 模型封存于 `v0.2.16` + 2 套新增核心模型），日常每次提交由现役 Node/Java 回归套件与 **7 套严格模式随机状态机属性测试（PBT）** 持续守门。 |
 
 ## 为什么选 HachiNeo？
 
@@ -53,19 +53,19 @@ https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
 |---|---|---|---|
 | **代码与命令在哪跑** | 远端临时云容器（会话结束即销毁） | 纯命令行手配，或依赖家里电脑 | **本机原生 Linux（19 模块 329 包，免 Root / 免 proot，持久保留）** |
 | **手机编 APK / 跑 Chromium / Blender / 调设备** | 做不到 | 需要大量手动踩坑与编译 | **应用内一键装验签组件 · ffmpeg 硬件 3 倍速 · Shizuku & OTG adb** |
-| **手机与平板操作体验** | 网页聊天框 | 小屏黑框纯命令行 | **144Hz 纯原生界面 · 平板三栏分屏 · Eruda 点选直改 · 4 套莫奈皮肤** |
+| **手机与平板操作体验** | 网页聊天框 | 小屏黑框纯命令行 | **144Hz 纯原生界面 · 平板三栏分屏 · Eruda 点选直改 · 3 套莫奈皮肤** |
 | **模型自由度与隐私** | 绑定单家订阅，源码上传云端 | 自行拼装脚本 | **官方原版 `agy` + Google OAuth / Gemini API Key / 自定义 Gemini 端点并行 · 零遥测** |
-| **全球化与工程可靠度** | 多为单一英文 | 无图形界面 | **10 国语言（含阿拉伯语 RTL 镜像）· 7 个 Lean 4 模型（304 条公开定理）** |
+| **语言与工程可靠度** | 多为单一英文 | 无图形界面 | **内置中英双语（支持社区扩展）· 9 个 Lean 4 模型（396 条公开定理）+ 现役 PBT 守门** |
 
-<p align="center"><img src="docs/assets/gallery.jpg" alt="HachiNeo 原生对话与基准、4 套莫奈皮肤、Lean 4、Git 与终端" width="100%" /></p>
+<p align="center"><img src="docs/assets/gallery.jpg" alt="HachiNeo 原生对话与基准、莫奈皮肤、Lean 4、Git 与终端" width="100%" /></p>
 
 <details>
-<summary><b>硬核工程师技术速览</b> — 15 个无环 <code>ui/*</code> 子包、L3 零 GC 渲染、10 字符等长重定位、<code>seccomp-enosys</code> 与 7 个 Lean 4 模型</summary>
+<summary><b>硬核工程师技术速览</b> — 15 个无环 <code>ui/*</code> 子包、L3 零 GC 渲染、10 字符等长重定位、<code>seccomp-enosys</code> 与 9 个 Lean 4 模型</summary>
 
-- **纯 Java 零 Gradle 144Hz 原生界面**：15 个无环 `ui/*` 子包（`model` → `shell`，含纯原生 `ui/pages/` 与 `ui/settings/`）+ 最小核验 `RecyclerView 1.4.0` 运行闭包（[`third_party/androidx/`](third_party/androidx/README.md)）；4 套皮肤 × 深浅 8 套主题（`shise`、`native`、`qiusuo`、`zhuyue`）与纯 JVM `OklchMonet` 动态壁纸取色；120/144Hz GPU `translationY` 软键盘动画（动画帧零 measure/layout）；120Hz 暖滚动实测 `p50 3.67 ms` / `p95 4.67 ms` / `0` 掉帧；L3 渲染缓存三刀（`ParagraphGeometryCache` + `CodeWidthCache` + `CodeEdgeMetricsCache`）、零 GC 行内代码胶囊（`onLayout` 预拍平 `float[]`，`onDraw` 零分配）、单块防爆舱（`BlockShellFrame` + `SafeBlockBinder`）与本地自定义字体导入（`u:<id>`）。
+- **纯 Java 零 Gradle 144Hz 原生界面**：15 个无环 `ui/*` 子包（`model` → `shell`，含纯原生 `ui/pages/` 与 `ui/settings/`）+ 最小核验 `RecyclerView 1.4.0` 运行闭包（[`third_party/androidx/`](third_party/androidx/README.md)）；3 套皮肤 × 深浅 6 套主题（`shise`、`qiusuo`、`zhuyue`）与纯 JVM `OklchMonet` 动态壁纸取色；120/144Hz GPU `translationY` 软键盘动画（动画帧零 measure/layout）；120Hz 暖滚动实测 `p50 3.67 ms` / `p95 4.67 ms` / `0` 掉帧；L3 渲染缓存三刀（`ParagraphGeometryCache` + `CodeWidthCache` + `CodeEdgeMetricsCache`）、零 GC 行内代码胶囊（`onLayout` 预拍平 `float[]`，`onDraw` 零分配）、单块防爆舱（`BlockShellFrame` + `SafeBlockBinder`）与本地自定义字体导入（`u:<id>`）。
 - **免 Root 原生 Linux 执行层**：依托 10 字符等长前缀重定位（`com.termux` → `ha.chi.neo`）、`seccomp-enosys.c` 垫片与 `targetSdk 36` `exec-shim.c` + 内置 glibc 加载器，零 Gradle 直出 `targetSdk 28` / `36` 双 APK。
-- **按需 D 类隔离工具容器与原生 ACP 运行时**：全部核心工作台、中栏 9 个管理整页（`ui/pages/`）与全窗 9 分类设置（`ui/settings/`）均为 100% 纯 Java 原生实现，常驻 0 WebView；仅终端、PDF/Office 文档查看器、内置浏览器与数学公式预览等 D 类工具按需挂载 `ToolWebPane`，运行于实例级随机 `.tools.hachineo.invalid` 虚拟源，保持 0 网关 Cookie、严格 CSP、禁用 SSE、按需懒加固（`ToolWebPane.ensureWebViewHardened()`）且不挂载宿主 `CCApp`。直连官方原版 `agy` ACP（原生 `/teamwork` 与 `/boost` 100% 原样透传）。
-- **Lean 4.36.0 形式化验证套件（[`formal/`](formal/README.md)）**：7 个纯 `Init` 模型（0 Mathlib），325 条内核核验定理（304 公开 + 21 私有），0 `sorry`，62 项复现缺陷全部闭环修复并写入回归测试。
+- **按需 D 类隔离工具容器与原生 ACP 运行时**：全部核心工作台、中栏 5 个管理整页（`ui/pages/`）与全窗 9 分类设置（`ui/settings/`）均为 100% 纯 Java 原生实现，常驻 0 WebView；仅终端、PDF/Office 文档查看器、内置浏览器与数学公式预览等 D 类工具按需挂载 `ToolWebPane`，运行于实例级随机 `.tools.hachineo.invalid` 虚拟源，保持 0 网关 Cookie、严格 CSP、禁用 SSE、按需懒加固（`ToolWebPane.ensureWebViewHardened()`）且不挂载宿主 `CCApp`。直连官方原版 `agy` ACP（原生 `/teamwork` 与 `/boost` 100% 原样透传）。
+- **形式化与现役自动化验证（[`formal/`](formal/README.md) · [`verify/`](verify/README.md)）**：9 个纯 `Init` Lean 4.36.0 模型（0 Mathlib，396 条公开 / 共 421 条定理，0 `sorry`；早期 7 模型封存于 `v0.2.16` 规格基线，另新增 Peer Bridge 与 Native Dialogs 2 套核心模型），配合现役 Node/Java 回归单测与 7 套严格模式 PBT 持续守卫当前生产代码。
 
 </details>
 
@@ -81,15 +81,14 @@ https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
 点击展开下方任一分组，查看全部功能细节：
 
 <details>
-<summary><b>原生工作台、对话、停靠查看器、Git 与终端</b> — 144Hz 对话、平板多栏布局、离线代码 / Office / PDF / HTML 查看器、Eruda 开发者工具、Git 面板、多标签终端、10 语言界面</summary>
+<summary><b>原生工作台、对话、停靠查看器、Git 与终端</b> — 144Hz 对话、平板多栏布局、离线代码 / Office / PDF / HTML 查看器、Eruda 开发者工具、Git 面板、多标签终端、中英双语界面</summary>
 
 - **官方 Antigravity CLI + 原生图形界面**：对话、流式输出、思考、工具调用、文件浏览、会话历史。
   - Antigravity 干活时你发的消息会在对话末尾排队，标着*已排队*；**立即发送**会把其中一条塞进正在跑的这一轮，不打断它。**停止只会停止**——排队的消息会被暂停，绝不会自动发出。
   - `/compact` 等内置命令的结果会立刻显示。
   - 每条回复下面有实时生成计时，结束时定格成总耗时。
-  - **外观、皮肤与自定义字体**：4 套皮肤（深浅 8 套主题，含 OKLCH 莫奈动态取色皮肤 `shise`），浅色、深色或跟随系统（状态栏同步跟随）。字体随应用离线内置，手机系统字体不会破坏排版；设置里可以切换界面字体、回复字体（衬线 / 无衬线）、字号（小 / 中 / 大 / 特大），或直接导入本地 TTF/OTF/WOFF/WOFF2 自定义字体（`u:<id>`，仅存本机私有目录）。
+  - **外观、皮肤与自定义字体**：3 套皮肤（深浅 6 套主题，含 OKLCH 莫奈动态取色皮肤 `shise`），浅色、深色或跟随系统（状态栏同步跟随）。字体随应用离线内置，手机系统字体不会破坏排版；设置里可以切换界面字体、回复字体（衬线 / 无衬线）、字号（小 / 中 / 大 / 特大），或直接导入本地 TTF/OTF/WOFF/WOFF2 自定义字体（`u:<id>`，仅存本机私有目录）。
   - 你的消息在右边，回复占满宽度，和桌面版一样。两段回复之间的工具调用会折成一行“N 步”，点开看每一步。有待确认或失败的分组会自动展开。每条回复下面有**复制**（原始 Markdown）和**分享**（系统分享面板）。回复渲染 Markdown，支持表格、任务列表、LaTeX 数学公式和语法高亮代码块。
-  - **内置帮助**（侧栏 → 更多 → 帮助）：完整用户指南与进阶技巧，带目录，中英双语。旁边的版本说明收录每个版本的更新，可搜索。
   - **横屏平板与展开的折叠屏**：按窗口宽度变成两栏（对话 + 右侧工作区）或三栏（再加一个常驻侧栏）。文件、停靠查看器、终端和内置浏览器在右侧打开，不盖住对话，分隔条可以拖。竖屏手机和窄分屏保持简洁单栏。
   - **切后台也能接着干**：一轮跑完或 Antigravity 等你确认时会有系统通知，不弹横幅。通知里只有*拒绝*和*打开*；要允许某条命令，必须回到应用里看完整内容再点。系统杀掉应用后重开，未完成的那轮会标成*已中断*并带一个*继续*按钮，排队的消息还在。
   - **会话管理**：侧栏的对话页可以按消息内容搜索和筛选，常用的对话可以置顶。删掉的会话先进入回收站。可以一个一个或全部选中，把会话导出成 zip——用系统*保存到*存到任意位置，或直接分享——再在另一台设备上导入，接着聊。
@@ -103,10 +102,9 @@ https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
   - **附件**：＋面板第一行是附加文件、拍照、截屏和浏览文件。拍照打开系统相机，照片会按长边缩到 2048 px 并摆正再附加。截屏走 Shizuku，长按截屏可以 5 秒后截，给你时间切到想截的应用。从别的应用分享到 HachiNeo 也会附加文件。
   - **回复里的路径就是链接**：点一下 `/storage/emulated/0/…/report.pdf` 这样的绝对路径（或 `file.js:12`）就会在查看器里打开，文件夹则在文件浏览器里打开。Antigravity 被要求写完整路径，所以这招一直管用。读写文件的工具卡上也有一个 ↗ 按钮。
   - **内置浏览器**（顶栏的地球图标）：回复里的网页链接在应用内打开——看 `http://127.0.0.1:<端口>/` 的开发服务器很方便。宽屏时在右侧工作区打开，挨着对话。用的是系统 WebView，不增加下载。登录页面还是会交给你的常用浏览器。
-  - **界面支持 10 种语言**（简体中文源 + 9 份译文，覆盖 Web 与原生双轨）：简体中文、繁體中文、English、Français、Español、Русский、العربية（RTL）、日本語、한국어、Bahasa Indonesia（机器翻译草稿，欢迎校对）。
-- **项目与定时任务**：
+  - **界面支持中英双语**（简体中文源 + 英文译文，覆盖 Web 与原生双轨；仓库保留 `i18n/` 工具链，社区可按需自行扩展其他语种）。
+- **项目**：
   - 项目就是一个工作目录，加上它的 `AGENTS.md` / `CLAUDE.md` 和默认接口、模型、思考强度与权限；会话按目录归到项目下面。
-  - 定时任务让 Antigravity 按计划干活——每天、每周、每月、每几小时、一次或 cron 表达式——到点由系统闹钟唤醒。可以限制任务只读、只限本项目或指定工具，并封顶单次运行时长和每天总耗时。没人看着的时候跑，需要你确认的一律拒绝。
 - **用量与限额**：顶栏副标题后半段显示当前接口还剩多少额度，快用完会提醒，顶部极细进度线同步展示上下文占比。用量页记录对话、活跃天数和用过的模型，附一张月度报告卡可以保存或分享；只计用量，不记内容。
 
 </details>
@@ -153,7 +151,7 @@ https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
 - **扩展**：启用、停用、卸载已安装的 Antigravity 插件，从 zip 安装技能，增删改 MCP 服务器（长按或双击条目直接改，令牌只显示名字不回显）——都在扩展页。你自己的技能以 `/user:名字` 调用。
 - **跑之前先检查**：
   - Antigravity CLI 只有和它那一版记录的 sha256 清单对上才跑。网关用自己那份运行时，启动前按安装包核对，包升级和工具包更新都动不了它。
-  - 用户级配置（`~/.gemini/antigravity-cli/*`、`~/.gemini/config/mcp_config.json`、`~/.claude/*`）会对照你确认过的基线核验：任何带外改动或上轮残留的后台进程都要先弹卡确认再开跑（无人值守定时任务直接拦截）。自动记忆目录会检查软链与超长文件（`>1 MiB` 改名 `.ccapp-skip` 并提示）。
+  - 用户级配置（`~/.gemini/antigravity-cli/*`、`~/.gemini/config/mcp_config.json`、`~/.claude/*`）会对照你确认过的基线核验：任何带外改动或上轮残留的后台进程都要先弹卡确认再开跑（无人值守轮次直接拦截）。自动记忆目录会检查软链与超长文件（`>1 MiB` 改名 `.ccapp-skip` 并提示）。
   - 工作区自带的会自动运行配置（`.claude/` 与 `.gemini/` 设置、hooks，以及工作区或上级目录里的 `.mcp.json`）会先要求显式项目信任再启动（无人值守任务直接拦截）。
 - **排障**：
   - **安全模式**：某个 hook、插件、MCP 服务器或 `AGENTS.md` 搞坏了东西，就打开安全模式，Antigravity 以受限模式启动——不加载自定义内容，登录、Key、会话和模型照旧。什么都不挪、不改，关掉就恢复。
@@ -167,7 +165,7 @@ https://github.com/user-attachments/assets/81e55efa-8032-4b1e-8182-8b3631fcdb4e
 
 ## 安装
 
-1. 从 [Releases](https://github.com/chenshi723/hachineo/releases) 下载 `hachineo.apk` 并安装。如果安卓说不兼容装不上，就用同一个发布里的 `hachineo-36.apk`（targetSdk 36，功能一样；两个的区别见应用内帮助的“更新与修复”）。
+1. 从 [Releases](https://github.com/chenshi723/hachineo/releases) 下载 `hachineo.apk` 并安装。如果安卓说不兼容装不上，就用同一个发布里的 `hachineo-36.apk`（targetSdk 36，功能一样；平台差异见 [docs/known-issues.zh-CN.md](docs/known-issues.zh-CN.md)）。
 2. 打开应用。首次启动会自动：
    - 下载工具链：先选模块，基础必选，命令行工具和 C/C++ 编译器默认勾上，总共约 400 MB（整包约 680 MB，其余语言模块按需随装随卸，首装页会按勾选实时计算下载与占用大小）；可续传、验 sha256 再解开；
    - 从 Google 官方渠道下载 Antigravity CLI。
@@ -269,7 +267,7 @@ flowchart LR
 HachiNeo 希望遵守 Google 对运行 Antigravity CLI 的产品的要求。下面是应用实际的做法，你可以自己判断：
 
 - **二进制怎么跑。** Antigravity CLI 文件就是官方 Android 构建的原样：按官方 sha256 清单核对，从不打补丁。
-- **用 Google 账户登录。** 登录走 Antigravity CLI 自己的 OAuth 流程。你在 Google 页面上授权，agy 把令牌写进自己的凭据存储（应用从不读那个文件），登录后 agy 直接和 Google 的服务说话，不经过我们的任何进程。实际效果和 SSH 到一台你自己的 Linux 机器上跑 agy 再登录是一样的：这里 Linux 机器就是手机，应用是屏幕和键盘。每一轮都由你发起：要么是你发的消息，要么是你自己设的定时任务。定时任务在你自己的手机上、用你自己的账户、跑同一个原版 agy；没人看着的时候，需要确认的一律拒绝——应用从不替你点“允许”。会在订阅账户上跑的定时任务默认是关的，由你自己打开。
+- **用 Google 账户登录。** 登录走 Antigravity CLI 自己的 OAuth 流程。你在 Google 页面上授权，agy 把令牌写进自己的凭据存储（应用从不读那个文件），登录后 agy 直接和 Google 的服务说话，不经过我们的任何进程。实际效果和 SSH 到一台你自己的 Linux 机器上跑 agy 再登录是一样的：这里 Linux 机器就是手机，应用是屏幕和键盘。每一轮都由你发起：你发出的消息在你自己的手机上、用你自己的账户、跑同一个原版 agy；涉及需要确认的操作一律等你本人确认——应用从不替你点“允许”。
 - **一次性授权码。** 正常情况下浏览器会自动把码交回 agy，全程在本设备上，不经过应用。如果失败了（比如你在别的设备上授权），应用会打开内置终端跑 `agy`，你把码贴进 agy 自己的提示。终端就是个通用字节通道，和 Termux、SSH 一样；应用没有接收授权码的字段，从不解析、保存或记录它。
 - **权限确认。** 和官方 CLI 一样，Antigravity 改文件、跑命令或联网前会先问你，你在对话里回答。默认模式是“逐项确认”；“全部放行”也有，但要先确认。
 - **不转售、不做中间商。** HachiNeo 免费无广告，没有服务器，不提供、不代付、不转售任何模型用量：你用自己的账户登录或自带 API Key，用量直接记在你账上。
@@ -296,12 +294,13 @@ ENGINE=codex OUT_APK=dist/codnexture.apk sh scripts/build.sh             # Codne
 ENGINE=codex TARGET_SDK=36 OUT_APK=dist/codnexture-36.apk sh scripts/build.sh  # Codnexture（targetSdk 36）
 node devkit/devkit.mjs build --target ha.chi.neo   # 构建工具链（CI 也能做）
 
-# 2. 四关自动化测试门禁
-node i18n/scan.mjs --all && node scripts/native-lint.mjs && node scripts/test-native-tools-browser.mjs
+# 2. 现役自动化测试与架构门禁（静态门禁 + 单测 + 严格 PBT）
+node i18n/scan.mjs --all && node scripts/native-lint.mjs && node scripts/native-host-lint.mjs && node --experimental-vm-modules scripts/gw-lint.mjs && node scripts/test-native-tools-browser.mjs
 sh scripts/java-tests.sh
 node scripts/test.mjs
+sh verify/pbt/run.sh --strict
 node scripts/verify-apk-no-devbridge.mjs dist/hachineo.apk
-sh formal/verify.sh                                # 可选：Lean 4.36.0（7 个模型，304 条公开定理，零 sorry）
+sh formal/verify.sh                                # 可选：Lean 4.36.0（9 个模型，396 条公开 / 共 421 条定理，零 sorry；早期 7 模型封存于 v0.2.16 基线）
 ```
 
 **双引擎同源开源仓库（HachiNeo + Codnexture）**：本仓库同时作为 **HachiNeo**（`ha.chi.neo`，`ENGINE=agy`，运行 Antigravity CLI，正式发行在本仓库 `chenshi723/hachineo`）与 **Codnexture**（`ha.chi.codnexture`，`ENGINE=codex`，运行 OpenAI Codex CLI，文档站与正式发行在 [`chenshi723/codnexture`](https://github.com/chenshi723/codnexture)）的统一 AGPL-3.0 开源源码仓。
@@ -322,9 +321,9 @@ sh formal/verify.sh                                # 可选：Lean 4.36.0（7 �
 | 目录 | 内容 |
 |---|---|
 | `android/java/ha/chi/neo/ui/` | 纯 Java 原生 Android UI：15 个无环子包（`model`、`store`、`theme`、`net`、`widgets`、`chat/contract`、`chat/blocks`、`chat/core`、`composer`、`drawer`、`files`、`pages`、`settings`、`web`、`shell`），每包均带 `≤ 30` 行 `README.md` |
-| `android/` | 宿主壳（`MainActivity`、`Share`、`Updater`、`NativeHostBridge`）、Manifest、资源、9 份原生 `assets/i18n/java-*.json` 词典、D 类工具资产（`assets/native-terminal/`、`assets/native-documents/`、`assets/native-fonts/`）、终端辅助脚本（`assets/bin/`）、原生 C 辅助（`native/`）、APK 内置原版 glibc 加载器（`prebuilt/glibc/`） |
-| `gateway/` | 双回环 Node.js 网关（`server.mjs` + `gw/`：ACP、`native.mjs`、`ui-blocks.js`、会话、文件、Git、定时任务、组件等）与无构建 D 类离线工具资源、多语言词典及内置帮助（`web/`） |
-| `formal/` | Lean 4.36.0 纯 `Init` 形式化验证套件（7 个模型、304 条公开定理、零 `sorry`）及 `verify.sh` |
+| `android/` | 宿主壳（`MainActivity`、`Share`、`Updater`、`NativeHostBridge`）、Manifest、资源、内置原生 `assets/i18n/java-en.json` 词典（支持社区扩展）、D 类工具资产（`assets/native-terminal/`、`assets/native-documents/`、`assets/native-fonts/`）、终端辅助脚本（`assets/bin/`）、原生 C 辅助（`native/`）、APK 内置原版 glibc 加载器（`prebuilt/glibc/`） |
+| `gateway/` | 双回环 Node.js 网关（`server.mjs` + `gw/`：ACP、`native.mjs`、`ui-blocks.js`、会话、文件、Git、组件等）与无构建 D 类离线工具资源及多语言词典（`web/`） |
+| `formal/` | Lean 4.36.0 纯 `Init` 形式化验证套件（9 个模型、396 条公开 / 共 421 条定理、零 `sorry`；早期 7 模型封存于 `v0.2.16` 基线 + 2 套新增核心模型）及 `verify.sh` |
 | `third_party/androidx/` | 经核验的最小 18 枚 Apache-2.0 `RecyclerView 1.4.0` 运行闭包（零 Gradle）；`third_party/` 下亦含 `shizuku/`（MIT）、`glibc/`（LGPL）、`7zip/`（LGPL）、`node-forge/`（BSD-3-Clause） |
 | `i18n/` | 网关 / D 类工具译文表（`lang-*.txt`）、生成器（`mkdict.mjs`）与检查脚本（`scan.mjs`），见 [i18n/README.md](i18n/README.md) |
 | `devkit/` | 工具链构建脚本与清单（[devkit/README.md](devkit/README.md)） |
@@ -342,7 +341,7 @@ sh formal/verify.sh                                # 可选：Lean 4.36.0（7 �
   - [正确性工程与红队攻防（`correctness-and-redteam.md`）](docs/engineering/correctness-and-redteam.md) — 多轮对抗审计、协议与状态机边界修复及形式化验证闭环。
   - [本地网关、ACP 运行时、多语言与零 Gradle 构建（`gateway-bridges-and-i18n.md`）](docs/engineering/gateway-bridges-and-i18n.md) — 双回环网关、ACP 连接池、10 语言双轨 i18n 与四关 CI 门禁（历史快照）。
   - [Vibe Coding 纯原生化工程实战手册（`vibe-coding-playbook.md`）](docs/engineering/vibe-coding-playbook.md) — 17 万行纯原生项目的全貌复盘、人机协作分波流水线与可复用工程模板。
-- **[Lean 4.36.0 形式化验证指南（formal/README.md）](formal/README.md)** — 7 个纯 `Init` 模型、304 条公开机器核验定理（共 325 条）、零 `sorry`：[`AccessAuth.lean`](formal/AccessAuth.lean)、[`BusReplay.lean`](formal/BusReplay.lean)、[`PathGuard.lean`](formal/PathGuard.lean)、[`QueueReconcile.lean`](formal/QueueReconcile.lean)、[`Sched.lean`](formal/Sched.lean)、[`PageWindowReducer.lean`](formal/PageWindowReducer.lean)、[`PermModeScopeTracker.lean`](formal/PermModeScopeTracker.lean) 及 [`verify.sh`](formal/verify.sh)。
+- **[Lean 4.36.0 形式化验证指南（formal/README.md）](formal/README.md)** — 9 个纯 `Init` 模型、396 条公开机器核验定理（共 421 条）、零 `sorry`（注：早期 7 模型封存于 `v0.2.16` 规格基线，现役生产代码持续由单测与 [`verify/pbt/`](verify/README.md) 守卫）：[`AccessAuth.lean`](formal/AccessAuth.lean)、[`BusReplay.lean`](formal/BusReplay.lean)、[`PeerBridgeCore.lean`](formal/PeerBridgeCore.lean)、[`NativeDialogs.lean`](formal/NativeDialogs.lean)、[`PathGuard.lean`](formal/PathGuard.lean)、[`QueueReconcile.lean`](formal/QueueReconcile.lean)、[`Sched.lean`](formal/Sched.lean)、[`PageWindowReducer.lean`](formal/PageWindowReducer.lean)、[`PermModeScopeTracker.lean`](formal/PermModeScopeTracker.lean) 及 [`verify.sh`](formal/verify.sh)。
 - **[仓库总工程宪法（RULES.md）](RULES.md)** — 全仓唯一权威工程宪法入口、分层规范索引、通用铁律与必过交付门禁。
 - **[原生演进工程宪法（RULES-NATIVE.md）](RULES-NATIVE.md)** 与 **[原生网关层说明（docs/native-gateway.md）](docs/native-gateway.md)** — 15 子包无环依赖矩阵、144Hz 零 GC 渲染红线、`Tr.f` `{0}` 占位规范、`native-lint.mjs` 静态门禁与 `native.mjs` / `ui-blocks.js` 沙箱契约。
 - **使用与专题参考**：[设计哲学](docs/design-philosophy.zh-CN.md) · [大屏与折叠屏布局](docs/large-screen.zh-CN.md) · [架构图解](docs/diagrams/README.md) · [下载链与信任锚](docs/download-sources.zh-CN.md) · [权限说明](docs/permissions.zh-CN.md) · [内存管理](docs/memory-management.zh-CN.md) · [已知问题](docs/known-issues.zh-CN.md) · [手机构建 Operit2 案例](docs/operit2-on-device-build.zh-CN.md) · [PDF 工具箱](docs/pdf-tools.zh-CN.md) · [v0.1.0 初始迁移历史归档](docs/archive/HACHIMIA-MIGRATION.md)。

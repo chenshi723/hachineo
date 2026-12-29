@@ -22,6 +22,7 @@ import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -363,7 +364,7 @@ public final class PermElicitationFormView extends LinearLayout {
             }
             case BOOLEAN -> {
                 CheckBox cb = new CheckBox(ctx);
-                cb.setText(NativeTheme.t("启用"));
+                cb.setText(UiCopy.enable());
                 cb.setTextColor(theme.fg);
                 cb.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(13f));
                 cb.setTypeface(theme.uiTypeface);
@@ -464,7 +465,7 @@ public final class PermElicitationFormView extends LinearLayout {
         if (ov != null && !ov.approveLabel().isEmpty()) return ov.approveLabel();
         boolean formOnly = card != null && !card.fields().isEmpty()
             && card.command().isEmpty() && card.diffPreview() == null;
-        return formOnly ? NativeTheme.t("提交回答") : NativeTheme.t("允许");
+        return formOnly ? NativeTheme.t("提交回答") : UiCopy.allow();
     }
 
     public static String resolveDeclineLabel(PresentationOverrides ov) {

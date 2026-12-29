@@ -454,8 +454,7 @@ public final class PermCardBeta04PolishTest {
 
     private static void testCodexPermCardDarkModeRebindRegression() {
         // 1) All 4 skins resolve dark card surface (never frozen light #FFFFFF) with readable fg/fgSub contrast
-        String[] skins = { "shise", "native", "qiusuo", "zhuyue" };
-        for (String skin : skins) {
+        for (String skin : ThemePalettes.WEB_SKINS) {
             ThemeTokens lightT = ThemePalettes.forWebSkin(skin, "#6750A4", false, 1.0f, false);
             ThemeTokens darkT = ThemePalettes.forWebSkin(skin, "#6750A4", true, 1.0f, false);
             int lightFill = PermElicitationFormView.resolveCardFillColor(lightT, false);
@@ -475,11 +474,11 @@ public final class PermCardBeta04PolishTest {
         PermCardBlock blk = new PermCardBlock(
             "b-dark-1", "m-1", "assistant", "p-dark-1", "Bash", "ls -la", "{\"command\":\"ls -la\"}", "", false
         );
-        String lightStateKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "native", false, 1.0f, false, 0xFF1A73E8, 101);
-        String darkStateKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "native", true, 1.0f, false, 0xFF8AB4F8, 102);
-        String darkSameIdKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "native", true, 1.0f, false, 0xFF1A73E8, 101);
+        String lightStateKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "qiusuo", false, 1.0f, false, 0xFF1A73E8, 101);
+        String darkStateKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "qiusuo", true, 1.0f, false, 0xFF8AB4F8, 102);
+        String darkSameIdKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "qiusuo", true, 1.0f, false, 0xFF1A73E8, 101);
         String shiseDarkKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "shise", true, 1.0f, false, 0xFF8AB4F8, 102);
-        String accentShiftKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "native", true, 1.0f, false, 0xFFE53935, 102);
+        String accentShiftKey = PermCardStateHelper.buildRenderKey(blk, null, false, false, "qiusuo", true, 1.0f, false, 0xFFE53935, 102);
 
         String lightFormKey = PermCodexBridgeHelper.buildFormRenderKey(blk, null, lightStateKey);
         String darkFormKey = PermCodexBridgeHelper.buildFormRenderKey(blk, null, darkStateKey);

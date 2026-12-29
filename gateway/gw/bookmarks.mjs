@@ -6,13 +6,14 @@
 // 清单存在 home/ccapp-bookmarks.json；会话进回收站时书签留着（恢复就回来），彻底删了才清掉。
 import fs from "node:fs";
 import path from "node:path";
-import { CFG, PATHS, log, tz } from "./config.mjs";
+import { CFG, LAST_LANG, PATHS, log, peekReqLang, tz } from "./config.mjs";
 import { isObj, loadState, saveState, stateUnread } from "./statefile.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { NAMES, findSessionFile, peekSession, sessionPresence } from "./sessions.mjs";
-import { SID_RE, listTrash } from "./sessionops.mjs";
+import { SID_RE, getOrphanHeads, listTrash } from "./sessionops.mjs";
 import { findLineOffset, transcriptItems } from "./transcript.mjs";
 import { publish } from "./bus.mjs";
+import { exportBookmarksMarkdownList } from "./bookmarks-export.mjs";
 
 const FILE = path.join(CFG.home, "ccapp-bookmarks.json");
 const PER_SESSION = 50, TOTAL = 2000;
@@ -50,27 +51,118 @@ export function forgetBookmarks(sid) {
   return false;
 }
 
+function safeSlice200(s) {
+  if (s.length <= 200) return s;
+  let cut = 200;
+  const cc = s.charCodeAt(cut - 1);
+  if (cc >= 0xd800 && cc <= 0xdbff) cut--;
+  return s.slice(0, cut);
+}
+const normFullText = (s) => String(s || "").replace(/\r\n?/g, "\n").trim();
+/** 规范化书签认领前缀：保留 200 字符截断边界上的尾部空格（不二次 trimEnd），并避开 UTF-16 代理对切分（R2-M02）。 */
+function normClaimWant(head) {
+  const raw = String(head || "").replace(/\r\n?/g, "\n");
+  if (raw.length > 200) return safeSlice200(raw.trim());
+  const lead = raw.replace(/^\s+/, "");
+  if (!lead.trim()) return "";
+  return raw.length >= 199 ? safeSlice200(lead) : lead.trimEnd();
+}
+const collapseHeadWs = (s) => String(s || "").replace(/\r\n?/g, "\n").replace(/^\s+/, "").replace(/\s+/g, " ");
+const isCompactAssistantItem = (it) =>
+  it && it.role === "assistant" && (it.compact || (!it.interrupted && /^上下文已压缩[：（]/.test(String(it.text || "").trim())));
+
 /** 文件尾部倒着找：最后一条 role 相同、正文以 head 开头的消息 → { uuid, off }。只看最后 8 MB（刚答完的那几条） */
-export async function claimTail(file, role, head, nth = 0) {
-  let skip = Math.max(0, Math.floor(Number(nth) || 0));   // 后面还有几条同样开头的（界面数的）：跳过它们
-  const want = String(head || "").trim().slice(0, 200);
+export async function claimTail(file, role, head, nth = 0, orphanHeads = null) {
+  const skip = Math.max(0, Math.floor(Number(nth) || 0));   // 后面还有几条同样开头的（界面数的）：跳过它们
+  const want = normClaimWant(head);
+  const wantWs = collapseHeadWs(want);
   if (!want) return null;
   const fh = await fs.promises.open(file, "r");
   try {
     const size = (await fh.stat()).size, from = Math.max(0, size - (8 << 20));
-    const buf = Buffer.alloc(size - from); await fh.read(buf, 0, buf.length, from);
+    const readFrom = from > 0 ? from - 1 : 0;
+    const raw = Buffer.alloc(size - readFrom); await fh.read(raw, 0, raw.length, readFrom);
+    const startsAtLineBoundary = from === 0 || raw[0] === 10;
+    const buf = from > 0 ? raw.subarray(1) : raw;
+    if (role !== "assistant") {
+      let end = buf.length, left = skip;
+      while (end > 0) {
+        const nl = buf.lastIndexOf(10, end - 1), start = nl + 1;
+        if (nl < 0 && !startsAtLineBoundary) break;   // 窗口头落在半行中间
+        const line = buf.toString("utf8", start, end).trim();
+        end = nl < 0 ? 0 : nl;
+        if (!line) continue;
+        let ev = null; try { ev = JSON.parse(line); } catch { continue; }
+        if (!ev.uuid) continue;
+        if (transcriptItems(ev).some((it) => it.role === role && normFullText(it.text).startsWith(want))) {
+          if (left-- > 0) continue;
+          return { uuid: ev.uuid, off: from + start };
+        }
+      }
+      return null;
+    }
+
+    // 助手回复可能被工具调用拆成多行 JSONL（界面 copyText 用 "\n\n" 拼合各段正文）：
+    // 按与 ui-blocks.js 相同的轮次与孤立回复边界（含不可见事件孤立起点）聚合整轮正文；
+    // 精确匹配优先；仅完整扫描全文件（from === 0）且无精确命中且宽松候选唯一时才允许回退宽松空白匹配（R2-M02）。
     let end = buf.length;
+    let revParts = [], firstAsst = null;
+    const exactHits = [], looseHits = [];
+    const flushTurn = () => {
+      if (!firstAsst || !revParts.length) { revParts = []; firstAsst = null; return null; }
+      const joined = revParts.reverse().filter(Boolean).join("\n\n");
+      const hit = firstAsst;
+      revParts = []; firstAsst = null;
+      const fullNorm = normFullText(joined);
+      if (fullNorm.startsWith(want)) {
+        exactHits.push(hit);
+        if (exactHits.length > skip) return exactHits[skip];
+      } else if (from === 0 && wantWs.length > 0 && collapseHeadWs(fullNorm).startsWith(wantWs)) {
+        looseHits.push(hit);
+      }
+      return null;
+    };
     while (end > 0) {
       const nl = buf.lastIndexOf(10, end - 1), start = nl + 1;
-      if (nl < 0 && from > 0) break;   // 头一截可能是半行
+      if (nl < 0 && !startsAtLineBoundary) break;   // 窗口头落在半行中间，不凑残缺轮次
       const line = buf.toString("utf8", start, end).trim();
       end = nl < 0 ? 0 : nl;
       if (!line) continue;
       let ev = null; try { ev = JSON.parse(line); } catch { continue; }
-      if (!ev.uuid) continue;
-      if (transcriptItems(ev).some((it) => it.role === role && String(it.text).trim().startsWith(want))) { if (skip-- > 0) continue; return { uuid: ev.uuid, off: from + start }; }
+      const isOrphanEvent = Boolean(ev.uuid && orphanHeads?.has(ev.uuid));
+      const items = transcriptItems(ev);
+      if (!items.length) {
+        // 不可见事件（progress / system / isMeta 等）本身是孤立起点：先提交后面的独立回复再继续向前（R2-H02）
+        if (isOrphanEvent) {
+          const hit = flushTurn();
+          if (hit) return hit;
+        }
+        continue;
+      }
+      let hitBoundary = isOrphanEvent;
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (it.role === "user" || it.role === "system" || it.role === "note" || isCompactAssistantItem(it)) {
+          hitBoundary = true;
+          continue;
+        }
+        if (it.role === "assistant" && it.text) {
+          revParts.push(String(it.text));
+          if (ev.uuid) firstAsst = { uuid: ev.uuid, off: from + start };
+        }
+      }
+      if (hitBoundary) {
+        const hit = flushTurn();
+        if (hit) return hit;
+      }
     }
-    return null;
+    // 只有真正扫到文件开头（from === 0）时才允许提交未见前置边界的最后一段，防止 8 MiB 窗口切在换行处误认残缺轮次
+    if (from === 0) {
+      const hit = flushTurn();
+      if (hit) return hit;
+    }
+    if (exactHits.length > 0) return exactHits[skip] || null;
+    return (from === 0 && skip === 0 && looseHits.length === 1) ? looseHits[0] : null;
   } finally { await fh.close(); }
 }
 
@@ -128,7 +220,7 @@ export async function routeBookmarks(req, res, u, p) {
       off = await findLineOffset(found.file, uuid, hint);
       if (off < 0 && hint) off = await findLineOffset(found.file, uuid);
     } else {
-      const c = await claimTail(found.file, role, b.head, b.nth);
+      const c = await claimTail(found.file, role, b.head, b.nth, getOrphanHeads(sid));
       if (c) ({ uuid, off } = c);
     }
     if (!uuid || off < 0) return sendJson(res, 404, { error: "message not found" });
@@ -156,5 +248,37 @@ export async function routeBookmarks(req, res, u, p) {
     if (BM.length !== n) publish({ type: "bookmarks_changed", sessionId: null, op: "del", removed: n - BM.length });
     return sendJson(res, 200, { ok: true, removed: n - BM.length });
   }
+  if (req.method === "POST" && p === "/api/bookmarks/export") {
+    const b = await readJsonObj(req, res);
+    if (!b) return;
+    const ids = Array.isArray(b.ids) ? b.ids.map(String).filter(Boolean) : [];
+    try {
+      const r = await exportBookmarksMarkdown(ids, { lang: peekReqLang(req) });
+      return sendJson(res, 200, { ok: true, ...r });
+    } catch (e) {
+      if (e && Number.isInteger(e.status) && e.status >= 400 && e.status < 600 && e.safeMsg) {
+        return sendJson(res, e.status, { ok: false, error: e.safeMsg, message: e.safeMsg });
+      }
+      log(`bookmarks export 失败: ${e?.code || ""} ${e?.message || e}`);
+      const code = e?.code || "";
+      if (code === "ENOSPC") {
+        const msg = tz("存储空间不够了");
+        return sendJson(res, 507, { ok: false, error: msg, message: msg });
+      }
+      if (code === "EACCES" || code === "EPERM" || code === "ELOOP") {
+        const msg = tz("没有访问这个目录的权限（共享存储需要在系统设置里允许「所有文件访问」）");
+        return sendJson(res, 403, { ok: false, error: msg, message: msg });
+      }
+      const msg = tz("没保存上：存储满了或没有权限");
+      return sendJson(res, 500, { ok: false, error: msg, message: msg });
+    }
+  }
   return NEXT;
+}
+
+/** 将选中书签按会话分组流式导出为完整正文 Markdown 文件（实际实现在 bookmarks-export.mjs）。 */
+export async function exportBookmarksMarkdown(ids, { lang = LAST_LANG } = {}) {
+  const idSet = new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean));
+  const picked = (idSet.size ? BM.filter((b) => idSet.has(b.id)) : []).slice().sort((a, b) => (b.at || 0) - (a.at || 0));
+  return exportBookmarksMarkdownList(picked, { lang });
 }

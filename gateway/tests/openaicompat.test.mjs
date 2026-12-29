@@ -68,7 +68,6 @@ const { ACP_POOL } = await import("../gw/acp-pool.mjs");
 const { acpSessionFile } = await import("../gw/acp-store.mjs");
 const { clearSessModel, effectiveModel, routeModels, sessModel, setSessModel } = await import("../gw/sessmodel.mjs");
 const { PROJECTS, routeProjects } = await import("../gw/projects.mjs");
-const { _schedForTest, routeSched } = await import("../gw/sched.mjs");
 const { execIntent, prepareAcpTurnInput } = await import("../gw/run.mjs");
 const { USAGE } = await import("../gw/usage.mjs");
 const {
@@ -1194,13 +1193,12 @@ process.exit(1);
   }
 });
 
-test("projects.mjs 与 sched.mjs 保留 200 字符模型名（不被 80 字符截断）", async () => {
+test("projects.mjs 保留 200 字符模型名（不被 80 字符截断）", async () => {
   const longModel = "openai-org/custom-namespace/fine-tuned-model-v2-" + "a".repeat(72);
   assert.equal(longModel.length, 120);
   let createdProjId = null;
-  let createdTaskId = null;
   try {
-    // 1) projects.mjs PATCH /api/projects/:id
+    // projects.mjs PATCH /api/projects/:id
     const mkProj = await callGw(routeProjects, "POST", "/api/projects", { name: "long-model-proj", mode: "new" });
     assert.equal(mkProj.status, 200);
     createdProjId = mkProj.json.project.id;
@@ -1208,18 +1206,7 @@ test("projects.mjs 与 sched.mjs 保留 200 字符模型名（不被 80 字符�
     assert.equal(patchProj.status, 200);
     assert.equal(patchProj.json.project.model, longModel);
     assert.equal(patchProj.json.project.model.length, 120);
-
-    // 2) sched.mjs POST /api/sched 与 _schedForTest.clean
-    const cleaned = _schedForTest.clean({ name: "long-task", prompt: "do work", model: longModel }, {});
-    assert.equal(cleaned.model, longModel);
-    const mkTask = await callGw(routeSched, "POST", "/api/sched", { name: "long-task-http", prompt: "do work", model: longModel });
-    assert.equal(mkTask.status, 200);
-    createdTaskId = mkTask.json.task.id;
-    assert.equal(mkTask.json.task.model, longModel);
   } finally {
-    if (createdTaskId) {
-      await callGw(routeSched, "DELETE", `/api/sched/${createdTaskId}`);
-    }
     if (createdProjId) {
       const idx = PROJECTS.findIndex((x) => x.id === createdProjId);
       if (idx >= 0) PROJECTS.splice(idx, 1);

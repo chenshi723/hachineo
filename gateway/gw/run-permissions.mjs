@@ -207,6 +207,13 @@ export function createAcpPermissionHandler({ run, emit, allowed, disallowed, por
       if (typeof validateAnswers === "function") {
         Object.defineProperty(p, "validateAnswers", { value: validateAnswers, enumerable: false, configurable: true });
       }
+      run.perms = run.perms || new Map();
+      const resolvedIds = (run._codexResolvedReqIds ||= new Set());
+      if (reqKey && resolvedIds.has(reqKey)) {
+        log(`${port.runTag(run)} ⏹ 审批在注册前已被服务端收口：${tool}`);
+        emit({ type: "perm_resolved", id, behavior: "cancel", remote: true });
+        return resolve({ behavior: "deny", cancelled: true });
+      }
       let settled = false;
       const done = (v) => {
         if (settled || !run.perms?.delete(id)) return;
@@ -238,13 +245,6 @@ export function createAcpPermissionHandler({ run, emit, allowed, disallowed, por
         emit({ type: "perm_resolved", id, behavior: "cancel", remote: true });
         done({ behavior: "deny", cancelled: true });
       };
-      run.perms = run.perms || new Map();
-      const resolvedIds = (run._codexResolvedReqIds ||= new Set());
-      if (reqKey && resolvedIds.has(reqKey)) {
-        log(`${port.runTag(run)} ⏹ 审批在注册前已被服务端收口：${tool}`);
-        emit({ type: "perm_resolved", id, behavior: "cancel", remote: true });
-        return done({ behavior: "deny", cancelled: true });
-      }
       run.perms.set(id, p);
       (run._acpPermCancelers ||= new Set()).add(cancelPerm);
       if (reqKey) {

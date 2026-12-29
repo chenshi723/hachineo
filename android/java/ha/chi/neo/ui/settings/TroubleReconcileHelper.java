@@ -8,6 +8,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -160,7 +161,7 @@ final class TroubleReconcileHelper {
             + "\n\n" + String.join("\n", lines)
             + "\n\n" + NativeTheme.t("重装要联网下载；你自己的文件、会话和设置不受影响。继续？");
         secHost.showConfirmDialog(
-            NativeTheme.t(all ? "全部修补" : "修补"), body, NativeTheme.t("继续"), "primary",
+            NativeTheme.t(all ? "全部修补" : "修补"), body, UiCopy.cont(), "primary",
             () -> startReconcileFix(secHost.activeVisit(), all, all ? List.of() : List.of(one.key())));
     }
 
@@ -173,7 +174,7 @@ final class TroubleReconcileHelper {
                 () -> SettingsOpsClient.startReconcileFix(secHost.appCtx(), all, keys), res -> {
                     if (!res.ok() || res.progress() == null) {
                         render();
-                        secHost.toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("失败") : res.error());
+                        secHost.toastIfVisible(visit, res.error().isEmpty() ? UiCopy.failed() : res.error());
                         return;
                     }
                     if (fixPollGen.get() != myGen || !secHost.isPollLive(visit)) return;

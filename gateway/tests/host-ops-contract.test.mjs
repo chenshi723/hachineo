@@ -1,6 +1,6 @@
 // R-96：宿主命令分派契约回归测试
-// 1) devside.mjs 显式开放集合（4 GET + 23 POST = 27）严格 ⊆ Priv.java 42 个 case；
-// 2) 真实调用 routeDevside 核验方法约束、参数校验与 15 个未开放内部操作一律 404（绝不自动开放多余操作）；
+// 1) devside.mjs 显式开放集合（4 GET + 27 POST = 31）严格 ⊆ Priv.java 45 个 case；
+// 2) 真实调用 routeDevside 核验方法约束、参数校验与 14 个未开放内部操作一律 404（绝不自动开放多余操作）；
 // 3) 核验 Priv.java 类内拆分 handleUpdate / handleNotification 只返回 JSON，不触碰套接字/审计/鉴权；
 // 4) 核验单次 JSON、交互流（exec）与文件描述符交付（usb_open）三种完成协议分离且各自独立提交；
 // 5) 核验 device-mcp.mjs 13 工具与 DeviceTools.java 声明一致。
@@ -181,7 +181,7 @@ async function invokeDevside(method, urlPath, bodyObj = null) {
   return { status, headers, body: raw ? JSON.parse(raw) : null, ret };
 }
 
-test("devside.mjs (4 GET + 27 POST = 31) 严格 ⊆ Priv.java (46 case)，域拆分精准对齐", () => {
+test("devside.mjs (4 GET + 27 POST = 31) 严格 ⊆ Priv.java (45 case)，域拆分精准对齐", () => {
   const devsideSrc = stripCommentsPreserveStrings(fs.readFileSync(path.join(REPO, "gateway/gw/devside.mjs"), "utf8"));
   const privSrc = stripCommentsPreserveStrings(fs.readFileSync(path.join(REPO, "android/java/ha/chi/neo/Priv.java"), "utf8"));
 
@@ -205,15 +205,15 @@ test("devside.mjs (4 GET + 27 POST = 31) 严格 ⊆ Priv.java (46 case)，域拆
 
   const dispatchBody = extractMethodBody(privSrc, /\bstatic\s+void\s+dispatch\s*\(/);
   const privCases = extractSwitchCaseStrings(dispatchBody);
-  assert.equal(privCases.length, 46, `Priv.dispatch 应暴露精确 46 个 case，实际 ${privCases.length}`);
-  assert.equal(new Set(privCases).size, 46, "Priv.dispatch 不得有重复 case");
+  assert.equal(privCases.length, 45, `Priv.dispatch 应暴露精确 45 个 case，实际 ${privCases.length}`);
+  assert.equal(new Set(privCases).size, 45, "Priv.dispatch 不得有重复 case");
 
-  // 严格子集：31 ⊆ 46
+  // 严格子集：31 ⊆ 45
   const privSet = new Set(privCases);
   const missing = exposed31.filter((op) => !privSet.has(op));
   assert.deepEqual(missing, [], `devside 暴露的操作在 Priv.java 缺失: ${missing}`);
 
-  // 15 个非 /api/app/* 的内部/独立路由操作不得自动进入 APP_GET_OPS / APP_POST_OPS
+  // 14 个非 /api/app/* 的内部/独立路由操作不得自动进入 APP_GET_OPS / APP_POST_OPS
   const exposedSet = new Set(exposed31);
   const hostOnly = privCases.filter((op) => !exposedSet.has(op)).sort();
   assert.deepEqual(hostOnly, [
@@ -221,7 +221,6 @@ test("devside.mjs (4 GET + 27 POST = 31) 严格 ⊆ Priv.java (46 case)，域拆
     "clip_get",
     "clip_set",
     "dev",
-    "device_status",
     "exec",
     "keepalive",
     "noask",
@@ -232,7 +231,7 @@ test("devside.mjs (4 GET + 27 POST = 31) 严格 ⊆ Priv.java (46 case)，域拆
     "to_front",
     "usb_list",
     "usb_open",
-  ], "46 - 31 = 15 个宿主非 /api/app/* 操作应精确对应已知内部/专用入口");
+  ], "45 - 31 = 14 个宿主非 /api/app/* 操作应精确对应已知内部/专用入口");
 
   // 类内拆分 handleUpdate (6) 与 handleNotification (8) 职责纯净且精确对齐（Priv 门面委托 PrivCommandExec 实现）
   const privCmdSrc = stripCommentsPreserveStrings(fs.readFileSync(path.join(REPO, "android/java/ha/chi/neo/PrivCommandExec.java"), "utf8"));
@@ -262,7 +261,7 @@ test("devside.mjs (4 GET + 27 POST = 31) 严格 ⊆ Priv.java (46 case)，域拆
   }
 });
 
-test("routeDevside 实测：4 GET / 23 POST 方法隔离，15 个未开放内部操作经 /api/app/* 一律 404", async () => {
+test("routeDevside 实测：4 GET / 27 POST 方法隔离，14 个未开放内部操作经 /api/app/* 一律 404", async () => {
   const devsideSrc = stripCommentsPreserveStrings(fs.readFileSync(path.join(REPO, "gateway/gw/devside.mjs"), "utf8"));
   const getOps = extractJsStringSet(devsideSrc, "APP_GET_OPS");
   const postOps = extractJsStringSet(devsideSrc, "APP_POST_OPS");
@@ -274,7 +273,7 @@ test("routeDevside 实测：4 GET / 23 POST 方法隔离，15 个未开放内部
     assert.equal(r.headers.allow, "GET");
   }
 
-  // 23 POST 操作拒绝 GET -> 405 Allow: POST
+  // 27 POST 操作拒绝 GET -> 405 Allow: POST
   for (const op of postOps) {
     const r = await invokeDevside("GET", `/api/app/${op}`);
     assert.equal(r.status, 405, `GET /api/app/${op} 应返回 405`);
@@ -286,10 +285,10 @@ test("routeDevside 实测：4 GET / 23 POST 方法隔离，15 个未开放内部
   assert.equal(badType.status, 400);
   assert.equal(badType.body?.ok, false);
 
-  // 15 个非 /api/app/* 宿主操作无论 GET/POST 均返回 404（绝不自动开放多余操作）
+  // 14 个非 /api/app/* 宿主操作无论 GET/POST 均返回 404（绝不自动开放多余操作）
   const unexposed = [
     "exec", "usb_open", "usb_list", "dev", "open_url", "clip_set", "clip_get",
-    "battery", "device_status", "to_front", "status", "request", "open_manager", "keepalive", "noask",
+    "battery", "to_front", "status", "request", "open_manager", "keepalive", "noask",
   ];
   for (const op of unexposed) {
     const rg = await invokeDevside("GET", `/api/app/${op}`);

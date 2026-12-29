@@ -20,6 +20,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -80,8 +81,8 @@ final class TerminalPaneChrome extends LinearLayout {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         statusRow.addView(status, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         retry = new TextView(ctx);
-        retry.setText(NativeTheme.t("重试"));
-        retry.setContentDescription(NativeTheme.t("重试"));
+        retry.setText(UiCopy.retry());
+        retry.setContentDescription(UiCopy.retry());
         retry.setGravity(Gravity.CENTER);
         retry.setSingleLine();
         retry.setFocusable(true);
@@ -180,7 +181,7 @@ final class TerminalPaneChrome extends LinearLayout {
 
             TextView closeX = new TextView(getContext());
             closeX.setText("×");
-            closeX.setContentDescription(NativeTheme.t("关闭"));
+            closeX.setContentDescription(UiCopy.close());
             closeX.setGravity(Gravity.CENTER);
             closeX.setPadding(theme.dp(6), 0, theme.dp(4), 0);
             styleLabel(closeX, theme.fgMuted, 14.5f, false);

@@ -14,6 +14,7 @@ import ha.chi.neo.ui.model.ExtCoreModels;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -40,6 +41,8 @@ final class ExtPageHelper {
             case "ucmd", "cmd", "cmds", "commands" -> "ucmd";
             case "skill", "skills" -> "skill";
             case "mcp" -> "mcp";
+            case "tool", "tools", "perm" -> "tool";
+            case "agent", "agents", "subagent", "subagents" -> "agent";
             default -> "";
         };
     }
@@ -66,18 +69,18 @@ final class ExtPageHelper {
     }
 
     static List<PageShellKit.FilterChipStrip.ChipSpec> buildSkillFilterSpecs(List<ExtCoreModels.SkillItem> skills) {
-        int off = 0;
-        int comp = 0;
-        int user = 0;
+        int off = 0, comp = 0, plugin = 0, user = 0;
         for (ExtCoreModels.SkillItem s : skills) {
             String tg = s.categoryTag();
             if ("official".equals(tg)) off++;
             else if ("comp".equals(tg)) comp++;
+            else if ("plugin".equals(tg)) plugin++;
             else user++;
         }
         List<PageShellKit.FilterChipStrip.ChipSpec> specs = new ArrayList<>();
         specs.add(new PageShellKit.FilterChipStrip.ChipSpec("", NativeTheme.t("全部"), skills.size()));
         if (off > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("official", NativeTheme.t("官方"), off));
+        if (plugin > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("plugin", NativeTheme.t("插件自带"), plugin));
         if (comp > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("comp", NativeTheme.t("组件自带"), comp));
         if (user > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("user", NativeTheme.t("自己装的"), user));
         return specs;
@@ -103,7 +106,7 @@ final class ExtPageHelper {
         err.setPadding(0, t.dp(10), 0, t.dp(10));
         addLine(err, t, 12.5f, t.errColor, msg, 0);
         WrapRow acts = new WrapRow(ctx, t.dp(6), t.dp(6));
-        addActBtn(acts, ctx, t, NativeTheme.t("重试"), "ghost", true, retry);
+        addActBtn(acts, ctx, t, UiCopy.retry(), "ghost", true, retry);
         err.addView(acts, llp(MP, WC, 0, t.dp(6), 0, 0));
         return err;
     }
@@ -148,8 +151,8 @@ final class ExtPageHelper {
 
     static String offTip() {
         return NativeTheme.isCodex()
-            ? NativeTheme.t("停用后 Codex 看不到它，命令文件还在，随时可以启用。")
-            : NativeTheme.t("停用后 Claude 看不到它，命令文件还在，随时可以启用。");
+            ? NativeTheme.t("停用后不会在工具快照里推荐它（自带 MCP 与技能会同步停用），命令文件还在，随时可以启用。")
+            : NativeTheme.t("停用后不会在工具快照里推荐它（自带 MCP 会同步停用），命令文件还在，随时可以启用。");
     }
 
     static String joinList(List<String> items) {
@@ -228,6 +231,23 @@ final class ExtPageHelper {
         et.setBackground(bg);
         et.setPadding(t.dp(10), t.dp(8), t.dp(10), t.dp(8));
         return et;
+    }
+
+    static FormControlsKit.GoldenDialog buildConfirmDialog(
+        Context ctx, NativeTheme t, String title, String message, String okLabel, String variant, Runnable onOk
+    ) {
+        FormControlsKit.GoldenDialog d = FormControlsKit.GoldenDialog.compact(ctx, t, title);
+        TextView msg = tv(ctx, t, 14f, false, t.fgSub, message);
+        msg.setLineSpacing(t.dpF(3f), 1f);
+        d.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
+        d.addFooterButton(UiCopy.cancel(), "ghost", d::dismiss);
+        d.addFooterButton(okLabel, variant, () -> { d.dismiss(); if (onOk != null) onOk.run(); });
+        return d;
+    }
+
+    static void safeDismiss(FormControlsKit.GoldenDialog d) {
+        if (d == null) return;
+        try { if (d.isShowing()) d.dismiss(); } catch (IllegalArgumentException ignored) { /* teardown */ }
     }
 
     static final class WrapRow extends ViewGroup {

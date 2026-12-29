@@ -2,6 +2,8 @@ package ha.chi.neo.ui.shell;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -27,16 +29,18 @@ import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.net.DevBridgeClient;
 import ha.chi.neo.ui.net.WorkspaceFileClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -61,13 +65,21 @@ public final class NativePathRouteHelper {
     private NativePathRouteHelper() {}
 
     static final ChatLightboxDialog.ShareDelegate LIGHTBOX_SHARE = new ChatLightboxDialog.ShareDelegate() {
-        @Override public boolean isBridgeOnly() { return NativeHostBridge.bridgeOnly(); }
         @Override public File prepareLocalShareFile(Context appCtx, File localFile) throws Exception { return NativeHostBridge.prepareLocalShareFile(appCtx, localFile); }
         @Override public String sanitizeShareFileName(String rawName) { return NativeHostBridge.sanitizeShareFileName(rawName); }
         @Override public void sendSharedFile(Context uiCtx, File staged, String mime) throws Exception { NativeHostBridge.sendSharedFile(uiCtx, staged, mime); }
     };
 
-    public static PathTarget resolveLocalFallback(NativeChatView.LinkAction link) {
+    static void copyText(Context ctx, String text, String label) {
+        if (ctx == null || text == null || text.isEmpty()) return;
+        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(label == null ? NativeTheme.appLabel() : label, text));
+            UiToast.show(ctx, UiCopy.copied(label));
+        }
+    }
+
+    public static PathTarget resolveLocalFallback(LinkClassifier.LinkRef link) {
         if (link == null) return null;
         if (!link.exactPath().isEmpty()) return PathTarget.ofExactPath(link.exactPath(), link.line());
         String raw = link.target();
@@ -75,7 +87,7 @@ public final class NativePathRouteHelper {
         return raw.regionMatches(true, 0, "file://", 0, 7) ? PathTarget.parse(raw, 0) : PathTarget.parseClassifiedLocal(raw, 0);
     }
 
-    static void openLocalFallback(Activity act, NativeChatView.LinkAction link, NativeImageLoader imageLoader, NativeTheme theme) {
+    static void openLocalFallback(Activity act, LinkClassifier.LinkRef link, NativeImageLoader imageLoader, NativeTheme theme) {
         if (act == null || link == null) return;
         routeLocalTarget(act, resolveLocalFallback(link), imageLoader, theme);
     }
@@ -98,15 +110,17 @@ public final class NativePathRouteHelper {
             case APK -> installApk(act, target.path());
             case MEDIA -> openMedia(act, target.path(), target.mimeHint());
             case DIRECTORY -> openDirFallback(act, theme, target.path(), imageLoader);
-            case DOCUMENT, ARCHIVE -> {
-                File f = new File(target.path());
-                if (f.isDirectory()) openDirFallback(act, theme, target.path(), imageLoader);
-                else openMedia(act, target.path(), target.mimeHint());
-            }
-            case TEXT_OR_CODE -> {
-                File f = new File(target.path());
-                if (f.isDirectory()) openDirFallback(act, theme, target.path(), imageLoader);
-                else openNativeTextPreview(act, theme, target.path(), target.line(), null);
+            case DOCUMENT, ARCHIVE, TEXT_OR_CODE -> {
+                final boolean textLike = target.kind() == PathTarget.Kind.TEXT_OR_CODE;
+                IO.execute(() -> {
+                    boolean isDir = new File(target.path()).isDirectory();
+                    main().post(() -> {
+                        if (act.isFinishing() || act.isDestroyed()) return;
+                        if (isDir) openDirFallback(act, theme, target.path(), imageLoader);
+                        else if (textLike) openNativeTextPreview(act, theme, target.path(), target.line(), null);
+                        else openMedia(act, target.path(), target.mimeHint());
+                    });
+                });
             }
         }
     }
@@ -122,7 +136,7 @@ public final class NativePathRouteHelper {
                         e -> openLocalFallback(act, WorkspaceFiles.child(dir.path(), e), imageLoader, theme));
                 });
             } catch (Exception e) {
-                main().post(() -> toast(act, NativeTheme.f("加载失败：{0}", safeErr(e))));
+                main().post(() -> toast(act, UiCopy.loadFailed(safeErr(e))));
             }
         });
     }
@@ -151,7 +165,7 @@ public final class NativePathRouteHelper {
                     }
                 });
             } catch (Exception e) {
-                main().post(() -> toast(act, NativeTheme.f("加载失败：{0}", safeErr(e))));
+                main().post(() -> toast(act, UiCopy.loadFailed(safeErr(e))));
             }
         });
     }
@@ -162,10 +176,8 @@ public final class NativePathRouteHelper {
         IO.execute(() -> {
             try {
                 File staged = null;
-                if (!NativeHostBridge.bridgeOnly()) {
-                    File local = new File(path);
-                    if (local.isFile() && local.canRead()) staged = NativeHostBridge.prepareLocalShareFile(act, local);
-                }
+                File local = new File(path);
+                if (local.isFile() && local.canRead()) staged = NativeHostBridge.prepareLocalShareFile(act, local);
                 final File finalStaged = staged != null ? staged : stageShareFile(act, "files", path);
                 main().post(() -> {
                     if (act.isFinishing() || act.isDestroyed()) return;
@@ -174,11 +186,11 @@ public final class NativePathRouteHelper {
                     } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException e) {
                         toast(act, NativeTheme.t("这台设备上没有能处理它的应用"));
                     } catch (Exception e) {
-                        toast(act, NativeTheme.f("加载失败：{0}", safeErr(e)));
+                        toast(act, UiCopy.loadFailed(safeErr(e)));
                     }
                 });
             } catch (Exception e) {
-                main().post(() -> toast(act, NativeTheme.f("加载失败：{0}", safeErr(e))));
+                main().post(() -> toast(act, UiCopy.loadFailed(safeErr(e))));
             }
         });
     }
@@ -219,10 +231,10 @@ public final class NativePathRouteHelper {
             boolean startedEmpty = NativeSaveAsHelper.querySize(act.getContentResolver(), dest) == 0L;
             try {
                 copyPathToStream(act, sourcePath, () -> act.getContentResolver().openOutputStream(dest, "w"));
-                main().post(() -> toast(act, NativeTheme.t("已保存")));
+                main().post(() -> toast(act, UiCopy.saved()));
             } catch (Exception e) {
                 NativeSaveAsHelper.cleanupFailedDestination(act.getContentResolver(), dest, startedEmpty);
-                main().post(() -> toast(act, NativeTheme.f("加载失败：{0}", safeErr(e))));
+                main().post(() -> toast(act, UiCopy.loadFailed(safeErr(e))));
             }
         });
     }
@@ -237,7 +249,7 @@ public final class NativePathRouteHelper {
                     showTextPreviewDialog(act, theme, path, doc, line, onOpenEditor);
                 });
             } catch (Exception e) {
-                main().post(() -> toast(act, NativeTheme.f("加载失败：{0}", safeErr(e))));
+                main().post(() -> toast(act, UiCopy.loadFailed(safeErr(e))));
             }
         });
     }
@@ -270,15 +282,15 @@ public final class NativePathRouteHelper {
         String title = WorkspaceFiles.name(path) + (doc.partial() ? " (truncated)" : "");
         FormControlsKit.GoldenDialog gd = new FormControlsKit.GoldenDialog(act, t, title, 560);
         gd.setBodyView(sv);
-        gd.addFooterButton(NativeTheme.t("关闭"), "ghost", gd::dismiss);
-        gd.addFooterButton(NativeTheme.t("复制"), "subtle", () -> {
+        gd.addFooterButton(UiCopy.close(), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.copy(), "subtle", () -> {
             gd.dismiss();
-            ChatLivenessSync.copyText(act, text, WorkspaceFiles.name(path));
+            copyText(act, text, WorkspaceFiles.name(path));
         });
         if (onOpenEditor != null) {
             gd.addFooterButton(NativeTheme.t("编辑代码"), "primary", () -> { gd.dismiss(); onOpenEditor.run(); });
         } else {
-            gd.addFooterButton(NativeTheme.t("分享"), "primary", () -> { gd.dismiss(); shareFile(act, path, ""); });
+            gd.addFooterButton(UiCopy.share(), "primary", () -> { gd.dismiss(); shareFile(act, path, ""); });
         }
         gd.show();
         if (range != null) {
@@ -298,16 +310,16 @@ public final class NativePathRouteHelper {
     static void compressItems(Activity act, List<String> items, String destPath, Runnable onDone) {
         if (act == null || items == null || items.isEmpty() || destPath == null || destPath.isEmpty()) return;
         runArchiveOp(act, () -> new WorkspaceFileClient(act).createZipArchive(items, destPath),
-            NativeTheme.t("压缩成功"), "压缩", onDone);
+            NativeTheme.t("压缩成功"), NativeTheme.t("压缩"), onDone);
     }
 
     static void extractArchive(Activity act, String path, String destDir, Runnable onDone) {
         if (act == null || path == null || path.isEmpty() || destDir == null || destDir.isEmpty()) return;
         runArchiveOp(act, () -> new WorkspaceFileClient(act).extractArchive(path, destDir),
-            NativeTheme.f("{0} 完成", NativeTheme.t("解压")), "解压", onDone);
+            NativeTheme.f("{0} 完成", NativeTheme.t("解压")), NativeTheme.t("解压"), onDone);
     }
 
-    private static void runArchiveOp(Activity act, ArchiveOp op, String okMsg, String verbKey, Runnable onDone) {
+    private static void runArchiveOp(Activity act, ArchiveOp op, String okMsg, String verbLabel, Runnable onDone) {
         IO.execute(() -> {
             try {
                 op.run();
@@ -319,7 +331,7 @@ public final class NativePathRouteHelper {
             } catch (Exception e) {
                 main().post(() -> {
                     if (!act.isFinishing() && !act.isDestroyed()) {
-                        toast(act, NativeTheme.f("{0} 失败", NativeTheme.t(verbKey)) + "：" + safeErr(e));
+                        toast(act, NativeTheme.f("{0}失败：{1}", verbLabel, safeErr(e)));
                     }
                 });
             }
@@ -327,30 +339,16 @@ public final class NativePathRouteHelper {
     }
 
     private static File stageShareFile(Activity act, String subDir, String path) throws IOException {
-        File dir = new File(act.getFilesDir(), "cache/share/" + subDir);
-        if (!dir.exists() && !dir.mkdirs()) throw new IOException("Cannot create cache dir");
-        long cutoff = System.currentTimeMillis() - CACHE_TTL_MS;
-        File[] old = dir.listFiles();
-        if (old != null) for (File f : old) if (f.lastModified() < cutoff) deleteRecursivelyQuiet(f);
+        File sub = NativeHostBridge.createShareStagingSubdir(act, subDir, CACHE_TTL_MS);
         String base = NativeHostBridge.sanitizeShareFileName(WorkspaceFiles.name(path));
-        java.security.SecureRandom rng = new java.security.SecureRandom();
-        File sub;
-        do { sub = new File(dir, Long.toString(System.currentTimeMillis(), 36) + "-" + Integer.toHexString(rng.nextInt())); } while (sub.exists());
-        if (!sub.mkdirs()) throw new IOException("Cannot create share subdir");
         File dest = new File(sub, base);
         boolean ok = false;
         try {
-            copyPathToStream(act, path, () -> new FileOutputStream(dest));
+            copyPathToStream(act, path, () -> Files.newOutputStream(
+                dest.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE));
             ok = true;
             return dest;
-        } finally { if (!ok) deleteRecursivelyQuiet(sub); }
-    }
-
-    private static void deleteRecursivelyQuiet(File target) {
-        if (target == null || !target.exists()) return;
-        File[] children = target.isDirectory() ? target.listFiles() : null;
-        if (children != null) for (File c : children) deleteRecursivelyQuiet(c);
-        if (!target.delete()) { /* Best-effort cleanup of expired/incomplete share file. */ }
+        } finally { if (!ok) NativeHostBridge.deleteShareStagingNoFollow(sub); }
     }
 
     private static void copyPathToStream(Activity act, String path, StreamOpener sink) throws IOException {
@@ -413,6 +411,6 @@ public final class NativePathRouteHelper {
         return new int[] { start, Math.max(start, end) };
     }
 
-    private static String safeErr(Exception e) { String m = e.getMessage(); return m == null || m.trim().isEmpty() ? NativeTheme.t("读取失败") : m.trim(); }
+    private static String safeErr(Exception e) { String m = e.getMessage(); return m == null || m.trim().isEmpty() ? UiCopy.readFailed() : m.trim(); }
     private static void toast(Activity act, String msg) { if (act != null && msg != null && !msg.isEmpty()) UiToast.show(act, msg); }
 }

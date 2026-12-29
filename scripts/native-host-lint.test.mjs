@@ -289,14 +289,15 @@ test("6c. R-22 raw skin literals and ThemePrefs.SKIN_* isolation (allows ui/them
 
   const badDir = makeSyntheticRepo({
     "android/java/ha/chi/neo/ui/pages/BadSkinPage.java":
-      'class BadSkinPage { String s = "shise"; String c = ThemePrefs.SKIN_SHISE; }\n',
+      'class BadSkinPage { String s = "shise"; String w = "sujian"; String c = ThemePrefs.SKIN_SHISE; }\n',
     "android/java/ha/chi/neo/ui/theme/UiToast.java":
       'class UiToast { String s = "qiusuo"; String c = ThemePrefs.SKIN_ZHUYUE; }\n',
   });
   t.after(() => fs.rmSync(badDir, { recursive: true, force: true }));
   const badRes = runNativeHostLint({ root: badDir });
-  assert.equal(badRes.errors.length, 4, JSON.stringify(badRes.errors));
+  assert.equal(badRes.errors.length, 5, JSON.stringify(badRes.errors));
   assert.ok(badRes.errors.some((e) => /BadSkinPage\.java:1.*"shise"/.test(e)));
+  assert.ok(badRes.errors.some((e) => /BadSkinPage\.java:1.*"sujian"/.test(e)));
   assert.ok(badRes.errors.some((e) => /BadSkinPage\.java:1.*ThemePrefs\.SKIN_SHISE/.test(e)));
   assert.ok(badRes.errors.some((e) => /UiToast\.java:1.*"qiusuo"/.test(e)));
   assert.ok(badRes.errors.some((e) => /UiToast\.java:1.*ThemePrefs\.SKIN_ZHUYUE/.test(e)));
@@ -410,4 +411,91 @@ test("7. R-21.5 legacyJavaWaveTests freeze allows frozen items & semantic tests,
   const cliBad = runCli(badDir);
   assert.notEqual(cliBad.status, 0);
   assert.match(cliBad.stderr, /Wave7FooTest\.java/);
+});
+
+test("8. R-21.4 ui/shell/ multi-hop SCC guard catches new 3-hop cycles, SCC expansion, SCC merges, and new intra-SCC edges while allowing shrinking", (t) => {
+  // 1) Positive: exact baseline 3-hop SCC and shrunk subset (broken cycle) both pass
+  const base3 = {
+    shellMutualPairs: [],
+    shellSccs: [["A", "B", "C"]],
+    shellSccEdges: ["A -> B", "B -> C", "C -> A"],
+  };
+  const okDir = makeSyntheticRepo({
+    "android/java/ha/chi/neo/ui/shell/A.java": "package ha.chi.neo.ui.shell; class A { B b; }",
+    "android/java/ha/chi/neo/ui/shell/B.java": "package ha.chi.neo.ui.shell; class B { C c; }",
+    "android/java/ha/chi/neo/ui/shell/C.java": "package ha.chi.neo.ui.shell; class C { A a; }",
+    "android/java/ha/chi/neo/ui/shell/Leaf.java": "package ha.chi.neo.ui.shell; class Leaf { A a; }",
+  }, base3);
+  t.after(() => fs.rmSync(okDir, { recursive: true, force: true }));
+  const okRes = runNativeHostLint({ root: okDir });
+  assert.equal(okRes.errors.length, 0, JSON.stringify(okRes.errors));
+  assert.deepEqual(okRes.shellSccs, [["A", "B", "C"]]);
+  assert.deepEqual(okRes.shellSccEdges, ["A -> B", "B -> C", "C -> A"]);
+
+  // Shrunk: removing C -> A eliminates the SCC cleanly
+  const shrunkDir = makeSyntheticRepo({
+    "android/java/ha/chi/neo/ui/shell/A.java": "package ha.chi.neo.ui.shell; class A { B b; }",
+    "android/java/ha/chi/neo/ui/shell/B.java": "package ha.chi.neo.ui.shell; class B { C c; }",
+    "android/java/ha/chi/neo/ui/shell/C.java": "package ha.chi.neo.ui.shell; class C {}",
+  }, base3);
+  t.after(() => fs.rmSync(shrunkDir, { recursive: true, force: true }));
+  const shrunkRes = runNativeHostLint({ root: shrunkDir });
+  assert.equal(shrunkRes.errors.length, 0, JSON.stringify(shrunkRes.errors));
+  assert.deepEqual(shrunkRes.shellSccs, []);
+
+  // 2) Negative: brand-new 3-hop cycle A -> B -> C -> A (even with 0 2-hop mutual pairs!) fails
+  const new3Dir = makeSyntheticRepo({
+    "android/java/ha/chi/neo/ui/shell/A.java": "package ha.chi.neo.ui.shell; class A { B b; }",
+    "android/java/ha/chi/neo/ui/shell/B.java": "package ha.chi.neo.ui.shell; class B { C c; }",
+    "android/java/ha/chi/neo/ui/shell/C.java": "package ha.chi.neo.ui.shell; class C { A a; }",
+  }, { shellMutualPairs: [], shellSccs: [], shellSccEdges: [] });
+  t.after(() => fs.rmSync(new3Dir, { recursive: true, force: true }));
+  const new3Res = runNativeHostLint({ root: new3Dir });
+  assert.equal(new3Res.shellMutualPairs.length, 0);
+  assert.ok(new3Res.errors.some((e) => /多跳循环依赖 SCC.*A, B, C/.test(e)), JSON.stringify(new3Res.errors));
+  assert.ok(new3Res.errors.some((e) => /SCC 环内有向边.*A -> B.*A -> B -> C -> A/.test(e)), JSON.stringify(new3Res.errors));
+
+  // 3) Negative: expanding baseline SCC [A,B,C] by pulling in D fails
+  const expandDir = makeSyntheticRepo({
+    "android/java/ha/chi/neo/ui/shell/A.java": "package ha.chi.neo.ui.shell; class A { B b; }",
+    "android/java/ha/chi/neo/ui/shell/B.java": "package ha.chi.neo.ui.shell; class B { C c; }",
+    "android/java/ha/chi/neo/ui/shell/C.java": "package ha.chi.neo.ui.shell; class C { A a; D d; }",
+    "android/java/ha/chi/neo/ui/shell/D.java": "package ha.chi.neo.ui.shell; class D { A a; }",
+  }, base3);
+  t.after(() => fs.rmSync(expandDir, { recursive: true, force: true }));
+  const expandRes = runNativeHostLint({ root: expandDir });
+  assert.ok(expandRes.errors.some((e) => /多跳循环依赖 SCC.*超出基线成员：D/.test(e)), JSON.stringify(expandRes.errors));
+
+  // 4) Negative: merging two disjoint baseline SCCs [A,B,C] and [X,Y,Z] fails
+  const mergeDir = makeSyntheticRepo({
+    "android/java/ha/chi/neo/ui/shell/A.java": "package ha.chi.neo.ui.shell; class A { B b; X x; }",
+    "android/java/ha/chi/neo/ui/shell/B.java": "package ha.chi.neo.ui.shell; class B { C c; }",
+    "android/java/ha/chi/neo/ui/shell/C.java": "package ha.chi.neo.ui.shell; class C { A a; }",
+    "android/java/ha/chi/neo/ui/shell/X.java": "package ha.chi.neo.ui.shell; class X { Y y; }",
+    "android/java/ha/chi/neo/ui/shell/Y.java": "package ha.chi.neo.ui.shell; class Y { Z z; }",
+    "android/java/ha/chi/neo/ui/shell/Z.java": "package ha.chi.neo.ui.shell; class Z { X x; A a; }",
+  }, {
+    shellMutualPairs: [],
+    shellSccs: [["A", "B", "C"], ["X", "Y", "Z"]],
+    shellSccEdges: ["A -> B", "B -> C", "C -> A", "X -> Y", "Y -> Z", "Z -> X"],
+  });
+  t.after(() => fs.rmSync(mergeDir, { recursive: true, force: true }));
+  const mergeRes = runNativeHostLint({ root: mergeDir });
+  assert.ok(mergeRes.errors.some((e) => /合并多个历史 SCC/.test(e)), JSON.stringify(mergeRes.errors));
+
+  // 5) Negative: adding a new intra-SCC shortcut edge A -> C inside existing SCC [A,B,C,D] (without creating a 2-hop pair) fails
+  const edgeDir = makeSyntheticRepo({
+    "android/java/ha/chi/neo/ui/shell/A.java": "package ha.chi.neo.ui.shell; class A { B b; C c; }",
+    "android/java/ha/chi/neo/ui/shell/B.java": "package ha.chi.neo.ui.shell; class B { C c; }",
+    "android/java/ha/chi/neo/ui/shell/C.java": "package ha.chi.neo.ui.shell; class C { D d; }",
+    "android/java/ha/chi/neo/ui/shell/D.java": "package ha.chi.neo.ui.shell; class D { A a; }",
+  }, {
+    shellMutualPairs: [],
+    shellSccs: [["A", "B", "C", "D"]],
+    shellSccEdges: ["A -> B", "B -> C", "C -> D", "D -> A"],
+  });
+  t.after(() => fs.rmSync(edgeDir, { recursive: true, force: true }));
+  const edgeRes = runNativeHostLint({ root: edgeDir });
+  assert.equal(edgeRes.errors.length, 1, JSON.stringify(edgeRes.errors));
+  assert.match(edgeRes.errors[0], /A -> C.*A -> C -> D -> A/);
 });

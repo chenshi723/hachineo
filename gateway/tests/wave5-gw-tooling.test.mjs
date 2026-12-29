@@ -259,7 +259,7 @@ test("8.2: priv.mjs oneShot UTF-8 跨 chunk 不乱码、超时不挂死、超体
 });
 
 // ── 孤立 Bug 2：i18n/mkdict.mjs 单趟转义 \\n 与 \n ───────────────────────────────
-test("孤立 Bug 2: mkdict.mjs 普通 \\n 转为换行、字面 \\\\n 保持为 \\n，且 lang-ja.txt 可正确编译", () => {
+test("孤立 Bug 2: mkdict.mjs 普通 \\n 转为换行、字面 \\\\n 保持为 \\n", () => {
   const tmp = fs.mkdtempSync(path.join(CFG.home, "w5-mkdict-"));
   try {
     const tpl = path.join(tmp, "tpl.js");
@@ -285,25 +285,6 @@ test("孤立 Bug 2: mkdict.mjs 普通 \\n 转为换行、字面 \\\\n 保持为 
     assert.equal(d.k1, "第一行\n第二行");
     assert.equal(d.k2, 'regex: [^\\n]+ and "quoted"');
     assert.equal(d.k3, "path C:\\dir\\file");
-
-    // 用现存 lang-ja.txt 编出临时 JS 并验证 BIG_REF 正则含字面 \n 而非真实换行
-    const jaOut = path.join(tmp, "lang-ja.js");
-    const r2 = spawnSync(process.execPath, [
-      path.join(ROOT, "i18n/mkdict.mjs"),
-      path.join(ROOT, "i18n/lang-ja.txt"),
-      path.join(ROOT, "gateway/web/lang-en.js"),
-      jaOut,
-      "ja",
-    ], { encoding: "utf8" });
-    assert.equal(r2.status, 0, r2.stderr);
-    const jaBox = { window: {} };
-    vm.runInNewContext(fs.readFileSync(jaOut, "utf8"), jaBox);
-    const ja = jaBox.window.I18N_DICT.ja;
-    const enBox = { window: {} };
-    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "gateway/web/lang-en.js"), "utf8"), enBox);
-    assert.equal(Object.keys(ja).length, Object.keys(enBox.window.I18N_DICT.en).length);
-    const bigRefKey = "\\[附件：(\\/[^\\n]+?) · [^\\n·，\\]]+，文件较大没有直接读入，需要时按路径读取\\]";
-    assert.equal(ja[bigRefKey], "\\[Attachment: (\\/[^\\n]+?) · [^\\n·,\\]]+, file is large and was not read directly, read by path when needed\\]");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

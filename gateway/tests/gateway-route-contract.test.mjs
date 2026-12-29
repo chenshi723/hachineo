@@ -326,14 +326,6 @@ const GATEWAY_ONLY_EXCEPTIONS = [
   },
   {
     method: "POST",
-    template: "/api/ext/plugins/install",
-    category: "retirement_candidate",
-    owner: "gateway/gw/extensions.mjs",
-    reason: "NativeExtClient.pluginAction 仅开放 enable/disable/uninstall；§2.1 唯一普通产品退役候选，须过 Q2 兼容窗口",
-    reviewCondition: "按 R-158 / Q2 公告后满两稳定版且确认无外部插件安装工作流时移除",
-  },
-  {
-    method: "POST",
     template: "/api/usage/csv",
     category: "retirement_candidate",
     owner: "gateway/gw/usage.mjs",
@@ -717,7 +709,7 @@ export function extractGatewayRoutesFromCode(fileLabel, rawSrc) {
       if (meth) addRoute(meth[1], "/api/sessions/:id/move", "regex-param");
     }
 
-    // 6d) 带可选子路径模板（projects / sched）：p.match(/^\/api\/(projects|sched)\/([^/]+)(\/[a-z]+)?$/)
+    // 6d) 带可选子路径模板（projects）：p.match(/^\/api\/(projects)\/([^/]+)(\/[a-z]+)?$/)
     for (const rm of body.matchAll(/p\.match\(\s*\/\^\\\/api\\\/([a-z0-9-]+)\\\/\(\[\^\/\]\+\)\(\\\/[^)]+\)\?\$\/\s*\)/g)) {
       const family = rm[1];
       const tail = body.slice(rm.index);
@@ -1709,7 +1701,7 @@ test("Gateway ↔ Android 路由与动作全量双向对账通过（含 §2.1 �
   }
 });
 
-test("主机操作子集单验：devside.mjs (4 GET + 27 POST = 31) ⊆ Priv.java (46 case) 且 device-mcp 13 == DeviceTools 13", () => {
+test("主机操作子集单验：devside.mjs (4 GET + 27 POST = 31) ⊆ Priv.java (45 case) 且 device-mcp 13 == DeviceTools 13", () => {
   const res = validateHostOpSubset({
     devsideSrc: fs.readFileSync(path.join(REPO, "gateway/gw/devside.mjs"), "utf8"),
     privSrc: fs.readFileSync(path.join(REPO, "android/java/ha/chi/neo/Priv.java"), "utf8"),
@@ -1719,8 +1711,8 @@ test("主机操作子集单验：devside.mjs (4 GET + 27 POST = 31) ⊆ Priv.jav
   assert.equal(res.ok, true, `主机操作子集校验失败：\n${res.errors.join("\n")}`);
   assert.equal(res.getCount, 4);
   assert.equal(res.postCount, 27);
-  assert.equal(res.privCount, 46);
-  assert.equal(res.hostOnlyCount, 15);
+  assert.equal(res.privCount, 45);
+  assert.equal(res.hostOnlyCount, 14);
   assert.equal(res.mcpToolCount, 13);
 });
 

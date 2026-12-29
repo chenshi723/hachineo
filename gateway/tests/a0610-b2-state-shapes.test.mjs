@@ -15,8 +15,6 @@ const badOf = (rel) => {
 const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(H, rel), "utf8"));
 
 // 各模块导入前先把坏文件摆好（模块只在导入时读一次）
-write("ccapp-sched.json", '{"tasks":"坏"}');
-write("ccapp-sched-runs.json", '[null,{"taskId":"t","at":1,"st":"ok"}]');
 write("ccapp-usage.json", '{"hours":[]}');
 write("ccapp-model-windows.json", "null");
 write("ccapp-session-models.json", "[]");
@@ -29,7 +27,6 @@ write("ccapp-session-pins.json", "[]");
 write("ccapp-session-misc.json", "[]");
 write("ccapp-session-orphans.json", "[]");
 
-const { _schedForTest: S } = await import("../gw/sched.mjs");
 const usage = await import("../gw/usage.mjs");
 const models = await import("../gw/models.mjs");
 const sessmodel = await import("../gw/sessmodel.mjs");
@@ -37,13 +34,6 @@ const bookmarks = await import("../gw/bookmarks.mjs");
 const integrity = await import("../gw/integrity.mjs");
 const projtrust = await import("../gw/projtrust.mjs");
 const sessions = await import("../gw/sessions.mjs");
-
-test("sched：tasks 是字符串 → 不抛、从空任务起，月度统计补种（P1-11、196-状态写.3）", () => {
-  assert.deepEqual(S.DB.tasks, []);
-  assert.equal(S.DB.monthlySeeded, true);
-  assert.equal(typeof S.DB.monthly, "object");
-  assert.equal(badOf("ccapp-sched.json"), 1);
-});
 
 test("usage：hours 是数组 → 留底后按空对象起，写入仍是普通对象（P1-14、195-Z.2）", () => {
   usage.usageAdd({ i: 5, o: 2 }, "s1", "m1", Date.now());

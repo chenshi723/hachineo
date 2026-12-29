@@ -111,10 +111,10 @@ public final class Wave0FoundationTest {
         check("off".equals(UiPrefsCodec.normalizeMotionMode("off")), "normalizeMotionMode(off) == off");
 
         check(UiPrefsCodec.DEFAULT_TOPBAR_ORDER.equals(UiPrefsCodec.topbarOrderFromUi("{}")),
-            "topbarOrderFromUi returns default 5-key order");
-        String customTb = "{\"topbar\":{\"order\":[\"new\",\"files\",\"unknown\"]}}";
-        check(List.of("new", "files", "term", "web", "palette").equals(UiPrefsCodec.topbarOrderFromUi(customTb)),
-            "topbarOrderFromUi preserves valid prefix and appends remaining default keys");
+            "topbarOrderFromUi returns default 4-key order");
+        String customTb = "{\"topbar\":{\"order\":[\"new\",\"palette\",\"files\",\"unknown\"]}}";
+        check(List.of("new", "files", "term", "web").equals(UiPrefsCodec.topbarOrderFromUi(customTb)),
+            "topbarOrderFromUi preserves valid prefix, drops retired palette, and appends remaining default keys");
     }
 
     private static void testMotionThreeModes() {
@@ -133,8 +133,7 @@ public final class Wave0FoundationTest {
     }
 
     private static void testPaletteCompat() {
-        String[] skins = { ThemePrefs.SKIN_SHISE, ThemePrefs.SKIN_NATIVE, ThemePrefs.SKIN_QIUSUO,
-            ThemePrefs.SKIN_ZHUYUE };
+        String[] skins = { ThemePrefs.SKIN_SHISE, ThemePrefs.SKIN_QIUSUO, ThemePrefs.SKIN_ZHUYUE, ThemePrefs.SKIN_SUJIAN };
         String[] keys = { "bg", "card", "field", "line", "fg", "dim", "hint", "accent" };
         for (String skin : skins) {
             for (boolean dark : new boolean[] { false, true }) {
@@ -154,8 +153,12 @@ public final class Wave0FoundationTest {
         String customPalLight = "#f1f2f3,#e1e2e3,#d1d2d3,#c1c2c3,#111213,#414243,#616263,#2152a3";
         check(UiPaletteCompat.palFromPrefs(Map.of("skin", "goucheng", "pal_light", customPalLight), false, "bg") == 0xFFF1F2F3,
             "UiPaletteCompat honors pal_light override after falling back legacy goucheng to shise");
-        check(UiPaletteCompat.palFromPrefs(Map.of("skin", ThemePrefs.SKIN_NATIVE, "accent_light", "#123456"),
-                false, "accent") == 0xFF123456,
+        int shiseDefaultAccent = UiPaletteCompat.palFromPrefs(Map.of("skin", ThemePrefs.SKIN_SHISE), false, "accent");
+        check(UiPaletteCompat.palFromPrefs(Map.of("skin", ThemePrefs.SKIN_SHISE, "accent_light", "#0B57D0"),
+                false, "accent") != shiseDefaultAccent,
+            "UiPaletteCompat recomputes shise accent from custom accent_light override");
+        check(UiPaletteCompat.palFromPrefs(Map.of("skin", ThemePrefs.SKIN_QIUSUO, "accent_light", "#0B57D0"),
+                false, "accent") == 0xFF0B57D0,
             "UiPaletteCompat honors custom accent_light override");
         boolean threwUnknown = false;
         try {
@@ -236,8 +239,7 @@ public final class Wave0FoundationTest {
         check(zyLight.rules.pageBgColor(zyLight, false) == zyLight.bg2, "zhuyue light pageBgColor == t.bg2");
         check(zyDark.rules.pageBgColor(zyDark, true) == zyDark.bg, "zhuyue dark pageBgColor == t.bg");
 
-        String[] skins = { ThemePrefs.SKIN_SHISE, ThemePrefs.SKIN_NATIVE, ThemePrefs.SKIN_QIUSUO,
-            ThemePrefs.SKIN_ZHUYUE };
+        String[] skins = { ThemePrefs.SKIN_SHISE, ThemePrefs.SKIN_QIUSUO, ThemePrefs.SKIN_ZHUYUE, ThemePrefs.SKIN_SUJIAN };
         for (String skin : skins) {
             for (boolean dark : new boolean[] { false, true }) {
                 ThemeTokens t = ThemePalettes.forWebSkin(skin, "#4285f4", dark, 1.0f, false);
@@ -267,23 +269,6 @@ public final class Wave0FoundationTest {
     }
 
     private static void testStreamEventCodecWave0() {
-        NativeStreamEvent sched = StreamEventCodec.decodeStreamEvent(
-            "{\"type\":\"sched\",\"taskId\":\"t-1\",\"runId\":\"r-9\",\"status\":\"running\"}");
-        check(sched instanceof NativeStreamEvent.SchedSignal s
-                && "sched".equals(s.kind())
-                && "t-1".equals(s.taskId())
-                && "r-9".equals(s.runId())
-                && "running".equals(s.status()),
-            "StreamEventCodec decodes sched event");
-
-        NativeStreamEvent schedNote = StreamEventCodec.decodeStreamEvent(
-            "{\"type\":\"sched_note\",\"id\":\"t-2\",\"op\":\"done\"}");
-        check(schedNote instanceof NativeStreamEvent.SchedSignal s
-                && "sched_note".equals(s.kind())
-                && "t-2".equals(s.taskId())
-                && "done".equals(s.status()),
-            "StreamEventCodec decodes sched_note event with id/op fallbacks");
-
         NativeStreamEvent caps = StreamEventCodec.decodeStreamEvent("{\"type\":\"caps_updated\"}");
         check(caps instanceof NativeStreamEvent.CapsUpdated, "StreamEventCodec decodes caps_updated event");
     }

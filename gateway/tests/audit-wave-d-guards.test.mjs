@@ -31,7 +31,6 @@ import { commandRoutes } from "../gw/commands.mjs";
 import { routeSessModel } from "../gw/sessmodel.mjs";
 import { routeBookmarks } from "../gw/bookmarks.mjs";
 import { routeProjects } from "../gw/projects.mjs";
-import { routeSched } from "../gw/sched.mjs";
 import { routePdfTools } from "../gw/pdf-tools.mjs";
 import { routeSessions } from "../gw/sessions.mjs";
 import { routeQueue } from "../gw/queue.mjs";
@@ -243,7 +242,6 @@ test("P3-01 全路由 POST 收到非对象 JSON（null/123/[]/\"str\"/畸形）�
     routeFonts,
     commandRoutes(() => []),
     routeUi,
-    routeSched,
     routeSessModel,
     routeSessions,
     routeExtensions,
@@ -312,9 +310,8 @@ test("P3-01 全路由 POST 收到非对象 JSON（null/123/[]/\"str\"/畸形）�
     "/api/session-model",
     "/api/bookmarks",
     "/api/bookmarks/del",
+    "/api/bookmarks/export",
     "/api/projects",
-    "/api/sched",
-    "/api/sched/preview",
     "/api/pdf/start",
     "/api/pdf/cancel",
     "/api/sessions/trash",
@@ -327,7 +324,6 @@ test("P3-01 全路由 POST 收到非对象 JSON（null/123/[]/\"str\"/畸形）�
     "/api/chat",
     "/api/interrupted/dismiss",
     "/api/queue/clear",
-    "/api/screenshot",
     "/api/safe-mode",
     "/api/notices/dismiss",
     "/api/ui",
@@ -469,16 +465,6 @@ test("P2-38 文档与系统提示清理：TOOLS.md、help、README、download-so
   assert.doesNotMatch(tools, /静态程序兼容/);
   assert.doesNotMatch(tools, /seccomp-enosys-run -f/);
 
-  const helpZh = read("gateway/web/help/zh.md");
-  const helpEn = read("gateway/web/help/en.md");
-  assert.doesNotMatch(helpZh, /敏感操作再确认」?\（设置.*默认开/);
-  assert.doesNotMatch(helpEn, /Confirm sensitive actions".*on by default/);
-  assert.match(helpZh, /顶栏底边的极细进度线/);
-  assert.match(helpEn, /slim progress line along the bottom edge of the top bar/);
-  // 确保未撤回 Wave C 安全模式修复
-  assert.match(helpZh, /停用内置设备工具与自定义指令展开/);
-  assert.match(helpEn, /built-in device tools and custom command expansion are suspended/);
-
   for (const [f, needle] of [
     ["README.md", "HachiNeo is free to use (zero ads), has no server, and does not provide, pay for or resell any model usage"],
     ["README.zh-CN.md", "HachiNeo 免费无广告，没有服务器，不提供、不代付、不转售任何模型用量"],
@@ -506,15 +492,12 @@ test("P3-02 / P3-05 / P3-06 / P3-07 / P3-09 清理回归", async () => {
   reqLang({ headers: { "x-cc-lang": "zh" } });
 
   // P3-02: 真死导出已移除
-  const schedMod = await import("../gw/sched.mjs");
   const sealMod = await import("../gw/claudeseal.mjs");
-  assert.equal("schedSessions" in schedMod, false);
   assert.equal("onSealUnknown" in sealMod, false);
 
   // P3-05: 去除个人开发路径与旧包名硬编码
   assert.ok(!fileRoots().includes("/sdcard/DeepSeekHarness"));
   assert.doesNotMatch(read("gateway/gw/files.mjs"), /DeepSeekHarness/);
-  assert.doesNotMatch(read("scripts/changelog.mjs"), /li\.dsh\.claudecli/);
 
   // P3-06 & P3-04: devkit.mjs finally 清理 tmpTar / npm-* 且 INSTALLER 改名 hachineo-devkit
   const dk = read("devkit/devkit.mjs");

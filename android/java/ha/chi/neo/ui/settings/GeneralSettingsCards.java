@@ -64,16 +64,17 @@ final class GeneralSettingsCards {
     final List<GeneralSettingsHelper.AccentSwatch> accentSwatches = new ArrayList<>(10);
     final GradientDrawable avatarBg = new GradientDrawable(), profileNameBg = new GradientDrawable();
 
-    FormControlsKit.SettingRow langRow, skinRow, modeRow, accentRow, uiFontRow, readFontRow, fsRow, navPinsRow, motionRow, foldRow, enterRow, anonStatsRow;
+    FormControlsKit.SettingRow langRow, skinRow, modeRow, accentRow, uiFontRow, readFontRow, fsRow, motionRow, foldRow, enterRow, anonStatsRow;
     FormControlsKit.SettingBlock profileBlock, fontsBlock, msgActsBlock, topbarBlock;
     FormControlsKit.SegmentedBar skinSeg, modeSeg, uiFontSeg, readFontSeg, fsSeg, motionSeg, foldSeg, anonStatsSeg;
-    TextView langBtn, avatarInitialTv, pickAvatarBtn, resetProfileBtn, importFontBtn, msgActsResetBtn, topbarResetBtn, navPinsBtn, enterBtn;
+    TextView langBtn, avatarInitialTv, pickAvatarBtn, resetProfileBtn, importFontBtn, msgActsResetBtn, topbarResetBtn, enterBtn;
     FrameLayout avatarBox;
     ImageView avatarIv;
     EditText profileNameEdit;
     GeneralDialogsHelper.WrapRow accentWrap;
     LinearLayout fontsListBox, msgActsBox;
     TopbarReorderWidget topbarWidget;
+    GeneralSurfaceTuneHelper surfaceTune;
     private NativeTheme theme;
 
     GeneralSettingsCards(Context ctx, Context appCtx, NativeTheme theme, SettingsHost host, LinearLayout root, Actions act) {
@@ -103,6 +104,7 @@ final class GeneralSettingsCards {
         for (FormControlsKit.SegmentedBar s : segBars) s.applyTheme(theme);
         for (TextView b : ghostBtns) PageShellKit.StyledButton.styleButton(b, theme, "ghost", true);
         GeneralSettingsHelper.styleProfile(theme, avatarBg, avatarIv, avatarInitialTv, profileNameBg, profileNameEdit);
+        if (surfaceTune != null) surfaceTune.applyTheme(theme);
         topbarWidget.applyTheme(theme);
     }
 
@@ -120,7 +122,8 @@ final class GeneralSettingsCards {
         GeneralSettingsHelper.setRowCopy(modeRow, "深浅", null);
         modeSeg.setOptions(GeneralSettingsHelper.toSegOptions(SettingsGeneralModels.MODE_OPTIONS));
         GeneralSettingsHelper.setRowCopy(accentRow, "强调色", "按钮、链接与选中项颜色（随深浅色自动适配对比度）");
-        GeneralSettingsHelper.setRowCopy(uiFontRow, "界面字体", "默认用应用自带的 Inter 与思源黑体，不受系统字体主题影响");
+        if (surfaceTune != null) surfaceTune.syncLabels();
+        GeneralSettingsHelper.setRowCopy(uiFontRow, "界面字体", "菜单、按钮与输入框的字；默认仅英文用自带 Inter，其余随系统");
         readFontRow.setTitle(NativeTheme.t("回复字体"));
         readFontRow.setDescription(GeneralSettingsHelper.readFontDescription());
         GeneralSettingsHelper.setRowCopy(fontsBlock.headerRow(), "导入的字体", "支持 ttf / otf / woff / woff2（≤ 40 MB，最多 10 个），导入后在上方「自选…」启用");
@@ -131,8 +134,6 @@ final class GeneralSettingsCards {
         msgActsResetBtn.setText(NativeTheme.t("恢复默认"));
         GeneralSettingsHelper.setRowCopy(topbarBlock.headerRow(), "顶栏按钮", "可设为常驻、收进「⋯」或隐藏，拖动左侧把手排序");
         topbarResetBtn.setText(NativeTheme.t("恢复默认"));
-        GeneralSettingsHelper.setRowCopy(navPinsRow, "侧栏常驻项", "其余收在「更多」里");
-        navPinsBtn.setText(NativeTheme.t("编辑"));
         GeneralSettingsHelper.setRowCopy(motionRow, "界面动效", "侧栏、菜单、整页的进出和完成提示；跟随系统时，系统开了「减少动态效果」就不放");
         motionSeg.setOptions(GeneralSettingsHelper.toSegOptions(SettingsGeneralModels.MOTION_OPTIONS));
         GeneralSettingsHelper.setRowCopy(foldRow, "折叠屏适配（实验）", "展开时按折痕分栏，侧栏、对话、右侧窗格各占一扇；半开时弹窗不压折痕，立在桌上时输入框放到下半屏");
@@ -149,6 +150,10 @@ final class GeneralSettingsCards {
                 new FormControlsKit.SegmentedBar.Option("0", NativeTheme.t("关"))
             ));
         }
+    }
+
+    void syncToneFromPrefs() {
+        if (surfaceTune != null) surfaceTune.syncFromPrefs();
     }
 
     void syncCodexPrefs() {
@@ -225,6 +230,7 @@ final class GeneralSettingsCards {
         for (SettingsGeneralModels.AccentPreset p : SettingsGeneralModels.ACCENT_PRESETS) addAccentSwatch(p.hex(), p.label());
         addAccentSwatch("custom", "自定颜色");
         accentRow = addRow(card, accentWrap, false);
+        surfaceTune = new GeneralSurfaceTuneHelper(ctx, appCtx, theme, host, card);
     }
 
     private void buildTypographyCard(LinearLayout root) {
@@ -257,8 +263,6 @@ final class GeneralSettingsCards {
         topbarBlock = addBlock(card, topbarResetBtn);
         topbarWidget = new TopbarReorderWidget(ctx, theme, act::commitTopbar);
         topbarBlock.addBodyView(topbarWidget);
-        navPinsBtn = ghostBtn(host::editNavPins);
-        navPinsRow = addRow(card, navPinsBtn, true);
     }
 
     private void buildInteractionCard(LinearLayout root) {

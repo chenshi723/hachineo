@@ -5,18 +5,15 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.Editable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.view.inputmethod.EditorInfo;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -27,6 +24,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeDialogControls;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -41,7 +39,11 @@ final class WorkspaceFileDialogs {
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    record ActionSpec(String icon, String label, boolean danger, Runnable action) {}
+    record ActionSpec(String icon, String label, boolean danger, boolean transitionsDialog, Runnable action) {
+        ActionSpec(String icon, String label, boolean danger, Runnable action) {
+            this(icon, label, danger, false, action);
+        }
+    }
 
     /**
      * 每 pane 独立持有的文件面板弹窗生命周期托管器（非全局单例）：
@@ -56,6 +58,7 @@ final class WorkspaceFileDialogs {
 
         private Handle active;
         private Object activeToken;
+        private FormControlsKit.GoldenDialog activeGolden;
         private boolean activeIsPopover, destroyed;
         private long epoch;
 
@@ -64,6 +67,13 @@ final class WorkspaceFileDialogs {
         boolean isShowing() { return active != null && active.isShowing(); }
         boolean isPopoverShowing() { return activeIsPopover && isShowing(); }
         boolean isActiveToken(Object token) { return !destroyed && token != null && activeToken == token; }
+        FormControlsKit.GoldenDialog activeReusableDialog() {
+            return !destroyed && !activeIsPopover && activeGolden != null && activeGolden.isShowing() ? activeGolden : null;
+        }
+        long advanceEpochInPlace(FormControlsKit.GoldenDialog gd) {
+            if (destroyed || gd == null || activeGolden != gd || !isShowing()) return -1L;
+            return ++epoch;
+        }
 
         Runnable guard(FormControlsKit.GoldenDialog gd, Runnable action) { return guardToken(gd == null ? null : gd.dialog(), action); }
 
@@ -76,12 +86,24 @@ final class WorkspaceFileDialogs {
             };
         }
 
+        /** 用于菜单→二次弹窗过渡：先执行 action（复用同窗或上屏新窗），若 action 未接管当前弹窗再关闭旧窗。 */
+        Runnable guardTransition(Object token, Runnable action) {
+            final boolean[] ran = { false };
+            return () -> {
+                if (ran[0] || !isActiveToken(token)) return;
+                ran[0] = true;
+                long before = epoch; Handle prev = active;
+                try { if (action != null) action.run(); }
+                finally { if (epoch == before && active == prev) dismiss(); }
+            };
+        }
+
         long show(FormControlsKit.GoldenDialog gd) { return show(gd, null); }
         long show(FormControlsKit.GoldenDialog gd, Runnable onDismissExtra) {
             if (gd == null) { dismiss(); return destroyed ? -1L : epoch; }
             Dialog raw = gd.dialog();
             if (raw != null && !ThemeDialogControls.isContextUsable(raw.getContext())) { dismiss(); return -1L; }
-            return openHandle(new Handle() {
+            long myEpoch = openHandle(new Handle() {
                 @Override public boolean isShowing() { return gd.isShowing(); }
                 @Override public void show() { gd.show(); }
                 @Override public void dismiss() { ThemeDialogControls.safeDismiss(raw); }
@@ -89,6 +111,8 @@ final class WorkspaceFileDialogs {
                     gd.setOnDismiss(() -> { if (onDismissExtra != null) onDismissExtra.run(); if (cb != null) cb.run(); });
                 }
             }, raw, true, false);
+            if (myEpoch > 0 && epoch == myEpoch) activeGolden = gd;
+            return myEpoch;
         }
 
         long track(Dialog dlg) {
@@ -108,30 +132,34 @@ final class WorkspaceFileDialogs {
                 if (!callShow) { try { handle.dismiss(); } catch (Exception ignored) { /* 销毁后立刻关闭晚到弹窗 */ } }
                 return -1L;
             }
-            dismiss();
+            Handle prev = active;
             final long myEpoch = ++epoch;
-            active = handle; activeToken = token != null ? token : handle; activeIsPopover = popover;
+            active = handle; activeToken = token != null ? token : handle; activeGolden = null; activeIsPopover = popover;
             handle.setOnDismiss(() -> {
-                if (epoch == myEpoch && active == handle) { active = null; activeToken = null; activeIsPopover = false; epoch++; }
+                if (active == handle) { active = null; activeToken = null; activeGolden = null; activeIsPopover = false; epoch++; }
             });
             if (callShow) {
                 try { handle.show(); }
-                catch (WindowManager.BadTokenException e) { clearIfMatch(myEpoch, handle); return -1L; }
-                catch (RuntimeException e) { clearIfMatch(myEpoch, handle); throw e; }
+                catch (WindowManager.BadTokenException e) { clearIfMatch(myEpoch, handle); safeDismissHandle(prev); return -1L; }
+                catch (RuntimeException e) { clearIfMatch(myEpoch, handle); safeDismissHandle(prev); throw e; }
             }
+            safeDismissHandle(prev);
             return myEpoch;
         }
 
+        private static void safeDismissHandle(Handle h) {
+            if (h != null) { try { h.dismiss(); } catch (Exception ignored) { /* 窗口已摘除时忽略关闭异常 */ } }
+        }
         private void clearIfMatch(long myEpoch, Handle handle) {
-            if (epoch == myEpoch && active == handle) { active = null; activeToken = null; activeIsPopover = false; }
+            if (epoch == myEpoch && active == handle) { active = null; activeToken = null; activeGolden = null; activeIsPopover = false; }
             epoch++;
         }
 
         boolean dismissIfShowing() { if (!isShowing()) return false; dismiss(); return true; }
         boolean dismissPopoverIfShowing() { if (!isPopoverShowing()) return false; dismiss(); return true; }
         void dismiss() {
-            epoch++; Handle cur = active; active = null; activeToken = null; activeIsPopover = false;
-            if (cur != null) { try { cur.dismiss(); } catch (Exception ignored) { /* 窗口已摘除时忽略关闭异常 */ } }
+            epoch++; Handle cur = active; active = null; activeToken = null; activeGolden = null; activeIsPopover = false;
+            safeDismissHandle(cur);
         }
         void destroy() { destroyed = true; dismiss(); }
     }
@@ -226,7 +254,9 @@ final class WorkspaceFileDialogs {
                 TextView lbl = ThemeDialogControls.makeText(ctx, t, 14.5f, false, spec.danger() ? t.errColor : t.fg);
                 lbl.setSingleLine(true); lbl.setEllipsize(TextUtils.TruncateAt.END); lbl.setText(spec.label());
                 row.addView(lbl, new LinearLayout.LayoutParams(0, WC, 1f));
-                Runnable run = wrapAction(gd, holder, settled, spec.action());
+                Runnable run = spec.transitionsDialog() && holder != null
+                    ? holder.guardTransition(gd.dialog(), spec.action())
+                    : wrapAction(gd, holder, settled, spec.action());
                 row.setOnClickListener(v -> run.run());
                 gd.body().addView(row, new LinearLayout.LayoutParams(MP, WC));
             }
@@ -243,42 +273,10 @@ final class WorkspaceFileDialogs {
         String headerIcon, boolean isDir, Consumer<String> onConfirm, DialogHolder holder
     ) {
         NativeTheme t = theme != null ? theme : NativeTheme.resolve(ctx, null);
-        FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, NativeTheme.t(title), 420);
-        if (headerIcon != null && !headerIcon.isEmpty()) gd.header().addView(ThemeDialogControls.makeIconBadge(ctx, t, headerIcon, t.accent), 0);
-        addCompactSubtitle(ctx, t, gd.body(), compactDisplayPath(contextPath), 10);
-        ThemeDialogControls.InputField field = ThemeDialogControls.makeInputField(
-            ctx, t, NativeTheme.t("名称"), initial, computeRenameSelectionEnd(initial, isDir));
-        gd.body().addView(field.container, new LinearLayout.LayoutParams(MP, WC));
-        ThemeDialogControls.attachAutoKeyboard(gd.dialog(), field.input);
-        final String[] accepted = { "" };
-        final boolean[] settled = { false };
-        Runnable guardedCommit = wrapAction(gd, holder, settled, () -> { if (onConfirm != null) onConfirm.accept(accepted[0]); });
-        Runnable submit = () -> {
-            String raw = field.input.getText() == null ? "" : field.input.getText().toString();
-            String err = validateFileNameError(raw);
-            if (!err.isEmpty()) { field.setError(err); field.input.requestFocus(); return; }
-            accepted[0] = raw.trim(); guardedCommit.run();
-        };
-        field.input.setOnEditorActionListener((v, actionId, ev) -> {
-            if (actionId != EditorInfo.IME_ACTION_DONE && actionId != EditorInfo.IME_ACTION_GO) return false;
-            submit.run(); return true;
-        });
-        gd.addFooterButton(NativeTheme.t("取消"), t.tokens.rules.isSoftTonal() ? "subtle" : "ghost", cancelAction(gd, holder, settled));
-        TextView okBtn = gd.addFooterButton(NativeTheme.t("确定"), "primary", submit);
-        Runnable syncBtn = () -> {
-            String raw = field.input.getText() == null ? "" : field.input.getText().toString();
-            boolean blank = raw.trim().isEmpty();
-            String err = blank ? "" : validateFileNameError(raw);
-            field.setError(err);
-            boolean ready = !blank && err.isEmpty();
-            okBtn.setEnabled(ready); okBtn.setAlpha(ready ? 1f : 0.42f);
-        };
-        syncBtn.run();
-        field.input.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
-            @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) { syncBtn.run(); }
-        });
+        String resolvedTitle = NativeTheme.t(title);
+        FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, resolvedTitle, 420);
+        WorkspaceFileDialogTransition.populateNamePrompt(
+            ctx, t, gd, resolvedTitle, initial, contextPath, headerIcon, isDir, onConfirm, holder, false);
         return gd;
     }
 
@@ -289,7 +287,7 @@ final class WorkspaceFileDialogs {
         String name = WorkspaceFiles.name(path);
         String tpl = NativeTheme.t(dir ? "将永久删除文件夹「{0}」及其全部内容，无法恢复。" : "将永久删除文件「{0}」，无法恢复。");
         return buildDangerConfirm(ctx, t, NativeTheme.t("确认删除"),
-            highlightSegment(tpl, tpl.replace("{0}", name), name, t.fg), NativeTheme.t("删除"), onConfirm, holder);
+            highlightSegment(tpl, tpl.replace("{0}", name), name, t.fg), UiCopy.delete(), onConfirm, holder);
     }
 
     static FormControlsKit.GoldenDialog buildBatchDeleteConfirm(
@@ -366,8 +364,8 @@ final class WorkspaceFileDialogs {
         }
         gd.body().addView(card, new LinearLayout.LayoutParams(MP, WC));
         final boolean[] settled = { false };
-        gd.addFooterButton(NativeTheme.t("取消"), t.tokens.rules.isSoftTonal() ? "subtle" : "ghost", cancelAction(gd, holder, settled));
-        gd.addFooterButton(NativeTheme.t("确定"), "primary", wrapAction(gd, holder, settled, onConfirm));
+        gd.addFooterButton(UiCopy.cancel(), t.tokens.rules.isSoftTonal() ? "subtle" : "ghost", cancelAction(gd, holder, settled));
+        gd.addFooterButton(UiCopy.confirm(), "primary", wrapAction(gd, holder, settled, onConfirm));
         return gd;
     }
 
@@ -376,17 +374,11 @@ final class WorkspaceFileDialogs {
         String okLabel, Runnable onConfirm, DialogHolder holder
     ) {
         FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, title, 420);
-        gd.header().addView(ThemeDialogControls.makeIconBadge(ctx, t, "ic_trash", t.errColor), 0);
-        TextView msg = ThemeDialogControls.makeText(ctx, t, 14f, false, t.fgSub);
-        msg.setLineSpacing(t.dpF(4f), 1f); msg.setText(message);
-        gd.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        final boolean[] settled = { false };
-        gd.addFooterButton(NativeTheme.t("取消"), t.tokens.rules.isSoftTonal() ? "subtle" : "ghost", cancelAction(gd, holder, settled));
-        gd.addFooterButton(okLabel, "danger", wrapAction(gd, holder, settled, onConfirm));
+        WorkspaceFileDialogTransition.populateDangerConfirm(ctx, t, gd, title, message, okLabel, onConfirm, holder, false);
         return gd;
     }
 
-    private static void addCompactSubtitle(Context ctx, NativeTheme t, LinearLayout body, String text, int marginBotDp) {
+    static void addCompactSubtitle(Context ctx, NativeTheme t, LinearLayout body, String text, int marginBotDp) {
         if (text == null || text.isEmpty()) return;
         TextView sub = ThemeDialogControls.makeText(ctx, t, 12f, false, t.fgMuted); sub.setTypeface(t.monoTypeface);
         sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.START); sub.setText(text);
@@ -408,7 +400,7 @@ final class WorkspaceFileDialogs {
         return text.indexOf(needle);
     }
 
-    private static CharSequence highlightSegment(String template, String text, String needle, int fgColor) {
+    static CharSequence highlightSegment(String template, String text, String needle, int fgColor) {
         int idx = findHighlightStart(template, text, needle);
         if (idx < 0) return text == null ? "" : text;
         SpannableStringBuilder sb = new SpannableStringBuilder(text);
@@ -418,11 +410,11 @@ final class WorkspaceFileDialogs {
         return sb;
     }
 
-    private static Runnable cancelAction(FormControlsKit.GoldenDialog gd, DialogHolder holder, boolean[] settled) {
+    static Runnable cancelAction(FormControlsKit.GoldenDialog gd, DialogHolder holder, boolean[] settled) {
         return () -> { settled[0] = true; if (holder != null) holder.dismiss(); else ThemeDialogControls.safeDismiss(gd.dialog()); };
     }
 
-    private static Runnable wrapAction(
+    static Runnable wrapAction(
         FormControlsKit.GoldenDialog gd, DialogHolder holder, boolean[] settled, Runnable action
     ) {
         if (holder != null) return holder.guard(gd, action);

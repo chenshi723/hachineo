@@ -42,10 +42,10 @@ import java.util.function.Consumer;
  * - 外框顶栏、悬浮胶囊与浮动按钮拆入 NativeChatChrome；
  * - 专注协调 RecyclerView、ChatAdapter、ChatPaginationController、ChatSelectionOverlay 与 P2 交互块回调。
  */
-public final class NativeChatView extends FrameLayout implements BlockHostCallbacks {
+public final class NativeChatView extends FrameLayout implements BlockHostCallbacks, ShellLayoutHelper.ChatInsetsTarget {
     public enum LinkKind { EXTERNAL, LOCAL_IMAGE, LOCAL_FILE, UNSUPPORTED }
 
-    public record LinkAction(LinkKind kind, String target, String exactPath, int line) {
+    public record LinkAction(LinkKind kind, String target, String exactPath, int line) implements LinkClassifier.LinkRef {
         public LinkAction(LinkKind kind, String target) { this(kind, target, "", 0); }
     }
 
@@ -78,6 +78,7 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     private volatile boolean destroyed;
     private boolean inMeasure;
     private Runnable cancelJumpHighlight;
+    private android.app.Dialog activeMathDialog;
 
     public NativeChatView(Activity act, Runnable onBackOrDrawer) {
         this(act, NativeTheme.defaultTheme(act), onBackOrDrawer);
@@ -145,10 +146,9 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     void setFilesAction(Runnable action) { chrome.setFilesAction(action); }
     void setTerminalAction(Runnable action) { chrome.setTerminalAction(action); }
     void setBrowserAction(Runnable action) { chrome.setBrowserAction(action); }
-    void setPaletteAction(Runnable action) { chrome.setPaletteAction(action); }
     void setFilesOpen(boolean open) { chrome.setFilesOpen(open); }
     void applyTopbarConfig(List<String> order, List<String> pin, List<String> off) { chrome.applyTopbarConfig(order, pin, off); }
-    void configureWelcome(Runnable onSetup, Consumer<String> onUrl, Runnable onOpenCommunity) { chrome.configureWelcome(onSetup, onUrl, onOpenCommunity); }
+    void configureWelcome(Runnable onSetup, Consumer<String> onUrl) { chrome.configureWelcome(onSetup, onUrl); }
     void onRunLifecycleEnded(String kind, boolean aborted, String runId) { chrome.onRunLifecycleEnded(kind, aborted, runId); }
     void refreshWelcomeAndNotices() { chrome.refreshWelcomeAndNotices(); }
     void refreshWelcomeModelStatus() { chrome.refreshWelcomeModelStatus(); }
@@ -217,6 +217,8 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     }
 
     private void openWithReset(boolean anchored, Runnable openAction) {
+        dismissMathDialog();
+        chrome.collapseTopbarMenu();
         NativeDetailDialogs.dismissQuotaPopover();
         recyclerView.stopScroll();
         resetViewCaches();
@@ -226,27 +228,17 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     }
 
     public void openNewConversation() { openWithReset(false, controller::openNewConversation); }
-
-    public void clearAndOpenNewConversation(String evictSid) {
-        openWithReset(false, () -> controller.clearAndOpenNewConversation(evictSid));
-    }
-
-    public void openSession(SessionSummary summary) {
-        if (summary != null) openWithReset(false, () -> controller.openSession(summary));
-    }
-
-    public void openSessionWithSearch(SessionSummary summary, String query) {
-        if (summary != null) openWithReset(true, () -> controller.openSessionWithSearch(summary, query));
-    }
-
-    public void openSessionAtBookmark(SessionSummary summary, DrawerModels.BookmarkItem bm) {
-        if (summary != null) openWithReset(true, () -> controller.openSessionAtBookmark(summary, bm));
-    }
+    public void clearAndOpenNewConversation(String evictSid) { openWithReset(false, () -> controller.clearAndOpenNewConversation(evictSid)); }
+    public void openSession(SessionSummary summary) { if (summary != null) openWithReset(false, () -> controller.openSession(summary)); }
+    public void openSessionWithSearch(SessionSummary summary, String query) { if (summary != null) openWithReset(true, () -> controller.openSessionWithSearch(summary, query)); }
+    public void openSessionAtBookmark(SessionSummary summary, DrawerModels.BookmarkItem bm) { if (summary != null) openWithReset(true, () -> controller.openSessionAtBookmark(summary, bm)); }
 
     public void scrollToBlockPosition(int index) { layoutHelper.scrollToBlockPosition(index); }
-    public void scrollToBlockAndHighlight(int index) {
+    public void scrollToBlockAndHighlight(int index) { scrollToBlockAndHighlight(index, "", null); }
+    public void scrollToBlockAndHighlight(int index, String targetBlockId) { scrollToBlockAndHighlight(index, targetBlockId, null); }
+    public void scrollToBlockAndHighlight(int index, String targetBlockId, Runnable onLanded) {
         cancelJumpHighlight = ChatJumpHighlight.scrollAndHighlightBlock(
-            recyclerView, adapter, theme, index, layoutHelper::scrollToBlockPosition, () -> destroyed, cancelJumpHighlight);
+            recyclerView, adapter, theme, index, targetBlockId, layoutHelper::scrollToBlockPosition, () -> destroyed, cancelJumpHighlight, onLanded);
     }
     public boolean scrollToPermId(String permId) { return layoutHelper.scrollToPermId(permId); }
 
@@ -295,6 +287,8 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     }
 
     public void closeSession() {
+        dismissMathDialog();
+        chrome.collapseTopbarMenu();
         NativeDetailDialogs.dismissQuotaPopover();
         recyclerView.stopScroll();
         resetViewCaches();
@@ -304,27 +298,21 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
     }
 
     public void destroy() {
-        destroyed = true;
-        clearJumpHighlight();
-        NativeDetailDialogs.dismissQuotaPopover();
-        layoutHelper.destroy();
-        controller.destroy();
-        imageLoader.destroy();
+        destroyed = true; dismissMathDialog(); clearJumpHighlight();
+        NativeDetailDialogs.dismissQuotaPopover(); layoutHelper.destroy(); controller.destroy(); imageLoader.destroy();
     }
-
+    private void dismissMathDialog() {
+        android.app.Dialog d = activeMathDialog; activeMathDialog = null;
+        if (d != null) { try { d.dismiss(); } catch (Throwable ignored) { /* 销毁清理数学预览窗 */ } }
+    }
     @Override protected void onDetachedFromWindow() { clearJumpHighlight(); super.onDetachedFromWindow(); }
-
-    private void clearJumpHighlight() {
-        if (cancelJumpHighlight != null) { cancelJumpHighlight.run(); cancelJumpHighlight = null; }
-    }
-
+    private void clearJumpHighlight() { if (cancelJumpHighlight != null) { cancelJumpHighlight.run(); cancelJumpHighlight = null; } }
     public static boolean shouldReStickOnHeightShrink(int newH, int oldH, boolean stickingToBottom, int itemCount) {
-        return stickingToBottom && itemCount > 0 && oldH > 0 && newH >= 0 && newH < oldH;
+        return NativeChatLayoutHelper.shouldReStickOnHeightShrink(newH, oldH, stickingToBottom, itemCount);
     }
-
     public void applySystemInsets(int l, int t, int r, int b) { applySystemInsets(l, t, r, b, false); }
 
-    void applySystemInsets(int l, int t, int r, int b, boolean fromMeasure) {
+    @Override public void applySystemInsets(int l, int t, int r, int b, boolean fromMeasure) {
         int nl = Math.max(0, l), nt = Math.max(0, t), nr = Math.max(0, r), nb = Math.max(0, b);
         if (nl == insetL && nt == insetT && nr == insetR && nb == insetB) return;
         insetL = nl; insetT = nt; insetR = nr; insetB = nb;
@@ -403,13 +391,24 @@ public final class NativeChatView extends FrameLayout implements BlockHostCallba
         layoutHelper.applyTheme(theme, adapter::updateTheme);
         NativeHostBridge.applySystemBars(act, theme.dark);
         if (hostDelegate != null) hostDelegate.onThemeChanged(theme);
+        UserFontSync.ensureActiveCached(act, () -> { if (!destroyed) applySelectedTheme(NativeTheme.defaultTheme(act)); });
     }
 
-    public static LinkAction classifyLinkTarget(String url) { return LinkClassifier.classify(url); }
+    public static LinkAction classifyLinkTarget(String url) {
+        LinkClassifier.Result r = LinkClassifier.classify(url);
+        LinkKind kind = switch (r.kind()) {
+            case EXTERNAL -> LinkKind.EXTERNAL; case LOCAL_IMAGE -> LinkKind.LOCAL_IMAGE;
+            case LOCAL_FILE -> LinkKind.LOCAL_FILE; case UNSUPPORTED -> LinkKind.UNSUPPORTED;
+        };
+        return new LinkAction(kind, r.target(), r.exactPath(), r.line());
+    }
     @Override public void onCopyText(String text, String label) { ChatLivenessSync.copyText(act, text, label); }
     @Override public void onLinkClick(String url) { if (hostDelegate == null || !hostDelegate.onOpenToolLink(classifyLinkTarget(url))) ChatLivenessSync.openLink(act, url, imageLoader, theme); }
     @Override public void onImageClick(ImageBlock block) { ChatLightboxDialog.show(act, block, imageLoader, theme, NativePathRouteHelper.LIGHTBOX_SHARE); }
-    @Override public void onMathCardClick(MathBlock block) { MathPreviewDialog.show(act, block, theme, () -> onCopyText(block.tex(), "公式 TeX")); }
+    @Override public void onMathCardClick(MathBlock block) {
+        dismissMathDialog();
+        activeMathDialog = MathPreviewDialog.show(act, block, theme, () -> onCopyText(block.tex(), NativeTheme.t("公式 TeX")));
+    }
     @Override public void onMermaidClick(ha.chi.neo.ui.model.CodeBlock block) { MermaidPreviewDialog.show(act, block, theme, this::onCopyText); }
     @Override public void onToolPage(ha.chi.neo.ui.model.ToolPageBlock button) { if (!controller.store().getState().loadingInitial()) layoutHelper.onToolPage(button); }
     @Override public void onToggleToolGroup(String blockId) { if (!controller.store().getState().loadingInitial()) layoutHelper.onToggleToolGroup(blockId); }

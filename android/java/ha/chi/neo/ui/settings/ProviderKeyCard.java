@@ -20,6 +20,7 @@ import ha.chi.neo.ui.model.SettingsProviderModels.SavePayloadResult;
 import ha.chi.neo.ui.model.UsageModels;
 import ha.chi.neo.ui.net.SettingsProviderClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -119,7 +120,7 @@ public final class ProviderKeyCard extends LinearLayout {
         provider = p;
         if (changed) {
             testSeq++; billSeq++; lastBilling = null; lastBillErr = ""; tplOpen = false;
-            billLoading = false; billRefreshBtn.setEnabled(true); billRefreshBtn.setText(NativeTheme.t("刷新"));
+            billLoading = false; billRefreshBtn.setEnabled(true); billRefreshBtn.setText(UiCopy.refresh());
             resultTv.setVisibility(GONE); resultTv.setText("");
         }
         if (changed || forceResetForm) populateFields(p);
@@ -225,7 +226,7 @@ public final class ProviderKeyCard extends LinearLayout {
 
     private void rebuildActions(ProviderEntry p) {
         Context ctx = getContext(); useBtn = null; actionsRow.removeAllViews();
-        actionsRow.addView(PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("保存"), "primary", true, () -> handleSaveOrTest(true)));
+        actionsRow.addView(PageShellKit.StyledButton.makeButton(ctx, theme, UiCopy.save(), "primary", true, () -> handleSaveOrTest(true)));
         actionsRow.addView(PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("测试"), "ghost", true, () -> handleSaveOrTest(false)));
         if (p.isOpenAi()) {
             actionsRow.addView(PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("拉取模型"), "ghost", true,
@@ -318,9 +319,9 @@ public final class ProviderKeyCard extends LinearLayout {
             mainHandler.post(() -> {
                 if (pid.equals(busyProviderId)) busyProviderId = "";
                 syncActionEnabled(); if (destroyed) return;
-                if (!res.ok()) { if (host != null) host.toast(res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error()); return; }
+                if (!res.ok()) { if (host != null) host.toast(res.error().isEmpty() ? UiCopy.saveFailed() : res.error()); return; }
                 String msg = res.keyCleared() ? NativeTheme.t("换了主机，旧 Key 已清掉，请重新填")
-                    : (!res.warning().isEmpty() ? (NativeTheme.t("已保存") + " · " + NativeTheme.t(res.warning())) : NativeTheme.t("已保存"));
+                    : (!res.warning().isEmpty() ? (UiCopy.saved() + " · " + NativeTheme.t(res.warning())) : UiCopy.saved());
                 if (host != null) { host.toast(msg); host.onDataMutated("/api/providers/save"); }
                 boolean sameCard = provider != null && pid.equals(provider.id()) && cb.isPaneVisible(visit);
                 boolean draftChanged = !sameCard || captureDraft().hasChangedSince(submitted);
@@ -348,7 +349,7 @@ public final class ProviderKeyCard extends LinearLayout {
         FormControlsKit.GoldenDialog dlg = FormControlsKit.GoldenDialog.compact(getContext(), theme, NativeTheme.t("清除 Key"), 420);
         TextView msg = ProviderLoginCard.makeTv(getContext(), theme, 14f, false, theme.fgSub, false, NativeTheme.f("清除 {0} 的 Key？", p.localizedLabel(ProviderLoginCard.isEn())));
         msg.setLineSpacing(theme.dpF(3f), 1f); dlg.body().addView(msg, new LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(NativeTheme.t("清除 Key"), "danger", () -> { dlg.dismiss(); performClearKey(p.id()); });
         cb.trackDialog(dlg); dlg.show();
     }
@@ -393,12 +394,12 @@ public final class ProviderKeyCard extends LinearLayout {
         final String pid = provider.id(); final int seq = ++billSeq, visit = cb.currentVisitToken();
         final Context appCtx = getContext().getApplicationContext();
         billLoading = true; billRefreshBtn.setEnabled(false); billRefreshBtn.setText(NativeTheme.t("刷新中…"));
-        if (lastBilling == null && lastBillErr.isEmpty()) billValueTv.setText(NativeTheme.t("读取中…"));
+        if (lastBilling == null && lastBillErr.isEmpty()) billValueTv.setText(UiCopy.reading());
         cb.execIo(() -> {
             SettingsProviderClient.BillingResult res = SettingsProviderClient.fetchBilling(appCtx, pid, force);
             mainHandler.post(() -> {
                 if (destroyed || seq != billSeq) return;
-                billLoading = false; billRefreshBtn.setEnabled(true); billRefreshBtn.setText(NativeTheme.t("刷新"));
+                billLoading = false; billRefreshBtn.setEnabled(true); billRefreshBtn.setText(UiCopy.refresh());
                 if (provider == null || !pid.equals(provider.id()) || !cb.isPaneVisible(visit)) return;
                 if (res.ok() && res.summary() != null) { lastBilling = res.summary(); lastBillErr = ""; }
                 else lastBillErr = res.error().isEmpty() ? "?" : res.error();
@@ -411,7 +412,7 @@ public final class ProviderKeyCard extends LinearLayout {
         if (provider == null || !provider.supportsBilling()) { billBox.setVisibility(GONE); return; }
         billBox.setVisibility(VISIBLE);
         if (!lastBillErr.isEmpty() && lastBilling == null) { billValueTv.setTextColor(theme.fgMuted); billValueTv.setText(NativeTheme.f("查询失败：{0}", lastBillErr)); return; }
-        if (lastBilling == null) { billValueTv.setTextColor(theme.fgMuted); billValueTv.setText(NativeTheme.t("读取中…")); return; }
+        if (lastBilling == null) { billValueTv.setTextColor(theme.fgMuted); billValueTv.setText(UiCopy.reading()); return; }
         billValueTv.setTextColor(theme.fg);
         StringBuilder sb = new StringBuilder(NativeTheme.f("今日 {0} tokens", UsageModels.formatCompactCount(lastBilling.todayTokens())));
         if (lastBilling.balance() >= 0.0) sb.append(" · ").append(formatMoney(lastBilling.balance(), lastBilling.currency()));

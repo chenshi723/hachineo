@@ -62,17 +62,16 @@ public final class SessionsPageLogic {
         }
     }
 
-    public sealed interface Row permits BannerRow, EmptyRow, GroupHeaderRow, SessionRow, TrashRow, LoadMoreRow, TipRow, ExpandRow { String stableId(); }
+    public sealed interface Row permits BannerRow, EmptyRow, GroupHeaderRow, SessionRow, TrashRow, LoadMoreRow, TipRow { String stableId(); }
     public record BannerRow(String id, String kind, String message, String actionLabel, String actionKey) implements Row { @Override public String stableId() { return "banner:" + id; } }
     public record EmptyRow(String id, String iconName, String title, String subtitle) implements Row { @Override public String stableId() { return "empty:" + id; } }
     public record GroupHeaderRow(String key, String label, int count, boolean folded, boolean showClearMisc) implements Row { @Override public String stableId() { return "grp:" + key; } }
-    public record SessionRow(SessionSummary summary, boolean active, boolean selecting, boolean selected, LiveBadge badge, String projectName, String projectColor, boolean scheduled, String snippet, int hitCount, String query) implements Row {
+    public record SessionRow(SessionSummary summary, boolean active, boolean selecting, boolean selected, LiveBadge badge, String projectName, String projectColor, String snippet, int hitCount, String query) implements Row {
         @Override public String stableId() { return "sess:" + summary.id(); }
     }
     public record TrashRow(DrawerModels.TrashItem item, boolean restoring) implements Row { @Override public String stableId() { return "trash:" + item.id(); } }
     public record LoadMoreRow(int remaining, int nextStep) implements Row { @Override public String stableId() { return "footer:load-more"; } }
     public record TipRow(String id, String text) implements Row { @Override public String stableId() { return "tip:" + id; } }
-    public record ExpandRow(String groupKey, String toggleKey, int hidden, boolean expanded) implements Row { @Override public String stableId() { return "expand:" + groupKey; } }
     public record BuildResult(List<Row> rows, List<String> visibleIds, List<String> clearableMiscIds, FilterResolution filters, int shownTotal, int totalCount, int remaining, int liveCount) {}
 
     private SessionsPageLogic() {}
@@ -113,7 +112,7 @@ public final class SessionsPageLogic {
         }
         return best;
     }
-    public static boolean matchesFilter(SessionSummary s, String filterKey, LiveSets live, List<ProjectRef> projects, Set<String> schedSids) {
+    public static boolean matchesFilter(SessionSummary s, String filterKey, LiveSets live, List<ProjectRef> projects) {
         if (s == null) return false;
         String flt = (filterKey == null || filterKey.isEmpty()) ? "all" : filterKey;
         if (flt.startsWith("p:")) { ProjectRef p = findProjectForCwd(projects, s.cwd()); return p != null && flt.substring(2).equals(p.id()); }
@@ -122,11 +121,10 @@ public final class SessionsPageLogic {
             case "live" -> live != null && live.isLive(s.id());
             case "pin" -> s.pinned() > 0L;
             case "none" -> findProjectForCwd(projects, s.cwd()) == null;
-            case "sched" -> schedSids != null && schedSids.contains(s.id());
             default -> true;
         };
     }
-    public static FilterResolution resolveFilters(List<SessionSummary> allSessions, String requestedFilter, LiveSets live, List<ProjectRef> projects, Set<String> schedSids) {
+    public static FilterResolution resolveFilters(List<SessionSummary> allSessions, String requestedFilter, LiveSets live, List<ProjectRef> projects) {
         List<SessionSummary> src = allSessions == null ? List.of() : allSessions;
         List<ChipOption> cand = new ArrayList<>();
         cand.add(new ChipOption("all", "全部", false)); cand.add(new ChipOption("live", "在跑", false)); cand.add(new ChipOption("pin", "置顶", false));
@@ -134,11 +132,10 @@ public final class SessionsPageLogic {
             cand.add(new ChipOption("none", "不在项目里", false));
             for (ProjectRef p : projects) if (p != null && !p.id().isEmpty()) cand.add(new ChipOption("p:" + p.id(), p.name(), true));
         }
-        cand.add(new ChipOption("sched", "定时任务", false));
         List<ChipOption> vis = new ArrayList<>(); String eff = "all";
         for (ChipOption c : cand) {
             boolean keep = "all".equals(c.id());
-            if (!keep) for (SessionSummary s : src) if (matchesFilter(s, c.id(), live, projects, schedSids)) { keep = true; break; }
+            if (!keep) for (SessionSummary s : src) if (matchesFilter(s, c.id(), live, projects)) { keep = true; break; }
             if (keep) { vis.add(c); if (c.id().equals(requestedFilter)) eff = c.id(); }
         }
         return new FilterResolution(eff, List.copyOf(vis));
@@ -159,7 +156,7 @@ public final class SessionsPageLogic {
         List<SessionSummary> baseSessions, int serverTotal, String loadErr, String activeSessionId, String requestedFilter,
         String rawQuery, List<DrawerModels.SearchHit> searchHits, int searchTotal, String searchErr, boolean selecting,
         Set<String> selectedIds, Map<String, Boolean> foldMap, LiveStatusModels.LiveSnapshot snap,
-        List<ProjectRef> projects, Set<String> schedSids, long nowMs, TextProvider tr
+        List<ProjectRef> projects, long nowMs, TextProvider tr
     ) {
         TextProvider tx = tr == null ? IDENTITY_TEXT : tr;
         List<SessionSummary> base = baseSessions == null ? List.of() : baseSessions;
@@ -169,9 +166,9 @@ public final class SessionsPageLogic {
         String q = rawQuery == null ? "" : rawQuery.trim();
         int total = Math.max(serverTotal, base.size()) + Math.max(0, all.size() - base.size()), rem = Math.max(0, total - all.size()), liveCnt = 0;
         for (SessionSummary s : all) if (live.isLive(s.id())) liveCnt++;
-        FilterResolution filters = resolveFilters(all, requestedFilter, live, projects, schedSids);
+        FilterResolution filters = resolveFilters(all, requestedFilter, live, projects);
         String flt = filters.effectiveFilter();
-        Set<String> sel = selectedIds == null ? Set.of() : selectedIds, sc = schedSids == null ? Set.of() : schedSids;
+        Set<String> sel = selectedIds == null ? Set.of() : selectedIds;
         List<Row> rows = new ArrayList<>(); List<String> visIds = new ArrayList<>();
         if (q.isEmpty() && all.isEmpty()) {
             rows.add(loadErr != null && !loadErr.isEmpty()
@@ -187,15 +184,15 @@ public final class SessionsPageLogic {
             if (searchHits != null) {
                 for (DrawerModels.SearchHit h : searchHits) {
                     SessionSummary merged = mergeSearchHit(h, byId.get(h.id()));
-                    if (matchesFilter(merged, flt, live, projects, sc)) {
+                    if (matchesFilter(merged, flt, live, projects)) {
                         visIds.add(h.id());
-                        rows.add(makeRow(merged, activeSessionId, selecting, sel.contains(h.id()), live, projects, sc, h.snippet(), h.count(), q));
+                        rows.add(makeRow(merged, activeSessionId, selecting, sel.contains(h.id()), live, projects, h.snippet(), h.count(), q));
                     }
                 }
             } else {
                 String lo = q.toLowerCase(Locale.ROOT);
-                for (SessionSummary s : base) if (s != null && s.title().toLowerCase(Locale.ROOT).contains(lo) && matchesFilter(s, flt, live, projects, sc)) {
-                    visIds.add(s.id()); rows.add(makeRow(s, activeSessionId, selecting, sel.contains(s.id()), live, projects, sc, "", 0, q));
+                for (SessionSummary s : base) if (s != null && s.title().toLowerCase(Locale.ROOT).contains(lo) && matchesFilter(s, flt, live, projects)) {
+                    visIds.add(s.id()); rows.add(makeRow(s, activeSessionId, selecting, sel.contains(s.id()), live, projects, "", 0, q));
                 }
             }
             if (visIds.isEmpty() && searchHits != null) rows.add(new EmptyRow("search-none", "ic_search", tx.f("没有找到包含「{0}」的会话。", q), ""));
@@ -204,7 +201,7 @@ public final class SessionsPageLogic {
         }
         if (loadErr != null && !loadErr.isEmpty()) rows.add(new BannerRow("sess-stale", "err", tx.f("列表没刷新上（下面是上次的）：{0}", loadErr), tx.t("重试"), "retry-sessions"));
         List<SessionSummary> shown = new ArrayList<>();
-        for (SessionSummary s : all) if (matchesFilter(s, flt, live, projects, sc)) shown.add(s);
+        for (SessionSummary s : all) if (matchesFilter(s, flt, live, projects)) shown.add(s);
         long[] b = DrawerLogic.localDayBoundaries(nowMs);
         List<DrawerModels.SessionGroup> groups = DrawerLogic.groupSessions(shown, b[0], b[1], b[2]);
         List<String> visMisc = new ArrayList<>();
@@ -213,30 +210,25 @@ public final class SessionsPageLogic {
         for (DrawerModels.SessionGroup g : groups) {
             boolean folded = isGroupFolded(foldMap, g.key());
             rows.add(new GroupHeaderRow(g.key(), g.label(), g.items().size(), folded, "misc".equals(g.key()) && !selecting && !clearable.isEmpty()));
-            boolean actBeyond = "pin".equals(g.key()) && activeSessionId != null && !activeSessionId.isEmpty() && indexIn(g.items(), activeSessionId) >= SessionsListShape.PIN_PREVIEW;
-            int cap = SessionsListShape.pinCap(g.key(), g.items().size(), actBeyond, folded, selecting, flt, foldMap), shownN = 0, hidden = 0;
             for (SessionSummary s : g.items()) {
-                boolean act = s.id().equals(activeSessionId);
-                if (folded && !act) continue;
-                if (cap > 0 && shownN >= cap && !act) { hidden++; continue; }
-                shownN++; visIds.add(s.id()); rows.add(makeRow(s, activeSessionId, selecting, sel.contains(s.id()), live, projects, sc, "", 0, ""));
+                if (folded && !s.id().equals(activeSessionId)) continue;
+                visIds.add(s.id()); rows.add(makeRow(s, activeSessionId, selecting, sel.contains(s.id()), live, projects, "", 0, ""));
             }
-            if (cap == SessionsListShape.EXPANDED || hidden > 0) rows.add(new ExpandRow(g.key(), SessionsListShape.PIN_EXPAND_KEY, hidden, cap == SessionsListShape.EXPANDED));
         }
         if (rem > 0) rows.add(new LoadMoreRow(rem, Math.min(PAGE_STEP, rem)));
+        rows.add(new TipRow("sess-tip", tx.t("选择、导入、回收站都在上方按钮栏；单个会话点右边的 ⋯ 或长按。")));
         return new BuildResult(List.copyOf(rows), List.copyOf(visIds), clearable, filters, all.size(), total, rem, liveCnt);
     }
 
-    private static int indexIn(List<SessionSummary> items, String sid) { for (int i = 0; i < items.size(); i++) if (sid.equals(items.get(i).id())) return i; return -1; }
     private static SessionSummary mergeSearchHit(DrawerModels.SearchHit h, SessionSummary b) {
         SessionSummary hs = h.toSummary();
         if (b == null) return hs;
         String title = ("(无标题)".equals(hs.title()) && !b.title().isEmpty()) ? b.title() : hs.title();
         return new SessionSummary(hs.id(), title, hs.mtime() > 0L ? hs.mtime() : b.mtime(), hs.pinned() > 0L ? hs.pinned() : b.pinned(), b.misc(), hs.sizeKb() > 0 ? hs.sizeKb() : b.sizeKb(), hs.cwd().isEmpty() ? b.cwd() : hs.cwd());
     }
-    private static SessionRow makeRow(SessionSummary s, String activeSid, boolean selecting, boolean selected, LiveSets live, List<ProjectRef> projects, Set<String> schedSids, String snippet, int hitCount, String query) {
+    private static SessionRow makeRow(SessionSummary s, String activeSid, boolean selecting, boolean selected, LiveSets live, List<ProjectRef> projects, String snippet, int hitCount, String query) {
         ProjectRef p = findProjectForCwd(projects, s.cwd());
-        return new SessionRow(s, s.id().equals(activeSid), selecting, selected, live.badgeFor(s.id()), p == null ? "" : p.name(), p == null ? "" : p.color(), schedSids.contains(s.id()), snippet, hitCount, query);
+        return new SessionRow(s, s.id().equals(activeSid), selecting, selected, live.badgeFor(s.id()), p == null ? "" : p.name(), p == null ? "" : p.color(), snippet, hitCount, query);
     }
     public static List<Row> buildTrashRows(List<DrawerModels.TrashItem> items, String err, Set<String> restoringIds, TextProvider tr) {
         TextProvider tx = tr == null ? IDENTITY_TEXT : tr; List<Row> rows = new ArrayList<>();
@@ -258,16 +250,18 @@ public final class SessionsPageLogic {
             return new ImportResult(true, imp, skip, MiniJson.bool(m, "titleWarning", false), "");
         } catch (Exception e) { return new ImportResult(false, List.of(), List.of(), false, ok2xx ? (e.getMessage() == null ? fallback : e.getMessage()) : fallback); }
     }
-    public static Set<String> parseSchedSids(String json) {
-        if (json == null || json.isEmpty()) return Set.of();
-        try { return Set.copyOf(toStringList(MiniJson.asObj(MiniJson.parse(json)).get("sids"))); }
-        catch (Exception ignored) { /* Malformed /api/sched falls back to empty set */ return Set.of(); }
-    }
     public static String formatSize(long bytes) {
         if (bytes <= 0L) return "";
         if (bytes < 1024L) return bytes + " B";
         if (bytes < 1048576L) return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
         return bytes < 1073741824L ? String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0) : String.format(Locale.ROOT, "%.2f GB", bytes / 1073741824.0);
+    }
+    public static String formatStamp(long ms, long nowMs) {
+        if (ms <= 0L) return "—";
+        Calendar d = Calendar.getInstance(), n = Calendar.getInstance();
+        d.setTimeInMillis(ms); n.setTimeInMillis(nowMs > 0L ? nowMs : System.currentTimeMillis());
+        String md = String.format(Locale.ROOT, "%02d-%02d %02d:%02d", d.get(Calendar.MONTH) + 1, d.get(Calendar.DAY_OF_MONTH), d.get(Calendar.HOUR_OF_DAY), d.get(Calendar.MINUTE));
+        return d.get(Calendar.YEAR) == n.get(Calendar.YEAR) ? md : (d.get(Calendar.YEAR) + "-" + md);
     }
     public static RelTimeParts relativeTimeParts(long ms, long nowMs) {
         long diff = Math.max(0L, (nowMs > 0L ? nowMs : System.currentTimeMillis()) - ms);

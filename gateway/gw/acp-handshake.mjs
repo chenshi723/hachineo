@@ -110,16 +110,50 @@ function buildSessionMeta({ mcpServers, systemPromptAppend, supportsSysPromptApp
   return Object.keys(antigravity).length ? { _meta: { antigravity } } : {};
 }
 
+const ACP_TRANSPORT_ERR_CODES = new Set([
+  "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH",
+  "EAI_AGAIN", "ENOTFOUND", "EPIPE", "ECONNABORTED", "ESOCKETTIMEDOUT",
+]);
+
+const ACP_TRANSPORT_ERR_RE = new RegExp(
+  [
+    "TLS handshake timeout|context deadline exceeded|Client\\.Timeout exceeded|i\\/o timeout",
+    "connection reset by peer|connection refused|network is unreachable|no route to host",
+    "unexpected EOF|broken pipe|dial tcp|lookup [^\\s]+: no such host|proxyconnect|socks connect",
+    "http2:.*connection|remote error: tls|\\bx509:|loadCodeAssist|fetchAvailableModels",
+    "\\b(?:ECONNRESET|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE)\\b",
+    "\\b(?:http(?:\\s+status)?|status(?:\\s+code)?|error|code)\\s*[:=]?\\s*(?:502|503|504)(?![0-9])|\\b(?:Service Unavailable|Bad Gateway|Gateway Timeout)\\b",
+    "\\bcode\\s*=\\s*(?:Unavailable|DeadlineExceeded)\\b",
+  ].join("|"),
+  "i",
+);
+
+/** 判断 ACP RPC 错误是否属于上游网络/TLS/传输故障（此时串联 90s session/load 只会重复卡死，应快速失败） */
+export function isAcpTransportOrUpstreamErr(err) {
+  if (!err) return false;
+  if (typeof err.code === "string" && ACP_TRANSPORT_ERR_CODES.has(err.code.toUpperCase())) return true;
+  const parts = [typeof err === "string" ? err : (err.message || "")];
+  if (err.data !== undefined && err.data !== null) {
+    if (typeof err.data === "string") parts.push(err.data);
+    else {
+      try { parts.push(JSON.stringify(err.data)); }
+      catch { parts.push(String(err.data)); }
+    }
+  }
+  return ACP_TRANSPORT_ERR_RE.test(parts.join(" "));
+}
+
 /**
- * 在原 AGY_SETTINGS_LOCK 覆盖范围内完成冷启动：
- * syncSettings → 安全模式与 poolKey 重算 → spawn（同步回调 onClientCreated 登记提前取消句柄）→
- * initialize → authenticate → session/resume|load|new。
+ * 冷启动 ACP 会话：
+ * 仅在 AGY_SETTINGS_LOCK 内完成 syncSettings → 安全模式与 poolKey 重算 → spawn（同步回调 onClientCreated）→ initialize，
+ * 随后立即放锁，在锁外执行可能涉及慢网络的 authenticate 与 session/resume|load|new，避免单会话弱网队头阻塞无关会话。
  */
 export async function coldStartAcpSession({
-  bin, args, cwd, env, requestedSessionId = null, model = "", permMode = "default",
+  bin, args, cwd, env, requestedSessionId = null, model = "", permMode = "default", getPermMode = null,
   authType = "", apiKey = "", mcpServers = [], extraDirs = [], extraEnv = null, extraModels = null,
   syncSettings = null, systemPromptAppend = "",
   isDefaultAgyArgs = false, restrictMode = false, hasDisallowed = false, restrictedRun = false,
+  resumeTimeoutMs = 45000, loadTimeoutMs = 90000,
   isAborted = () => false,
   isSafeMode = () => false,
   abortSignal = null,
@@ -133,7 +167,7 @@ export async function coldStartAcpSession({
   createClient = createAcpClient,
   withSettingsLock = withAgySettingsLock,
 }) {
-  const coldInit = async () => {
+  const bootLocked = async () => {
     if (isAborted()) throw new Error("aborted before spawn");
     if (typeof syncSettings === "function") {
       const syncRes = await syncSettings();
@@ -148,8 +182,8 @@ export async function coldStartAcpSession({
     }
     if (isAborted()) throw new Error("aborted before spawn");
 
-    // TLA-P1-1：等 withAgySettingsLock / syncSettings 期间安全模式可能已开启，spawn 前一刻重算旗标与 poolKey
-    let curPermMode = permMode;
+    // TLA-P1-1：等 withAgySettingsLock / syncSettings 期间安全模式或用户手动降权可能已生效，spawn 前一刻重读实时权限重算旗标与 poolKey
+    let curPermMode = typeof getPermMode === "function" ? (getPermMode() || permMode) : permMode;
     const safeNow = Boolean(isSafeMode());
     if (safeNow && (curPermMode === "bypassPermissions" || curPermMode === "acceptEdits" || curPermMode === "auto")) {
       curPermMode = "default";
@@ -173,7 +207,7 @@ export async function coldStartAcpSession({
     // 获得 client 后立即同步交还回合登记租约与取消句柄，绝不推迟到握手结束
     onClientCreated?.({ client, permMode: curPermMode, useSkipPermsFlag, effectiveArgs, pKey });
 
-    // 1. initialize
+    // 1. initialize（本地进程启动并读完 settings.json 后即放锁，对齐 autotitle.mjs）
     const initRes = await client.request("initialize", {
       protocolVersion: ACP_PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
@@ -182,143 +216,157 @@ export async function coldStartAcpSession({
     if (initRes?.agentInfo?.version) {
       onAgentVersion?.(String(initRes.agentInfo.version));
     }
-    if (isAborted()) throw new Error("aborted");
+    return { client, initRes, curPermMode, useSkipPermsFlag, effectiveArgs, pKey };
+  };
 
-    // 2. authenticate（若 agent 声明了 authMethods 且我们指定了认证方式）
-    const authMethods = Array.isArray(initRes?.authMethods) ? initRes.authMethods : [];
-    const isVendorApiKey = typeof authType === "string" && authType !== "gemini-api-key" && /-api-key$/.test(authType);
-    if (isVendorApiKey) {
-      log(`[agy-acp] ${authType}：非 ACP 官方认证方法，跳过 authenticate（agy 无通用第三方 bearer 通道，见 rem-C2；仅 protocol:"gemini" 的厂商经 agyEnv/settings 交 key）`);
-    }
-    if (authType && !isVendorApiKey && authMethods.length && !authMethods.some((m) => m.id === authType)) {
-      const declared = authMethods.map((m) => m.id).filter(Boolean).join(", ") || "(无)";
-      throw new Error(`[agy-acp] agent 未声明认证方式 ${authType}（已声明：${declared}），无法按该方式认证`);
-    }
-    if (authType && !isVendorApiKey && authMethods.some((m) => m.id === authType)) {
-      const authParams = { methodId: authType };
-      if (authType === "gemini-api-key" && apiKey) {
-        authParams._meta = { "api-key": apiKey };
-      }
-      try {
-        await client.request("authenticate", authParams, 20000);
-      } catch (e) {
-        if (/already (authenticated|authorized|logged in|signed in)|authentication (not required|not needed)/i.test(e.message || "")) {
-          log(`[agy-acp] authenticate(${authType})：已认证过，继续`);
-        } else {
-          throw new Error(`[agy-acp] authenticate(${authType}) 失败：${e.message}`);
-        }
-      }
-    }
+  const { client, initRes, curPermMode, useSkipPermsFlag, effectiveArgs, pKey } = typeof syncSettings === "function"
+    ? await withSettingsLock(bootLocked, { signal: abortSignal })
+    : await bootLocked();
 
-    if (isAborted()) throw new Error("aborted");
+  if (isAborted()) throw new Error("aborted");
 
-    // 3. 优先 session/resume（无历史重放），其次回落 session/load，最后 session/new
-    const caps = initRes?.agentCapabilities || {};
-    const promptCapabilities = caps.promptCapabilities || null;
-    const canClose = Boolean(caps.sessionCapabilities?.close || caps.session_capabilities?.close);
-    const canLogout = Boolean(caps.auth?.logout);
-    const supportsSysPromptAppend = Boolean(caps._meta?.antigravity?.systemPrompt?.append);
-    const appliedSysAppend = (supportsSysPromptAppend && typeof systemPromptAppend === "string" && systemPromptAppend.length > 0)
-      ? systemPromptAppend
-      : "";
-    const sessionMetaParam = buildSessionMeta({ mcpServers, systemPromptAppend, supportsSysPromptAppend, env });
-    const canResume = !!(caps.sessionCapabilities?.resume || caps.session_capabilities?.resume);
-    const canLoad = !!(caps.loadSession || caps.load_session || caps.sessionCapabilities?.load || caps.session_capabilities?.load);
-    // agy 1.5.13 的 BuildInitializeResult 未声明 sessionCapabilities.additionalDirectories，
-    // 但其 sessionWorkspaceDirs 实际读取 NewSessionParams.AdditionalDirs（否则 /sdcard/hachineo 等附加目录会被当成越界目录拦截）。
-    const extraDirParam = extraDirs.length ? { additionalDirectories: extraDirs } : {};
-    let sessRes = null;
-    let resumeErr = null;
-    let loadErr = null;
-    let usedLoad = false;
-    let activeSessionId = requestedSessionId;
-    if (requestedSessionId && canResume) {
-      try {
-        sessRes = await client.request("session/resume", {
-          sessionId: requestedSessionId,
-          cwd,
-          mcpServers,
-          ...extraDirParam,
-          ...sessionMetaParam,
-        }, 45000);
-      } catch (e) {
-        resumeErr = e;
-        log(`[agy-acp] session/resume 失败，尝试 session/load: ${e.message}`);
+  // 2. authenticate（锁外执行，避免 OAuth 刷新等网络耗时阻塞无关会话冷启）
+  const authMethods = Array.isArray(initRes?.authMethods) ? initRes.authMethods : [];
+  const isVendorApiKey = typeof authType === "string" && authType !== "gemini-api-key" && /-api-key$/.test(authType);
+  if (isVendorApiKey) {
+    log(`[agy-acp] ${authType}：非 ACP 官方认证方法，跳过 authenticate（agy 无通用第三方 bearer 通道，见 rem-C2；仅 protocol:"gemini" 的厂商经 agyEnv/settings 交 key）`);
+  }
+  if (authType && !isVendorApiKey && authMethods.length && !authMethods.some((m) => m.id === authType)) {
+    const declared = authMethods.map((m) => m.id).filter(Boolean).join(", ") || "(无)";
+    throw new Error(`[agy-acp] agent 未声明认证方式 ${authType}（已声明：${declared}），无法按该方式认证`);
+  }
+  if (authType && !isVendorApiKey && authMethods.some((m) => m.id === authType)) {
+    const authParams = { methodId: authType };
+    if (authType === "gemini-api-key" && apiKey) {
+      authParams._meta = { "api-key": apiKey };
+    }
+    try {
+      await client.request("authenticate", authParams, 20000);
+    } catch (e) {
+      if (/already (authenticated|authorized|logged in|signed in)|authentication (not required|not needed)/i.test(e.message || "")) {
+        log(`[agy-acp] authenticate(${authType})：已认证过，继续`);
+      } else {
+        throw new Error(`[agy-acp] authenticate(${authType}) 失败：${e.message}`);
       }
     }
-    if (!sessRes && requestedSessionId && canLoad) {
-      try {
-        sessRes = await client.request("session/load", {
-          sessionId: requestedSessionId,
-          cwd,
-          mcpServers,
-          ...extraDirParam,
-          ...sessionMetaParam,
-        }, 90000);
-        usedLoad = true;
-      } catch (e) {
-        loadErr = e;
-        log(`[agy-acp] session/load 失败（保留原会话号不静默新建）: ${e.message}`);
-      }
-    }
-    if (!sessRes && requestedSessionId && (canResume || canLoad)) {
-      const why = loadErr?.message || resumeErr?.message || "恢复会话失败";
-      throw new Error(tz("无法恢复原会话（{why}），已保留当前会话未新建，请重试或手动开启新对话", { why }));
-    }
-    if (!sessRes) {
-      sessRes = await client.request("session/new", {
+  }
+
+  if (isAborted()) throw new Error("aborted");
+
+  // 3. 优先 session/resume（无历史重放），其次回落 session/load，最后 session/new
+  const caps = initRes?.agentCapabilities || {};
+  const promptCapabilities = caps.promptCapabilities || null;
+  const canClose = Boolean(caps.sessionCapabilities?.close || caps.session_capabilities?.close);
+  const canLogout = Boolean(caps.auth?.logout);
+  const supportsSysPromptAppend = Boolean(caps._meta?.antigravity?.systemPrompt?.append);
+  const appliedSysAppend = (supportsSysPromptAppend && typeof systemPromptAppend === "string" && systemPromptAppend.length > 0)
+    ? systemPromptAppend
+    : "";
+  const sessionMetaParam = buildSessionMeta({ mcpServers, systemPromptAppend, supportsSysPromptAppend, env });
+  const canResume = !!(caps.sessionCapabilities?.resume || caps.session_capabilities?.resume);
+  const canLoad = !!(caps.loadSession || caps.load_session || caps.sessionCapabilities?.load || caps.session_capabilities?.load);
+  // agy 1.5.13 的 BuildInitializeResult 未声明 sessionCapabilities.additionalDirectories，
+  // 但其 sessionWorkspaceDirs 实际读取 NewSessionParams.AdditionalDirs（否则 /sdcard/hachineo 等附加目录会被当成越界目录拦截）。
+  const extraDirParam = extraDirs.length ? { additionalDirectories: extraDirs } : {};
+  let sessRes = null;
+  let resumeErr = null;
+  let resumeFastFail = false;
+  let loadErr = null;
+  let usedLoad = false;
+  let activeSessionId = requestedSessionId;
+  if (requestedSessionId && canResume) {
+    try {
+      sessRes = await client.request("session/resume", {
+        sessionId: requestedSessionId,
         cwd,
         mcpServers,
         ...extraDirParam,
         ...sessionMetaParam,
-      }, 30000);
-      if (!sessRes?.sessionId) throw new Error(tz("新建会话失败：Agent 没有返回会话号，请重试"));
-      activeSessionId = sessRes.sessionId;
-      onSessionCreated?.(activeSessionId);
+      }, resumeTimeoutMs);
+    } catch (e) {
+      resumeErr = e;
+      if (isAborted()) throw new Error("aborted");
+      resumeFastFail = Boolean(client.closed || isAcpTransportOrUpstreamErr(e));
+      if (resumeFastFail) {
+        const whyTag = e?.code === "ETIMEDOUT" ? "超时" : (client.closed ? "连接已断开" : "上游网络/传输异常");
+        log(`[agy-acp] session/resume ${whyTag}，跳过 session/load 快速失败: ${e.message}`);
+      } else {
+        log(`[agy-acp] session/resume 失败，尝试 session/load: ${e.message}`);
+      }
     }
-
-    let sessionSwitched = false;
-    if (requestedSessionId && activeSessionId && activeSessionId !== requestedSessionId) {
-      sessionSwitched = true;
-      onSessionSwitched?.({
-        type: "note",
-        key: "acp-session-switched",
-        text: tz("旧会话无法恢复（Agent 不支持恢复或恢复失败），已新建会话继续。本轮写进了新会话，旧会话的历史仍保留在本地记录中。"),
-      });
-    }
-
-    const sessModels = sessRes?.models || null;
-    const sessModes = sessRes?.modes || null;
-    const sessConfig = Array.isArray(sessRes?.configOptions) ? sessRes.configOptions : null;
-    const activeModel = model || sessModels?.currentModelId || "antigravity";
-    const tier = sessRes?._meta?.antigravity?.tier || null;
-    if (tier?.name) onTier?.(tier);
-
-    return {
-      client,
-      activeSessionId,
-      sessionSwitched,
-      usedLoad,
-      sessModels,
-      sessModes,
-      sessConfig,
-      activeModel,
-      promptCapabilities,
-      canClose,
-      canLogout,
-      supportsSysPromptAppend,
-      appliedSysAppend,
-      permMode: curPermMode,
-      useSkipPermsFlag,
-      effectiveArgs,
-      pKey,
-    };
-  };
-
-  if (typeof syncSettings === "function") {
-    return await withSettingsLock(coldInit, { signal: abortSignal });
   }
-  return await coldInit();
+  if (!sessRes && requestedSessionId && canLoad && !client.closed && !resumeFastFail) {
+    try {
+      sessRes = await client.request("session/load", {
+        sessionId: requestedSessionId,
+        cwd,
+        mcpServers,
+        ...extraDirParam,
+        ...sessionMetaParam,
+      }, loadTimeoutMs);
+      usedLoad = true;
+    } catch (e) {
+      loadErr = e;
+      if (isAborted()) throw new Error("aborted");
+      log(`[agy-acp] session/load 失败（保留原会话号不静默新建）: ${e.message}`);
+    }
+  }
+  if (!sessRes && requestedSessionId && (canResume || canLoad)) {
+    if (isAborted()) throw new Error("aborted");
+    const why = loadErr?.message || resumeErr?.message || "恢复会话失败";
+    const err = new Error(tz("无法恢复原会话（{why}），已保留当前会话未新建，请重试或手动开启新对话", { why }));
+    const errCode = loadErr?.code || resumeErr?.code;
+    if (typeof errCode === "string" && ACP_TRANSPORT_ERR_CODES.has(errCode.toUpperCase())) err.code = errCode;
+    throw err;
+  }
+  if (!sessRes) {
+    sessRes = await client.request("session/new", {
+      cwd,
+      mcpServers,
+      ...extraDirParam,
+      ...sessionMetaParam,
+    }, 30000);
+    if (!sessRes?.sessionId) throw new Error(tz("新建会话失败：Agent 没有返回会话号，请重试"));
+    activeSessionId = sessRes.sessionId;
+    onSessionCreated?.(activeSessionId);
+  }
+
+  let sessionSwitched = false;
+  if (requestedSessionId && activeSessionId && activeSessionId !== requestedSessionId) {
+    sessionSwitched = true;
+    onSessionSwitched?.({
+      type: "note",
+      key: "acp-session-switched",
+      text: tz("旧会话无法恢复（Agent 不支持恢复或恢复失败），已新建会话继续。本轮写进了新会话，旧会话的历史仍保留在本地记录中。"),
+    });
+  }
+
+  const sessModels = sessRes?.models || null;
+  const sessModes = sessRes?.modes || null;
+  const sessConfig = Array.isArray(sessRes?.configOptions) ? sessRes.configOptions : null;
+  const activeModel = model || sessModels?.currentModelId || "antigravity";
+  const tier = sessRes?._meta?.antigravity?.tier || null;
+  if (tier?.name) onTier?.(tier);
+
+  return {
+    client,
+    activeSessionId,
+    sessionSwitched,
+    usedLoad,
+    sessModels,
+    sessModes,
+    sessConfig,
+    activeModel,
+    promptCapabilities,
+    canClose,
+    canLogout,
+    supportsSysPromptAppend,
+    appliedSysAppend,
+    permMode: curPermMode,
+    useSkipPermsFlag,
+    effectiveArgs,
+    pKey,
+  };
 }
 
 /**

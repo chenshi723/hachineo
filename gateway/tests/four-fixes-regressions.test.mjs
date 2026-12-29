@@ -438,10 +438,10 @@ describe("Four-Fixes Regressions: Effort Alignment, Plan Markdown Persistence, N
   it("7. BETA_YOLO_CTRL=1 coexists cleanly with true zero-popup hidden noGuard toggle", async () => {
     const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "yolo-noguard-coexist-"));
     try {
-      const makeCtx = ({ mode = "bypassPermissions", noGuard = false, sched = false, disallowedTools = [] } = {}) => {
+      const makeCtx = ({ mode = "bypassPermissions", noGuard = false, unattended = false, disallowedTools = [] } = {}) => {
         const prompts = [];
         const dispatcher = makeApprovalDispatcher({
-          run: { ended: false, aborted: false, _policyEpoch: 1, ...(sched ? { sched: true } : {}) },
+          run: { ended: false, aborted: false, _policyEpoch: 1, ...(unattended ? { unattended: true } : {}) },
           shard: { epoch: 1, pendingApprovalCount: 0 },
           boundEpoch: 1,
           evState: { diffByItem: new Map(), pendingDiffWaiters: new Map(), completedDiffItems: new Set(), itemSeen: new Map(), planText: "", text: "" },
@@ -481,9 +481,9 @@ describe("Four-Fixes Regressions: Effort Alignment, Plan Markdown Persistence, N
         })).decision, "decline");
       }
 
-      // (c) yoloCtrl=true, noGuard=true, sched=true: non-interactive STILL declines both
+      // (c) yoloCtrl=true, noGuard=true, unattended=true: non-interactive STILL declines both
       {
-        const { dispatcher } = makeCtx({ noGuard: true, sched: true });
+        const { dispatcher } = makeCtx({ noGuard: true, unattended: true });
         assert.equal((await dispatcher("item/commandExecution/requestApproval", { command: "cat ~/.codex/auth.json", cwd: tmpWs })).decision, "decline");
         assert.equal((await dispatcher("item/mcpToolCall/requestApproval", { serverName: "droidhand", toolName: "dh_act" })).decision, "decline");
       }

@@ -54,7 +54,7 @@ async function sha256Async(f) {
     if (st2.dev !== st1.dev || st2.ino !== st1.ino || st2.size !== st1.size || st2.ctimeNs !== st1.ctimeNs) {
       throw new Error("binary changed during verification");
     }
-  } finally { await fh.close().catch(() => {}); }
+  } finally { await fh.close().catch(() => { /* 校验收尾关闭文件句柄失败，不覆盖主校验结果 */ }); }
   return h.digest("hex");
 }
 
@@ -72,7 +72,7 @@ export async function claudeSeal(bin0 = PATHS.agy, { force = false, home = CFG.h
   const expectInsideAgyBase = requireInsideHome || rawAbs === agyBase || rawAbs.startsWith(agyBase + path.sep);
   if (expectInsideAgyBase) {
     let realBase = "";
-    try { realBase = fs.realpathSync.native(agyBase); } catch {}
+    try { realBase = fs.realpathSync.native(agyBase); } catch { /* agy 基准目录尚未存在，下方按越界拒验 */ }
     if (!realBase || !bin.startsWith(realBase + path.sep)) {
       const res = { ok: false, why: "agy binary outside managed directory" };
       log(`⚠️ [Antigravity CLI 核验] ${bin}：${res.why}`);
@@ -84,7 +84,7 @@ export async function claudeSeal(bin0 = PATHS.agy, { force = false, home = CFG.h
   const mf = path.join(dir, "manifest.json");
   const fp = fpFor(bin);
   let fresh = false;
-  try { fresh = Date.now() - fs.statSync(bin).ctimeMs <= 2000; } catch {}
+  try { fresh = Date.now() - fs.statSync(bin).ctimeMs <= 2000; } catch (e) { if (e?.code !== "ENOENT") log(`[封签] 检查二进制 ctime 失败：${e?.message || e}`); }
   if (cache.fp === fp && cache.res && !fresh) return cache.res;
   const flightKey = `${bin}|${home}|${fp}|${force ? 1 : 0}|${expectInsideAgyBase ? 1 : 0}`;
   if (SEAL_INFLIGHT.has(flightKey)) return SEAL_INFLIGHT.get(flightKey);

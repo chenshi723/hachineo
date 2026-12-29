@@ -92,13 +92,12 @@ test("标记坏了 → 留底成 .bad-*，不当没有", () => {
   for (const b of bads) fs.rmSync(path.join(CFG.home, b));
 });
 
-test("195-AA.5：运行标记带上重发要用的参数和定时任务身份；长提问存到 64K 并标出截断", () => {
+test("195-AA.5：运行标记带上重发要用的参数；长提问存到 64K 并标出截断", () => {
   resetAll();
   const long = "长".repeat((64 << 10) + 10);
   RUNS.set("rm-aa5", {
     id: "rm-aa5", sessionId: null, text: long, startedAt: 5,
     req: { projectId: "p1", pin: { model: "m" }, permissionMode: "plan" },
-    sched: { taskId: "t1", runKey: "k" },
   });
   try {
     assert.equal(Q.saveRunMark(), true);
@@ -106,44 +105,12 @@ test("195-AA.5：运行标记带上重发要用的参数和定时任务身份；
     assert.equal(r.text.length, 64 << 10);
     assert.equal(r.textCut, true);
     assert.deepEqual(r.req, { projectId: "p1", pin: { model: "m" }, permissionMode: "plan" });
-    assert.deepEqual(r.sched, { taskId: "t1", runKey: "k" });
     RUNS.delete("rm-aa5");
     Q.recoverRunMark();
     const e = Q.INTERRUPTED.find((x) => x.id === "rm-aa5");
     assert.equal(e.req.projectId, "p1");
     assert.equal(e.textCut, true);
-    assert.equal(e.sched.taskId, "t1");
   } finally { RUNS.delete("rm-aa5"); }
-});
-
-test("195-AA.3：被系统结束的定时任务轮次 → 补记一次失败，接着的对话写回 lastSid；再恢复一次不重复记", async () => {
-  resetAll();
-  const { _schedForTest: S } = await import("../gw/sched.mjs");
-  const keep = S.snapshot();
-  const id = "aa3-" + Date.now().toString(36);
-  const task = { id, name: "AA3", prompt: "做事", on: true, freq: { kind: "once" }, nextAt: null, busy: "run", session: "same", perm: "read" };
-  S.seed({ tasks: [...keep.tasks, task] });
-  try {
-    const sid = "11111111-2222-4333-8444-555555555555";
-    const m = {
-      runs: [
-        { id: "r-aa3", sessionId: sid, text: "做事", startedAt: 1000, sched: { taskId: id, key: "k1" } },
-        { id: "r-trial", text: "试跑", startedAt: 1001, sched: { taskId: id, key: "k2", trial: true } },
-      ],
-      queue: [],
-    };
-    fs.writeFileSync(MARK, JSON.stringify(m));
-    Q.recoverRunMark();
-    const mine = () => S.snapshot().runlog.filter((x) => x.taskId === id);
-    assert.equal(mine().length, 1, "试跑不记");
-    assert.equal(mine()[0].st, "err");
-    assert.equal(mine()[0].runId, "r-aa3");
-    assert.equal(mine()[0].at, 1000);
-    assert.equal(S.snapshot().tasks.find((x) => x.id === id)?.lastSid, sid);
-    fs.writeFileSync(MARK, JSON.stringify(m));
-    Q.recoverRunMark();
-    assert.equal(mine().length, 1, "同一轮不重复记");
-  } finally { S.reset(); S.seed(keep); }
 });
 
 test("195-A.8：被结束的那轮按标记里拍的底重新封签——只往后追加的照常干净，前面被改的标 edited", async () => {

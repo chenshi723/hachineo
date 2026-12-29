@@ -17,7 +17,7 @@ export function dataRoots() {
   const out = new Set();
   let d = process.env.CCAPP_DATA_DIR || (PREFIX && process.env.CCAPP_RUNTIME ? path.dirname(process.env.CCAPP_RUNTIME) : "");
   if (!d) return [];
-  try { d = fs.realpathSync(d); } catch {}
+  try { d = fs.realpathSync(d); } catch { /* 根目录尚未创建时保留原始路径加入候选集合 */ }
   out.add(d);
   const m = ALIAS_RE.exec(d);
   if (m) {
@@ -51,7 +51,7 @@ function resolveKernelPath(rawPath) {
   if (!s) return { path: "", loop: false };
   try {
     return { path: realpathNative(s), loop: false };
-  } catch {}
+  } catch { /* 目标尚未落盘或包含断链，转为逐级向上解析父目录 */ }
   const start = path.isAbsolute(s) ? s : path.join(process.cwd(), s);
   const segs = start.split("/").filter((x) => x && x !== ".");
   let cur = "/";
@@ -107,7 +107,7 @@ export function zoneOf(p) {
     }
     if (!anchor) return "public";
     let realAnchor = anchor;
-    try { realAnchor = realpathNative(anchor); } catch {}
+    try { realAnchor = realpathNative(anchor); } catch { /* 锚点路径无法解析时回退原值参与祖先匹配 */ }
     for (const a of ancestors(realAnchor)) {
       const id = idOf(a);
       if (!id) continue;

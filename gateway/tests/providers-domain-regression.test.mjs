@@ -1,7 +1,7 @@
 // Providers domain regression suite (R-151 template for domain-named gateway tests).
 //
 // Migrated legacy wave suites (zero assertion loss; old wave files removed from gw-lint-baseline.json):
-//   - a0610-main-provtypes.test.mjs  (2 tests: malformed provider field fallback + usdCny backoff/dedup)
+//   - a0610-main-provtypes.test.mjs  (1 test: malformed provider field fallback)
 //   - fix-c-stray-key.test.mjs       (4 tests: login-provider stray key ignore/clear/live-models/no-legacy-key)
 //   - v0516.test.mjs                 (6 tests: withConfigured/contextWindow/compactLineOf/routeProviders save)
 // Plus 2 shared-fixture contract checks verifying `fixtures/http-mock.mjs` and `fixtures/mock-acp.mjs` reuse.
@@ -22,7 +22,6 @@ import {
   routeProviders,
   testProvider,
   upsertProvider,
-  usdCny,
 } from "../gw/providers.mjs";
 import { normalizeFetchBase } from "../gw/providers-sync.mjs";
 import { bindEnginePorts } from "../gw/engine-port.mjs";
@@ -40,7 +39,7 @@ import { makeMockReqRes, serveRoutes, startHttpStub } from "./fixtures/http-mock
 
 const provFile = path.join(CFG.home, "ccapp-providers.json");
 
-// ── 1. Migrated from a0610-main-provtypes.test.mjs (2 tests) ──
+// ── 1. Migrated from a0610-main-provtypes.test.mjs (1 test) ──
 
 test("内置条目：型号不是字符串 → 用目录里的；自定义条目：非字符串回退预设默认，别的字段照常", () => {
   const r = runGwScenario(
@@ -78,24 +77,6 @@ test("内置条目：型号不是字符串 → 用目录里的；自定义条目
     cFast: "ok-model",
     cBaseUrl: "https://example.invalid",
   });
-});
-
-test("195-E.11：汇率取不到 → 一分钟内不再去等；同时几个请求只发一次", async () => {
-  let n = 0;
-  const prev = globalThis.fetch;
-  globalThis.fetch = async () => {
-    n++;
-    await new Promise((r) => setTimeout(r, 50));
-    throw new Error("offline");
-  };
-  try {
-    await Promise.all([usdCny(), usdCny(), usdCny()]);
-    assert.equal(n, 1, "并发合并成一次");
-    await usdCny();
-    assert.equal(n, 1, "退避期内不再试");
-  } finally {
-    globalThis.fetch = prev;
-  }
 });
 
 // ── 2. Migrated from fix-c-stray-key.test.mjs (4 tests) ──

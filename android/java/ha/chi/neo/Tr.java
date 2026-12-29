@@ -20,9 +20,8 @@ import org.json.JSONObject;
  * 带变量的句子用 f：占位写 {0} {1}…，译文里可以换顺序。
  */
 final class Tr {
-    static final String[][] LANGS = {           // code, 系统语言前缀（越具体越前）
-        {"zh-Hant", "zh-tw", "zh-hk", "zh-mo", "zh-hant"},
-        {"zh", "zh"}, {"en", "en"}, {"fr", "fr"}, {"es", "es"}, {"ru", "ru"}, {"ar", "ar"}, {"ja", "ja"}, {"ko", "ko"}, {"id", "id", "in"},
+    static final String[][] LANGS = {           // 仅内置简体中文（源语言）与英文
+        {"zh", "zh"}, {"en", "en"},
     };
     private static Context ctx;
     private static SharedPreferences uiPrefs;
@@ -30,6 +29,7 @@ final class Tr {
     private static String lastLocaleTag;
     private static String lang;
     private static Map<String, String> dict, en;
+    private static Map<String, Map<String, String>> testDicts;
 
     static synchronized void init(Context c) {
         if (ctx == null && c != null) {
@@ -49,6 +49,12 @@ final class Tr {
         lang = null;
         dict = null;
         lastLocaleTag = null;
+    }
+
+    static synchronized void initDictsForTest(Map<String, Map<String, String>> dicts) {
+        testDicts = dicts;
+        dict = null;
+        en = null;
     }
 
     static String normalizeStoredPref(String code) {
@@ -104,18 +110,19 @@ final class Tr {
 
     private static String systemFor(Locale l) {
         String tag = l.toLanguageTag().toLowerCase(Locale.ROOT);
-        // zh-Hant-TW 这种带文字的写法，以及只给了地区（zh-TW）的，都要配到繁体
-        if (tag.startsWith("zh") && ("hant".equalsIgnoreCase(l.getScript()) || tag.matches("zh-(tw|hk|mo)(-.*)?"))) return "zh-Hant";
-        String best = null; int bestLen = -1;
-        for (String[] e : LANGS)
-            for (int i = 1; i < e.length; i++)
-                if ((tag.equals(e[i]) || tag.startsWith(e[i] + "-")) && e[i].length() > bestLen) { best = e[0]; bestLen = e[i].length(); }
-        return best != null ? best : "en";
+        if (tag.equals("zh") || tag.startsWith("zh-")) return "zh";
+        return "en";
     }
 
     private static Map<String, String> load(String code) {
         Map<String, String> m = new HashMap<>();
-        if (ctx == null || "zh".equals(code)) return m;
+        if ("zh".equals(code)) return m;
+        if (testDicts != null) {
+            Map<String, String> override = testDicts.get(code);
+            if (override != null) m.putAll(override);
+            return m;
+        }
+        if (ctx == null) return m;
         try (InputStream in = ctx.getAssets().open("i18n/java-" + code + ".json")) {
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
             byte[] b = new byte[16384];

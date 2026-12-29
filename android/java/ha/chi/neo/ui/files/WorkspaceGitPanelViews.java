@@ -18,6 +18,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -97,8 +98,8 @@ final class WorkspaceGitPanelViews {
         tCol.addView(hdrSub, mw());
         hdr.addView(tCol, new LinearLayout.LayoutParams(0, WC, 1f));
 
-        refreshBtn = iconBtn(ctx, theme, "ic_refresh", NativeTheme.t("刷新"), hooks::onRefresh);
-        closeBtn = iconBtn(ctx, theme, "ic_close", NativeTheme.t("关闭"), hooks::onClose);
+        refreshBtn = iconBtn(ctx, theme, "ic_refresh", UiCopy.refresh(), hooks::onRefresh);
+        closeBtn = iconBtn(ctx, theme, "ic_close", UiCopy.close(), hooks::onClose);
         hdr.addView(refreshBtn, new LinearLayout.LayoutParams(theme.dp(34), theme.dp(34)));
         hdr.addView(closeBtn, new LinearLayout.LayoutParams(theme.dp(34), theme.dp(34)));
         root.addView(hdr, mw());

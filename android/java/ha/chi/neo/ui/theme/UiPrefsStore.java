@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 原生偏好与草稿存储（零数据丢失兼容 native_surface_ls_v1 / native_surface_drafts_v1，
@@ -28,6 +29,9 @@ public final class UiPrefsStore {
     }
 
     private static final CopyOnWriteArrayList<Listener> LISTENERS = new CopyOnWriteArrayList<>();
+    private static final Object UI_SYNC_LOCK = new Object();
+    private static final Object DRAFT_LOCK = new Object();
+    private static final AtomicLong UI_EDIT_GEN = new AtomicLong(0L);
     private static volatile Handler mainHandler;
 
     private UiPrefsStore() {}
@@ -50,15 +54,43 @@ public final class UiPrefsStore {
 
     public static String getString(Context ctx, String key, String def) {
         if (ctx == null || key == null || key.isEmpty()) return def;
-        SharedPreferences sp = UiPrefsCodec.isDraftKey(key) ? draftPrefs(ctx) : lsPrefs(ctx);
-        String val = sp.getString(key, def);
+        if (UiPrefsCodec.isDraftKey(key)) {
+            synchronized (DRAFT_LOCK) {
+                String val = draftPrefs(ctx).getString(key, def);
+                return val == null ? def : val;
+            }
+        }
+        String val = lsPrefs(ctx).getString(key, def);
         return val == null ? def : val;
     }
+
+    public static long uiEditGeneration() { return UI_EDIT_GEN.get(); }
 
     public static void putString(Context ctx, String key, String value) {
         if (ctx == null || key == null || key.isEmpty()) return;
         if (UiPrefsCodec.isDraftKey(key)) { saveDraftByKey(ctx, key, value); return; }
         if (!UiPrefsCodec.isAllowedPref(key, value)) return;
+        if ("cc.ui".equals(key)) {
+            synchronized (UI_SYNC_LOCK) {
+                UI_EDIT_GEN.incrementAndGet();
+                writeLsPref(ctx, key, value);
+            }
+        } else {
+            writeLsPref(ctx, key, value);
+        }
+    }
+
+    /** 仅当本地 cc.ui 未在远端拉取期间被更新时应用远端快照，防止旧 GET /api/ui 覆盖新本地修改。 */
+    public static boolean applyRemoteUiJsonIfUnchanged(Context ctx, String mergedJson, long expectedGen) {
+        if (ctx == null || mergedJson == null || !UiPrefsCodec.isAllowedPref("cc.ui", mergedJson)) return false;
+        synchronized (UI_SYNC_LOCK) {
+            if (UI_EDIT_GEN.get() != expectedGen) return false;
+            writeLsPref(ctx, "cc.ui", mergedJson);
+            return true;
+        }
+    }
+
+    private static void writeLsPref(Context ctx, String key, String value) {
         SharedPreferences.Editor ed = lsPrefs(ctx).edit();
         if (value == null) ed.remove(key); else ed.putString(key, value);
         if ("ccapp.lang".equals(key)) ed.commit(); else ed.apply();
@@ -70,17 +102,19 @@ public final class UiPrefsStore {
 
     public static String getDraft(Context ctx, String path) {
         if (ctx == null || path == null || path.isEmpty()) return null;
-        SharedPreferences dp = draftPrefs(ctx);
-        for (String alias : UiPrefsCodec.draftAliasPaths(path)) {
-            for (String prefix : new String[] { UiPrefsCodec.DRAFT_KEY_PREFIX, UiPrefsCodec.VW_DRAFT_KEY_PREFIX }) {
-                String k = prefix + alias;
-                if (UiPrefsCodec.isDraftKey(k)) {
-                    String v = dp.getString(k, null);
-                    if (v != null && UiPrefsCodec.isAllowedPref(k, v)) return v;
+        synchronized (DRAFT_LOCK) {
+            SharedPreferences dp = draftPrefs(ctx);
+            for (String alias : UiPrefsCodec.draftAliasPaths(path)) {
+                for (String prefix : new String[] { UiPrefsCodec.DRAFT_KEY_PREFIX, UiPrefsCodec.VW_DRAFT_KEY_PREFIX }) {
+                    String k = prefix + alias;
+                    if (UiPrefsCodec.isDraftKey(k)) {
+                        String v = dp.getString(k, null);
+                        if (v != null && UiPrefsCodec.isAllowedPref(k, v)) return v;
+                    }
                 }
             }
+            return null;
         }
-        return null;
     }
 
     public static void saveDraft(Context ctx, String path, String jsonOrNull) {
@@ -100,26 +134,29 @@ public final class UiPrefsStore {
     }
 
     private static void saveDraftByKey(Context ctx, String key, String value) {
-        SharedPreferences sp = draftPrefs(ctx);
-        Map<String, String> orig = new LinkedHashMap<>();
-        for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
-            if (e.getKey() != null && e.getValue() instanceof String s) orig.put(e.getKey(), s);
+        boolean evict;
+        synchronized (DRAFT_LOCK) {
+            SharedPreferences sp = draftPrefs(ctx);
+            Map<String, String> orig = new LinkedHashMap<>();
+            for (Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+                if (e.getKey() != null && e.getValue() instanceof String s) orig.put(e.getKey(), s);
+            }
+            Map<String, String> cur = new LinkedHashMap<>(orig);
+            evict = value == null || !UiPrefsCodec.isAllowedPref(key, value);
+            List<String> aliasKeys = collectDraftAliasKeys(UiPrefsCodec.extractDraftPath(key));
+            for (String ak : aliasKeys) if (evict || !ak.equals(key)) cur.remove(ak);
+            Map<String, String> next = UiPrefsCodec.mergeDraftUpdate(
+                cur, key, evict ? null : value, UiPrefsCodec.MAX_STORED_DRAFTS);
+            SharedPreferences.Editor ed = sp.edit();
+            for (String oldKey : orig.keySet()) if (!next.containsKey(oldKey)) ed.remove(oldKey);
+            if (evict) {
+                ed.remove(key);
+                for (String ak : aliasKeys) ed.remove(ak);
+            } else if (next.containsKey(key)) {
+                ed.putString(key, value);
+            }
+            ed.apply();
         }
-        Map<String, String> cur = new LinkedHashMap<>(orig);
-        boolean evict = value == null || !UiPrefsCodec.isAllowedPref(key, value);
-        List<String> aliasKeys = collectDraftAliasKeys(UiPrefsCodec.extractDraftPath(key));
-        for (String ak : aliasKeys) if (evict || !ak.equals(key)) cur.remove(ak);
-        Map<String, String> next = UiPrefsCodec.mergeDraftUpdate(
-            cur, key, evict ? null : value, UiPrefsCodec.MAX_STORED_DRAFTS);
-        SharedPreferences.Editor ed = sp.edit();
-        for (String oldKey : orig.keySet()) if (!next.containsKey(oldKey)) ed.remove(oldKey);
-        if (evict) {
-            ed.remove(key);
-            for (String ak : aliasKeys) ed.remove(ak);
-        } else if (next.containsKey(key)) {
-            ed.putString(key, value);
-        }
-        ed.apply();
         dispatchChanged(key, evict ? null : value);
     }
 
@@ -154,10 +191,11 @@ public final class UiPrefsStore {
         String skin, mode;
         if (pref.startsWith("qs-")) { skin = ThemePrefs.SKIN_QIUSUO; mode = pref.substring(3); }
         else if (pref.startsWith("zy-")) { skin = ThemePrefs.SKIN_ZHUYUE; mode = pref.substring(3); }
+        else if (pref.startsWith("sj-")) { skin = ThemePrefs.SKIN_SUJIAN; mode = pref.substring(3); }
         else if (pref.startsWith("gc-")) { skin = ThemePrefs.SKIN_SHISE; mode = pref.substring(3); }
         else if (pref.startsWith("ss-")) { skin = ThemePrefs.SKIN_SHISE; mode = pref.substring(3); }
         else if ("auto".equals(pref) || "light".equals(pref) || "dark".equals(pref)) {
-            skin = ThemePrefs.SKIN_NATIVE; mode = pref;
+            skin = ThemePrefs.SKIN_SHISE; mode = pref;
         } else return;
         ThemePrefs.saveSkin(ctx, skin);
         ThemePrefs.saveMode(ctx, mode);

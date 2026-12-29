@@ -435,11 +435,15 @@ export async function prepareCodexTurnContext({
     if (!WARNED_USER_CONFIG_KEYS.has(warnSig)) {
       WARNED_USER_CONFIG_KEYS.add(warnSig);
       log(`[codex] ~/.codex/config.toml 中顶层键 ${ignoredUserConfigKeys.join(", ")} 不会在分片内生效，请在应用设置中配置。`);
-      const msg = tr(LAST_LANG, tz(
-        "检测到 ~/.codex/config.toml 包含未在分片生效的顶层配置（{keys}），请在应用「设置 → 接口与型号 / 上下文压缩线」中调整。",
-        { keys: ignoredUserConfigKeys.join(", ") },
-      ));
-      ignoredUserConfigNotice = { keys: ignoredUserConfigKeys, message: msg };
+      const guardSet = new Set(["approval_policy", "sandbox_mode", "approvals_reviewer"]);
+      const guardKeys = ignoredUserConfigKeys.filter((k) => guardSet.has(k));
+      const modelKeys = ignoredUserConfigKeys.filter((k) => !guardSet.has(k));
+      const rawMsg = modelKeys.length && guardKeys.length
+        ? tz("检测到 ~/.codex/config.toml 包含未在分片生效的顶层配置：模型/上下文项（{modelKeys}）请在应用「设置 → 接口与型号 / 上下文压缩线」中调整；安全/审批项（{guardKeys}）由应用权限模式与安全守卫统一接管。", { modelKeys: modelKeys.join(", "), guardKeys: guardKeys.join(", ") })
+        : (guardKeys.length
+          ? tz("检测到 ~/.codex/config.toml 包含未在分片生效的安全与审批顶层配置（{keys}），此类策略由应用权限模式与安全守卫统一接管。", { keys: guardKeys.join(", ") })
+          : tz("检测到 ~/.codex/config.toml 包含未在分片生效的顶层配置（{keys}），请在应用「设置 → 接口与型号 / 上下文压缩线」中调整。", { keys: modelKeys.join(", ") }));
+      ignoredUserConfigNotice = { keys: ignoredUserConfigKeys, message: tr(LAST_LANG, rawMsg) };
     }
   }
   if (!provExplicitWin) {

@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.widget.EditText;
 import ha.chi.neo.ui.model.WorkspaceGitModels;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -56,7 +57,7 @@ final class WorkspaceGitPanelOps {
 
     void doFetch() {
         String d = host.opDir();
-        runOp("fetch", d, fp -> backend.fetch(d, fp), r -> finishOp(d, r, NativeTheme.t("完成")), "");
+        runOp("fetch", d, fp -> backend.fetch(d, fp), r -> finishOp(d, r, UiCopy.done()), "");
     }
 
     void doPull() {
@@ -72,7 +73,7 @@ final class WorkspaceGitPanelOps {
                         callbacks.onClose();
                     }));
             } else {
-                finishOp(d, r, NativeTheme.t("完成"));
+                finishOp(d, r, UiCopy.done());
             }
         }, "");
     }
@@ -83,11 +84,11 @@ final class WorkspaceGitPanelOps {
         String d = host.opDir();
         boolean noUp = st.upstream().isEmpty();
         Runnable exec = () -> runOp("push", d, fp -> backend.push(d, noUp, fp),
-            r -> finishOp(d, r, NativeTheme.t("完成")), "");
+            r -> finishOp(d, r, UiCopy.done()), "");
         if (noUp) {
             String msg = NativeTheme.f("第一次推送 {0}：会在远端建一个同名分支并关联起来。继续？", st.branch());
             host.trackDialog(WorkspaceGitDiffView.showConfirmDialog(
-                host.activity(), host.theme(), NativeTheme.t("推送"), msg, NativeTheme.t("继续"), false, exec));
+                host.activity(), host.theme(), NativeTheme.t("推送"), msg, UiCopy.cont(), false, exec));
         } else {
             exec.run();
         }
@@ -134,7 +135,7 @@ final class WorkspaceGitPanelOps {
             host.activity(), host.theme(), id, (n, e) ->
                 runOp("identity", reqDir, fp -> backend.setIdentity(reqDir, n, e, true, fp), r -> {
                     if (r.ok() && reqDir.equals(host.opDir())) doCommit(true, "");
-                    else if (!r.ok()) host.toast(r.error().isEmpty() ? NativeTheme.t("操作失败") : r.error());
+                    else if (!r.ok()) host.toast(r.error().isEmpty() ? UiCopy.opFailed() : r.error());
                 }, ""))), host::toast);
     }
 
@@ -222,7 +223,7 @@ final class WorkspaceGitPanelOps {
 
     private void finishOp(String reqDir, WorkspaceGitModels.OpResult r, String okFallback) {
         if (!r.ok()) {
-            host.toast(r.error().isEmpty() ? NativeTheme.t("操作失败") : r.error());
+            host.toast(r.error().isEmpty() ? UiCopy.opFailed() : r.error());
             return;
         }
         host.toast(r.output().isEmpty() ? okFallback : r.output());

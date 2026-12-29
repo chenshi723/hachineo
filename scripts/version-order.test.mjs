@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -53,63 +52,14 @@ test("baseOf 剥离预发布后缀，保留正式版不变", () => {
   assert.equal(baseOf("2026.11.21.2"), "2026.11.21.2");
 });
 
-test("scripts/ship.mjs 与 scripts/build.sh 共用 scripts/version-order.mjs，且不强行合并 WhatsNew/changelog 选择器", () => {
+test("scripts/ship.mjs 复用 scripts/version-order.mjs，且 scripts/build.sh 语法正确", () => {
   const shipSrc = fs.readFileSync(path.join(REPO, "scripts/ship.mjs"), "utf8");
-  const buildSrc = fs.readFileSync(path.join(REPO, "scripts/build.sh"), "utf8");
-  const changelogSrc = fs.readFileSync(path.join(REPO, "scripts/changelog.mjs"), "utf8");
 
   assert.match(shipSrc, /import\s*\{[^}]*\bcmpVer\b[^}]*\}\s*from\s*["']\.\/version-order\.mjs["']/);
   assert.doesNotMatch(shipSrc, /\bconst\s+cmpVer\s*=/, "ship.mjs 不应保留重复手写 cmpVer");
   const shipCheck = spawnSync(process.execPath, ["--check", path.join(REPO, "scripts/ship.mjs")], { encoding: "utf8" });
   assert.equal(shipCheck.status, 0, `ship.mjs 语法检查失败:\n${shipCheck.stderr}`);
 
-  assert.match(buildSrc, /\$ROOT\/scripts\/version-order\.mjs/, "build.sh 应以仓库根绝对路径装入 scripts/version-order.mjs");
-  assert.doesNotMatch(buildSrc, /\bconst\s+cmpVer\s*=/, "build.sh 不应保留重复手写 cmpVer");
   const shCheck = spawnSync("sh", ["-n", path.join(REPO, "scripts/build.sh")], { encoding: "utf8" });
   assert.equal(shCheck.status, 0, `build.sh 语法检查失败:\n${shCheck.stderr}`);
-
-  // 确认未将发布日志选择器 changelog.mjs 强行合并
-  assert.doesNotMatch(changelogSrc, /version-order\.mjs/, "不应强行合并 changelog.mjs 发布日志选择器");
-});
-
-test("离线夹具实跑 build.sh 内嵌 whatsnew 裁剪逻辑：跨目录 cwd 仍可从仓库根绝对路径装入并选出最新 3 版", () => {
-  const buildSrc = fs.readFileSync(path.join(REPO, "scripts/build.sh"), "utf8");
-  const m = buildSrc.match(/node --input-type=module -e '([\s\S]*?)' "\$ROOT\/scripts\/version-order\.mjs" "\$MANIFEST" "(?:\$A\/assets\/whatsnew|\$WHATSNEW_SRC)" "\$APK_ASSETS\/whatsnew"/);
-  assert.ok(m, "build.sh 应包含以绝对路径装入 version-order.mjs 的 whatsnew 筛选片段");
-  if (m[0].includes('"$WHATSNEW_SRC"')) {
-    assert.match(buildSrc, /WHATSNEW_SRC="\$A\/assets\/whatsnew"/, "使用 WHATSNEW_SRC 时必须默认指向 $A/assets/whatsnew");
-  }
-  const inlineJs = m[1];
-
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hachineo-ver-order-"));
-  try {
-    const manifestPath = path.join(tmp, "AndroidManifest.xml");
-    const srcDir = path.join(tmp, "src-whatsnew");
-    const dstDir = path.join(tmp, "dst-whatsnew");
-    fs.mkdirSync(srcDir, { recursive: true });
-    fs.mkdirSync(dstDir, { recursive: true });
-
-    fs.writeFileSync(manifestPath, `<manifest android:versionName="0.1.17" android:versionCode="17"/>`);
-    for (const v of ["0.1.9", "0.1.10", "0.1.16", "0.1.17-beta2", "0.1.17-beta10", "0.1.17", "0.1.18-beta1"]) {
-      fs.writeFileSync(path.join(srcDir, `v${v}.zh.md`), `# ${v}`);
-      fs.writeFileSync(path.join(srcDir, `v${v}.en.md`), `# ${v}`);
-    }
-
-    // 故意将 cwd 切到临时目录（非仓库根），验证绝对路径装载稳定工作
-    const r = spawnSync(
-      process.execPath,
-      ["--input-type=module", "-e", inlineJs, path.join(REPO, "scripts/version-order.mjs"), manifestPath, srcDir, dstDir],
-      { cwd: tmp, encoding: "utf8" },
-    );
-    assert.equal(r.status, 0, `build.sh 内嵌筛选脚本执行失败:\n${r.stderr}`);
-    const copied = fs.readdirSync(dstDir).sort();
-    // curVer=0.1.17：排除未来 0.1.18-beta1，排除已有正式版的 0.1.17-beta2/beta10，保留最新 3 版（0.1.17, 0.1.16, 0.1.10）
-    assert.deepEqual(copied, [
-      "v0.1.10.en.md", "v0.1.10.zh.md",
-      "v0.1.16.en.md", "v0.1.16.zh.md",
-      "v0.1.17.en.md", "v0.1.17.zh.md",
-    ]);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
 });

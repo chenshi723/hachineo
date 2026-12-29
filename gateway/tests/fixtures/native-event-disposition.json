@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "passthroughCount": 28,
+  "passthroughCount": 26,
   "events": [
     {
       "id": "pt-01-state",
@@ -409,37 +409,6 @@
         "out": 512
       },
       "reason": "Streams live output token count for the active turn without touching chat blocks."
-    },
-    {
-      "id": "pt-26-sched",
-      "type": "sched",
-      "disposition": "direct",
-      "javaEventClass": "SchedSignal",
-      "gatedLive": false,
-      "emitsUiPatch": false,
-      "sample": {
-        "type": "sched",
-        "op": "run",
-        "taskId": "sched-1"
-      },
-      "reason": "Notifies native schedule page/center of scheduled task state transitions."
-    },
-    {
-      "id": "pt-27-sched_note",
-      "type": "sched_note",
-      "disposition": "direct",
-      "javaEventClass": "SchedSignal",
-      "gatedLive": false,
-      "emitsUiPatch": false,
-      "sample": {
-        "type": "sched_note",
-        "taskId": "sched-1",
-        "title": "定时巡检",
-        "text": "全部检查通过",
-        "sessionId": "sess-1",
-        "ok": true
-      },
-      "reason": "Delivers scheduled run completion notification directly as SchedSignal."
     },
     {
       "id": "pt-28-caps_updated",

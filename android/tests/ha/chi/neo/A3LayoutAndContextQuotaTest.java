@@ -361,9 +361,9 @@ public final class A3LayoutAndContextQuotaTest {
         long instanceMethods = Arrays.stream(ComposerCallbacks.class.getDeclaredMethods())
             .filter(m -> !Modifier.isStatic(m.getModifiers()) && !m.isSynthetic())
             .count();
-        check(instanceMethods == 30, "ComposerCallbacks declares exactly 30 callback methods (got " + instanceMethods + ")");
+        check(instanceMethods == 29, "ComposerCallbacks declares exactly 29 callback methods (got " + instanceMethods + ")");
 
-        // 1. ShellLayoutHelper.composerProxy: uninjected (ref[0] == null) -> all 30 methods no-NPE & both booleans false
+        // 1. ShellLayoutHelper.composerProxy: uninjected (ref[0] == null) -> all 29 methods no-NPE & both booleans false
         ComposerCallbacks[] slot = new ComposerCallbacks[1];
         int[] supplierGets = { 0 };
         ComposerCallbacks shellProxy = ShellLayoutHelper.composerProxy(() -> { supplierGets[0]++; return slot[0]; });
@@ -384,11 +384,11 @@ public final class A3LayoutAndContextQuotaTest {
         Consumer<Bitmap> thumbCb = b -> {};
         List<Uri> uris = Arrays.asList((Uri) null);
 
-        invokeAll30ComposerMethods(shellProxy, atts, intr, catCb, slashCb, filesCb, thumbCb, uris, false, false);
-        check(supplierGets[0] == 30,
+        invokeAllComposerMethods(shellProxy, atts, intr, catCb, slashCb, filesCb, thumbCb, uris, false, false);
+        check(supplierGets[0] == 29,
             "R-104 ShellLayoutHelper.composerProxy reads supplier once per uninjected call (got " + supplierGets[0] + ")");
 
-        // 2. ShellLayoutHelper.composerProxy: injected recorder -> all 30 methods forwarded ONCE with exact args & boolean results
+        // 2. ShellLayoutHelper.composerProxy: injected recorder -> all 29 methods forwarded ONCE with exact args & boolean results
         List<String> calls = new ArrayList<>();
         boolean[] browseRet = { true };
         boolean[] thumbRet = { true };
@@ -399,7 +399,6 @@ public final class A3LayoutAndContextQuotaTest {
             @Override public void onAbortRun() { calls.add("abort"); }
             @Override public void onPickFiles() { calls.add("pickFiles"); }
             @Override public void onTakePhoto() { calls.add("takePhoto"); }
-            @Override public void onTakeScreenshot() { calls.add("takeScreenshot"); }
             @Override public void onQuickAllowPerm(String p) { calls.add("quickAllow:" + p); }
             @Override public void onBatchAllowPerms(List<String> ps) { calls.add("batchAllow:" + ps); }
             @Override public void onJumpToPerm(String p) { calls.add("jumpPerm:" + p); }
@@ -417,7 +416,8 @@ public final class A3LayoutAndContextQuotaTest {
             @Override public void onQueryFiles(String d, String q, Consumer<ComposerCodec.FilesPage> cb) { calls.add("qFiles:" + d + ":" + q + ":" + (cb == filesCb)); }
             @Override public void onOpenQuotaHint() { calls.add("quotaHint"); }
             @Override public void onNewSession() { calls.add("newSession"); }
-            @Override public void onOpenCapabilities() { calls.add("caps"); }
+            @Override public void onOpenExtensionsTools() { calls.add("extTools"); }
+            @Override public void onOpenExtensionsCommands() { calls.add("extCommands"); }
             @Override public void onOpenUsagePage() { calls.add("usage"); }
             @Override public boolean onBrowseFiles() { calls.add("browseFiles"); return browseRet[0]; }
             @Override public void onPreviewAttachment(ComposerModels.AttachmentItem att) { calls.add("preview:" + (att == atts.get(0))); }
@@ -425,26 +425,25 @@ public final class A3LayoutAndContextQuotaTest {
                 calls.add("thumb:" + p + ":" + px + ":" + (cb == thumbCb));
                 return thumbRet[0];
             }
-            @Override public void onTakeScreenshotDelayed(int delaySec) { calls.add("shotDelay:" + delaySec); }
             @Override public void onProjectClick() { calls.add("projectClick"); }
             @Override public void onReceiveContentUris(List<Uri> u) { calls.add("receiveUris:" + (u == uris)); }
         };
         slot[0] = recorder;
         supplierGets[0] = 0;
-        invokeAll30ComposerMethods(shellProxy, atts, intr, catCb, slashCb, filesCb, thumbCb, uris, true, true);
-        List<String> expected30 = List.of(
-            "send:hello:true:idem-1:auto", "abort", "pickFiles", "takePhoto", "takeScreenshot",
+        invokeAllComposerMethods(shellProxy, atts, intr, catCb, slashCb, filesCb, thumbCb, uris, true, true);
+        List<String> expected29 = List.of(
+            "send:hello:true:idem-1:auto", "abort", "pickFiles", "takePhoto",
             "quickAllow:p1", "batchAllow:[p1, p2]", "jumpPerm:p3", "stopBg:bg1",
             "qPromote:q1", "qRemove:q2", "qClear:[q3]",
             "intrCont:true", "intrResend:true", "intrDismiss:ir-1",
             "permMode:plan", "models:agy:true", "selModel:agy:m1:high:true",
-            "slash:true", "qFiles:/ws:foo:true", "quotaHint", "newSession", "caps", "usage",
-            "browseFiles", "preview:true", "thumb:uploads/x.png:96:true", "shotDelay:5",
+            "slash:true", "qFiles:/ws:foo:true", "quotaHint", "newSession", "extTools", "extCommands", "usage",
+            "browseFiles", "preview:true", "thumb:uploads/x.png:96:true",
             "projectClick", "receiveUris:true"
         );
-        check(calls.equals(expected30),
-            "ShellLayoutHelper.composerProxy forwards all 30 methods once with exact args (got " + calls.size() + ")");
-        check(supplierGets[0] == 30,
+        check(calls.equals(expected29),
+            "ShellLayoutHelper.composerProxy forwards all 29 methods once with exact args (got " + calls.size() + ")");
+        check(supplierGets[0] == 29,
             "R-104 ShellLayoutHelper.composerProxy reads supplier once per forwarded call (got " + supplierGets[0] + ")");
 
         // Boolean false propagation on injected delegate
@@ -457,17 +456,14 @@ public final class A3LayoutAndContextQuotaTest {
             "ShellLayoutHelper.composerProxy forwards boolean false calls exactly once");
 
         // 3. R-104: NativeBridgeEventsHelper no longer defines redundant outer composerProxy factory,
-        // and ShellLayoutHelper.composerProxy(NativeWorkspaceController[]) handles all 30 directly in one hop
+        // and ShellLayoutHelper.composerProxy(Supplier) handles all 28 directly in one hop without SCC edge to NativeWorkspaceController
         boolean hasOuterProxy = Arrays.stream(NativeBridgeEventsHelper.class.getDeclaredMethods())
             .anyMatch(m -> "composerProxy".equals(m.getName()));
         check(!hasOuterProxy, "R-104 NativeBridgeEventsHelper removed redundant composerProxy wrapper factory");
 
-        Method ctrlArrayProxyM = ShellLayoutHelper.class.getDeclaredMethod(
-            "composerProxy", NativeWorkspaceController[].class);
-        ctrlArrayProxyM.setAccessible(true);
         NativeWorkspaceController[] ctrlRef = new NativeWorkspaceController[1];
-        ComposerCallbacks ctrlSlotProxy = (ComposerCallbacks) ctrlArrayProxyM.invoke(null, (Object) ctrlRef);
-        invokeAll30ComposerMethods(ctrlSlotProxy, atts, intr, catCb, slashCb, filesCb, thumbCb, uris, false, false);
+        ComposerCallbacks ctrlSlotProxy = ShellLayoutHelper.composerProxy(() -> ctrlRef[0]);
+        invokeAllComposerMethods(ctrlSlotProxy, atts, intr, catCb, slashCb, filesCb, thumbCb, uris, false, false);
 
         // Verify single-hop ShellLayoutHelper.composerProxy(ctrlRef) dispatches onProjectClick & onReceiveContentUris directly
         Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
@@ -512,7 +508,7 @@ public final class A3LayoutAndContextQuotaTest {
         check(hitProject, "R-104 ShellLayoutHelper.composerProxy(ctrlRef) forwards onProjectClick directly to ctrlRef[0]");
     }
 
-    private static void invokeAll30ComposerMethods(
+    private static void invokeAllComposerMethods(
         ComposerCallbacks cb,
         List<ComposerModels.AttachmentItem> atts,
         LiveStatusModels.InterruptedRun intr,
@@ -528,7 +524,6 @@ public final class A3LayoutAndContextQuotaTest {
         cb.onAbortRun();
         cb.onPickFiles();
         cb.onTakePhoto();
-        cb.onTakeScreenshot();
         cb.onQuickAllowPerm("p1");
         cb.onBatchAllowPerms(List.of("p1", "p2"));
         cb.onJumpToPerm("p3");
@@ -546,13 +541,13 @@ public final class A3LayoutAndContextQuotaTest {
         cb.onQueryFiles("/ws", "foo", filesCb);
         cb.onOpenQuotaHint();
         cb.onNewSession();
-        cb.onOpenCapabilities();
+        cb.onOpenExtensionsTools();
+        cb.onOpenExtensionsCommands();
         cb.onOpenUsagePage();
         check(cb.onBrowseFiles() == expectBrowse, "onBrowseFiles returns " + expectBrowse);
         cb.onPreviewAttachment(atts.get(0));
         check(cb.onLoadAttachmentThumb("uploads/x.png", 96, thumbCb) == expectThumb,
             "onLoadAttachmentThumb returns " + expectThumb);
-        cb.onTakeScreenshotDelayed(5);
         cb.onProjectClick();
         cb.onReceiveContentUris(uris);
     }
@@ -561,23 +556,22 @@ public final class A3LayoutAndContextQuotaTest {
         long instanceMethods = Arrays.stream(DrawerCallbacks.class.getDeclaredMethods())
             .filter(m -> !Modifier.isStatic(m.getModifiers()) && !m.isSynthetic())
             .count();
-        check(instanceMethods == 33, "DrawerCallbacks declares 33 instance callback methods (got " + instanceMethods + ")");
+        check(instanceMethods == 27, "DrawerCallbacks declares 27 instance callback methods (got " + instanceMethods + ")");
 
         SessionSummary sum = new SessionSummary("s-1", "Title", 100L, 0L, false, 1, "/ws");
         DrawerModels.BookmarkItem bm = new DrawerModels.BookmarkItem("b-1", "s-1", "T", "u1", 0L, 0, "user", "hi", 100L);
 
-        // 1. Uninjected (ref[0] == null) -> all 33 methods safe, no NPE
+        // 1. Uninjected (ref[0] == null) -> all 27 methods safe, no NPE
         DrawerCallbacks[] slot = new DrawerCallbacks[1];
         DrawerCallbacks proxy = ShellLayoutHelper.drawerProxy(() -> slot[0]);
-        invokeAll33DrawerMethods(proxy, sum, bm);
+        invokeAll27DrawerMethods(proxy, sum, bm);
 
-        // Also check array-backed package-private overload with null slot
-        Method arrProxyM = ShellLayoutHelper.class.getDeclaredMethod("drawerProxy", NativeWorkspaceController[].class);
-        arrProxyM.setAccessible(true);
-        DrawerCallbacks arrProxy = (DrawerCallbacks) arrProxyM.invoke(null, (Object) new NativeWorkspaceController[1]);
-        invokeAll33DrawerMethods(arrProxy, sum, bm);
+        // Also check null-controller supplier pattern used by NativeWorkspaceShell
+        NativeWorkspaceController[] nullCtrl = new NativeWorkspaceController[1];
+        DrawerCallbacks arrProxy = ShellLayoutHelper.drawerProxy(() -> nullCtrl[0] == null ? null : nullCtrl[0].drawerCallbacks());
+        invokeAll27DrawerMethods(arrProxy, sum, bm);
 
-        // 2. Injected recorder -> all 33 methods forwarded ONCE with exact args
+        // 2. Injected recorder -> all 27 methods forwarded ONCE with exact args
         List<String> calls = new ArrayList<>();
         slot[0] = new DrawerCallbacks() {
             @Override public void onNewChat() { calls.add("newChat"); }
@@ -599,31 +593,25 @@ public final class A3LayoutAndContextQuotaTest {
             @Override public void onDeleteBookmark(String id) { calls.add("delBm:" + id); }
             @Override public void onOpenSessionsPage() { calls.add("sessionsPage"); }
             @Override public void onOpenBookmarksPage() { calls.add("bmPage"); }
-            @Override public void onNavPinsChanged(List<String> pins) { calls.add("navPins:" + pins); }
             @Override public void onOpenProjects() { calls.add("projects"); }
-            @Override public void onOpenScheduledTasks() { calls.add("sched"); }
             @Override public void onOpenExtensions() { calls.add("ext"); }
-            @Override public void onOpenCapabilities() { calls.add("caps"); }
             @Override public void onOpenUsage() { calls.add("usage"); }
-            @Override public void onOpenHelp() { calls.add("help"); }
-            @Override public void onOpenChangelog() { calls.add("changelog"); }
-            @Override public void onCustomizePins() { calls.add("customizePins"); }
             @Override public void onToggleBookmarks() { calls.add("toggleBm"); }
             @Override public void onToggleTrash() { calls.add("toggleTrash"); }
             @Override public void onToggleSearch() { calls.add("toggleSearch"); }
             @Override public void onMoveSessionToProject(SessionSummary s) { calls.add("moveProj:" + s.id()); }
             @Override public void onExportSession(SessionSummary s) { calls.add("export:" + s.id()); }
         };
-        invokeAll33DrawerMethods(proxy, sum, bm);
-        check(calls.size() == 33
+        invokeAll27DrawerMethods(proxy, sum, bm);
+        check(calls.size() == 27
                 && "newChat".equals(calls.get(0))
                 && "select:s-1:kw".equals(calls.get(1))
-                && "navPins:[sessions, projects]".equals(calls.get(19))
-                && "export:s-1".equals(calls.get(32)),
-            "ShellLayoutHelper.drawerProxy forwards all 33 DrawerCallbacks methods once with exact args");
+                && "projects".equals(calls.get(19))
+                && "export:s-1".equals(calls.get(26)),
+            "ShellLayoutHelper.drawerProxy forwards all 27 DrawerCallbacks methods once with exact args");
     }
 
-    private static void invokeAll33DrawerMethods(DrawerCallbacks cb, SessionSummary sum, DrawerModels.BookmarkItem bm) {
+    private static void invokeAll27DrawerMethods(DrawerCallbacks cb, SessionSummary sum, DrawerModels.BookmarkItem bm) {
         cb.onNewChat();
         cb.onSelectSession(sum, "kw");
         cb.onRefreshSessions();
@@ -643,15 +631,9 @@ public final class A3LayoutAndContextQuotaTest {
         cb.onDeleteBookmark("b-1");
         cb.onOpenSessionsPage();
         cb.onOpenBookmarksPage();
-        cb.onNavPinsChanged(List.of("sessions", "projects"));
         cb.onOpenProjects();
-        cb.onOpenScheduledTasks();
         cb.onOpenExtensions();
-        cb.onOpenCapabilities();
         cb.onOpenUsage();
-        cb.onOpenHelp();
-        cb.onOpenChangelog();
-        cb.onCustomizePins();
         cb.onToggleBookmarks();
         cb.onToggleTrash();
         cb.onToggleSearch();

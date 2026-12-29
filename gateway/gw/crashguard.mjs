@@ -25,8 +25,8 @@ export function installCrashGuard() {
     if (isStdioPipeGone(e)) process.exit(0);
     const now = Date.now();
     hits = hits.filter((t) => now - t < WINDOW); hits.push(now);
-    try { log(`⚠️ 未捕获的异常（已接住，网关继续运行）: ${(e && e.stack) || e}`); } catch {}
-    if (hits.length > BURST) { try { log("⚠️ 一分钟内接住的异常太多，退出等 App 重新拉起"); } catch {} process.exit(1); }
+    try { log(`⚠️ 未捕获的异常（已接住，网关继续运行）: ${(e && e.stack) || e}`); } catch { /* 崩溃兜底日志写入失败时不能二次抛错 */ }
+    if (hits.length > BURST) { try { log("⚠️ 一分钟内接住的异常太多，退出等 App 重新拉起"); } catch { /* 退出前日志写入失败时继续执行进程退出 */ } process.exit(1); }
   });
   process.on("unhandledRejection", (e) => log(`未处理的 Promise 拒绝: ${(e && e.stack) || e}`));
 }
@@ -46,5 +46,5 @@ const SHUTDOWN = [];
 export function onShutdown(label, fn) { SHUTDOWN.push([label, fn]); }
 /** 依次跑登记过的退出钩子，单个出错不影响别的 */
 export function runShutdown() {
-  for (const [label, fn] of SHUTDOWN.splice(0)) { try { fn(); } catch (e) { try { log(`⚠️ 退出钩子 ${label} 出错: ${e.message}`); } catch {} } }
+  for (const [label, fn] of SHUTDOWN.splice(0)) { try { fn(); } catch (e) { try { log(`⚠️ 退出钩子 ${label} 出错: ${e.message}`); } catch { /* 退出阶段日志不可写时继续执行其余关闭钩子 */ } } }
 }

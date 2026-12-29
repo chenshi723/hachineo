@@ -10,7 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // 打包后：files/app/bin → files/app/web；仓库开发布局：android/assets/bin → gateway/web。
 const WEB_DIRS = [path.join(HERE, "..", "web"), path.join(HERE, "..", "..", "..", "gateway", "web")];
 const DICTS = new Map();
-const SUPPORTED = new Set(["en", "ar", "es", "fr", "id", "ja", "ko", "ru", "zh-Hant"]);
+const SUPPORTED = new Set(["en"]);
 
 export function cliLang(env = process.env) {
   for (const cand of [env.CCAPP_LANG, env.LC_ALL, env.LC_MESSAGES, env.LANG]) {
@@ -18,13 +18,10 @@ export function cliLang(env = process.env) {
     if (!raw || raw === "C" || raw.startsWith("C.") || raw === "POSIX" || raw.startsWith("POSIX.")) continue;
     const m = /^([a-zA-Z]{2})(?:[-_]([a-zA-Z]{2,4}))?(?=$|[-_.@])/.exec(raw);
     if (!m) continue;
-    const base0 = m[1].toLowerCase(), region = (m[2] || "").toUpperCase();
-    const base = base0 === "in" ? "id" : base0; // 兼容旧版 Android 印尼语代码 in_ID
-    if (base === "zh") return ["TW", "HK", "MO", "HANT"].includes(region) ? "zh-Hant" : "zh";
-    const full = base + (m[2] ? "-" + m[2] : "");
-    if (SUPPORTED.has(full)) return full;
+    const base = m[1].toLowerCase();
+    if (base === "zh") return "zh";
     if (SUPPORTED.has(base)) return base;
-    return "en";                 // 和网关一样：目标语言没有词典时先落英文，再落中文
+    return "en";                 // 仅内置中英双语：其余语言统一落英文
   }
   return "zh";
 }

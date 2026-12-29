@@ -383,3 +383,33 @@ test("R-56.5: askCard 与 createAcpPermissionHandler 单次结算、防重放与
   run.cancelPerms?.();
   assert.equal(events.filter((e) => e.type === "perm_resolved").length, 1);
 });
+
+test("createAcpPermissionHandler: 已提前被服务端收口的 reqKey 立即返回 cancelled 且不泄露 run.perms 槽位", async () => {
+  const events = [];
+  const run = {
+    id: "r-preresolved",
+    sessionId: "sid-preresolved",
+    permMode: "default",
+    aborted: false,
+    ended: false,
+    _codexResolvedReqIds: new Set(["req_done_42"]),
+  };
+  const handler = createAcpPermissionHandler({
+    run,
+    emit: (e) => events.push(e),
+    allowed: [],
+    disallowed: [],
+    port: makePort(),
+    waitMs: 60_000,
+  });
+  const res = await handler({
+    tool: "Bash",
+    kind: "execute",
+    input: { command: "echo hi" },
+    requestId: "req_done_42",
+  });
+  assert.deepEqual(res, { behavior: "deny", cancelled: true });
+  assert.equal(run.perms?.size || 0, 0, "已收口 reqKey 不得在 run.perms 中挂起");
+  assert.equal(events.filter((e) => e.type === "perm_request").length, 0);
+  assert.equal(events.filter((e) => e.type === "perm_resolved" && e.remote === true).length, 1);
+});

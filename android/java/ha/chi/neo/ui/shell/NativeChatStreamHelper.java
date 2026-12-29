@@ -16,6 +16,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.widgets.RichTextFormatter;
 
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * 聊天控制器流式增量派发、SSE 生命周期、子代理/书签异步拉取与历史跳转辅助（抽离自 NativeChatController）。
@@ -25,7 +26,7 @@ public final class NativeChatStreamHelper {
         long viewGenCounter();
         boolean isDestroyed();
         NativeTheme theme();
-        NativeChatController.GlobalListener globalListener();
+        ChatGlobalListener globalListener();
         void notifyLivenessChanged();
         void refreshCurrentSilent(long gen, String sid);
     }
@@ -60,8 +61,11 @@ public final class NativeChatStreamHelper {
                 : DrawerLogic.findSearchHitBlockIndex(st.blocks(), query);
             if (idx >= 0) {
                 final int hitIdx = idx;
-                String msg = bm != null ? "已定位到书签位置" : ("已定位到「" + query + "」");
-                postJumpLanded(gen, hitIdx, msg);
+                String blockId = idx < st.blocks().size() ? st.blocks().get(idx).blockId() : "";
+                String msg = bm != null
+                    ? NativeTheme.t("已定位到书签位置")
+                    : NativeTheme.f("已定位到「{0}」", query);
+                postJumpLanded(gen, hitIdx, blockId, msg);
                 return;
             }
             if (!st.hasMoreOlder()) break;
@@ -71,18 +75,26 @@ public final class NativeChatStreamHelper {
             if (t != null) RichTextFormatter.prewarmBlocks(older.page().blocks(), t);
             st = store.dispatch(s -> s.viewGen() == gen ? s.withOlderPage(older.page()) : s);
         }
-        postJumpLanded(gen, -1, bm != null ? "未在当前历史中找到书签位置" : ("未在最近历史中找到「" + query + "」"));
+        postJumpLanded(gen, -1, "", bm != null
+            ? NativeTheme.t("未在当前历史中找到书签位置")
+            : NativeTheme.f("未在最近历史中找到「{0}」", query));
     }
 
-    private void postJumpLanded(long gen, int idx, String msg) {
+    private void postJumpLanded(long gen, int idx, String blockId, String msg) {
         ui.post(() -> {
-            NativeChatController.GlobalListener gl = host.globalListener();
-            if (!host.isDestroyed() && gen == host.viewGenCounter() && gl != null) gl.onJumpLanded(idx, msg);
+            ChatGlobalListener gl = host.globalListener();
+            if (!host.isDestroyed() && gen == host.viewGenCounter() && gl != null) gl.onJumpLanded(idx, blockId, msg);
         });
     }
 
+    private void submitIo(Runnable task) {
+        if (host.isDestroyed() || io.isShutdown()) return;
+        try { io.execute(task); }
+        catch (RejectedExecutionException ignored) { /* 销毁阶段忽略异步拉取 */ }
+    }
+
     void fetchSessionAgentsAsync(long gen, String sid) {
-        io.execute(() -> {
+        submitIo(() -> {
             NativeActionClient.AgentsResult r = NativeActionClient.fetchAgentsLedger(appCtx, sid);
             if (host.isDestroyed() || gen != host.viewGenCounter() || !r.ok()) return;
             ui.post(() -> {
@@ -95,7 +107,7 @@ public final class NativeChatStreamHelper {
 
     void fetchSessionBookmarksAsync(long gen, String sid) {
         final long ticket = aux.nextBookmarksTicket();
-        io.execute(() -> {
+        submitIo(() -> {
             NativeDrawerClient.BookmarksResult r = NativeDrawerClient.fetchBookmarks(appCtx, sid);
             if (host.isDestroyed() || gen != host.viewGenCounter() || !r.ok() || !aux.isBookmarksTicketCurrent(ticket)) return;
             ui.post(() -> {
@@ -132,7 +144,7 @@ public final class NativeChatStreamHelper {
                             String curSid = store.getState().sessionId();
                             if (!curSid.isEmpty()) host.refreshCurrentSilent(gen, curSid);
                             ui.post(() -> {
-                                NativeChatController.GlobalListener gl = host.globalListener();
+                                ChatGlobalListener gl = host.globalListener();
                                 if (!host.isDestroyed() && gen == host.viewGenCounter() && gl != null) {
                                     gl.onSseReconnectFullSync();
                                 }

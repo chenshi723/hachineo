@@ -23,6 +23,7 @@ import ha.chi.neo.ui.model.SettingsDeviceModels;
 import ha.chi.neo.ui.model.SettingsDeviceModels.PrivAuditEntry;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.text.SimpleDateFormat;
@@ -150,7 +151,7 @@ final class DeviceShizukuAux {
         void destroy() { destroyed = true; mainHandler.removeCallbacksAndMessages(null); }
 
         void refreshTexts() {
-            refreshBtn.setText(NativeTheme.t("刷新"));
+            refreshBtn.setText(UiCopy.refresh());
             closeBtn.setText(NativeTheme.t("收起"));
             if (expanded) render();
         }
@@ -179,7 +180,7 @@ final class DeviceShizukuAux {
                     loading = false;
                     loaded = true;
                     if (!r.ok() || r.data() == null) {
-                        err = r.error().isEmpty() ? NativeTheme.t("读取失败") : r.error();
+                        err = r.error().isEmpty() ? UiCopy.readFailed() : r.error();
                         items = List.of();
                     } else {
                         err = "";
@@ -191,7 +192,7 @@ final class DeviceShizukuAux {
         }
 
         private void render() {
-            if (loading && !loaded) { summaryTv.setText(NativeTheme.t("加载中…")); list.setVisibility(GONE); adapter.submitList(null); return; }
+            if (loading && !loaded) { summaryTv.setText(UiCopy.loading()); list.setVisibility(GONE); adapter.submitList(null); return; }
             if (!err.isEmpty()) { summaryTv.setText(err); list.setVisibility(GONE); adapter.submitList(null); return; }
             if (items.isEmpty()) { summaryTv.setText(NativeTheme.t("还没有经 priv 执行过命令")); list.setVisibility(GONE); adapter.submitList(null); return; }
             int count = Math.min(SettingsDeviceModels.MAX_AUDIT_ENTRIES, items.size());

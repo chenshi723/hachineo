@@ -39,8 +39,9 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { CFG, LAST_LANG, LIVE, PATHS, PREFIX, log, reqLang } from "./gw/config.mjs";
-import { SETTINGS, routeSettings, saveSettings } from "./gw/settings.mjs";
-import { API_KEY, PROVIDER, getBillLastBrainBatchId, noteTokenDelta, routeProviders, setBillLastBrainBatchId } from "./gw/providers.mjs";
+import { SETTINGS, routeSettings } from "./gw/settings.mjs";
+import { updateGlobalModelSettings } from "./gw/settings-store.mjs";
+import { API_KEY, PROVIDER, flushBill, getBillLastBrainBatchId, noteTokenDelta, routeProviders, setBillLastBrainBatchId } from "./gw/providers.mjs";
 import { fetchModels, normEffort } from "./gw/models.mjs";
 import { bindRetireIdlePort, isRetireIdlePortBound, listSessions, routeSessions } from "./gw/sessions.mjs";
 import { killTree, reapOrphans, routeClaude, syncAgyToolSummary } from "./gw/claude.mjs";
@@ -54,7 +55,7 @@ import { UPLOAD_DIR, routeFiles } from "./gw/files.mjs";
 import { routePreview } from "./gw/preview.mjs";
 import { TERMS, routeTerminal } from "./gw/terminal.mjs";
 import { routeGit } from "./gw/git.mjs";
-import { compPrefetch, compRecover, routeComponents } from "./gw/components.mjs";
+import { compHealSkills, compPrefetch, compRecover, routeComponents } from "./gw/components.mjs";
 import { publishToolSnapshot, syncHachineoRuntimeSkill, syncPeerBridgeSkillIfConfigured } from "./gw/runtime-assets.mjs";
 import { getPeerConfigState } from "./gw/peer-auth.mjs";
 import { routePeerBridge } from "./gw/peer-bridge.mjs";
@@ -80,7 +81,6 @@ import { forgetBookmarks, routeBookmarks } from "./gw/bookmarks.mjs";
 import { routeFonts } from "./gw/fonts.mjs";
 import { commandRoutes } from "./gw/commands.mjs";
 import { routeUi } from "./gw/uistore.mjs";
-import { routeSched, startSched } from "./gw/sched.mjs";
 import { forgetSessModel, routeModels, routeSessModel } from "./gw/sessmodel.mjs";
 import { guarded, installCrashGuard, runShutdown } from "./gw/crashguard.mjs";
 import { RUNS, markGatewayReady } from "./gw/runs.mjs";
@@ -88,7 +88,7 @@ import { syncGitSafe } from "./gw/gitsafe.mjs";
 import { routeArc } from "./gw/archiver.mjs";
 import { routeStorage, startAutoClean } from "./gw/storage.mjs";
 import { routeWorkIsland, startWorkIsland, stopWorkIslandSync } from "./gw/work-island.mjs";
-import { UI_HOST, applyIngressDecision, decideIngress } from "./gw/access.mjs";
+import { UI_HOST, applyIngressDecision, decideIngress, tightenTokenFileMode } from "./gw/access.mjs";
 import { startTasksWatch } from "./gw/tasks.mjs";
 import { startEnvFacts } from "./gw/envfacts.mjs";
 import { startCcVerified } from "./gw/ccverified.mjs";
@@ -115,7 +115,7 @@ bindRetireIdlePort((live) => abortRun(live, { hold: false }));
 bindPurgeCleanupPort({ forgetBookmarks, forgetSessModel });
 if (APP_ENGINE === "codex") {
   usagePort().bindQuotaRefreshPort(() => authPort().refreshRateLimits?.() ?? Promise.resolve(null));
-  const codexBillSink = { billAdd: noteTokenDelta, getLastBatchId: getBillLastBrainBatchId, setLastBatchId: setBillLastBrainBatchId };
+  const codexBillSink = { billAdd: noteTokenDelta, getLastBatchId: getBillLastBrainBatchId, setLastBatchId: setBillLastBrainBatchId, flushBill };
   if (typeof usagePort().bindBillSink === "function") usagePort().bindBillSink(codexBillSink);
   else usagePort().startUsageSync({ bindOnly: true, billSink: codexBillSink });
   poolPort().onEpochInvalidated?.(() => publishState());
@@ -129,7 +129,7 @@ if (!isEnginePortsBound() || !isBusQueuePortBound() || !isCapsQueuePortBound() |
 }
 
 // 各模块的路由函数，按原来分支的先后排；返回 NEXT 表示不归它管
-const ROUTES = [routePeerBridge, routePeerAdmin, routeNative, routeCodex, routeClaude, routeFeedback, routeUsage, routeCaps, routeProviders, routeSettings, routeWorkIsland, routeProjects, routeBookmarks, routeFonts, commandRoutes(builtinCommands), routeUi, routeSched, routeSessModel, routeSessions, routeExtensions, routeModels, routeTerminal, routeComponents, routeModules, routeStorage, routeGit, routeOffice, routePdfTools, routeArc, routeFiles, routePreview, routeBus, routeQueue, routeDevside, routeLogin, routeRun, routeNotices, routeReconcile];
+const ROUTES = [routePeerBridge, routePeerAdmin, routeNative, routeCodex, routeClaude, routeFeedback, routeUsage, routeCaps, routeProviders, routeSettings, routeWorkIsland, routeProjects, routeBookmarks, routeFonts, commandRoutes(builtinCommands), routeUi, routeSessModel, routeSessions, routeExtensions, routeModels, routeTerminal, routeComponents, routeModules, routeStorage, routeGit, routeOffice, routePdfTools, routeArc, routeFiles, routePreview, routeBus, routeQueue, routeDevside, routeLogin, routeRun, routeNotices, routeReconcile];
 
 // ── 路由 ──────────────────────────────────────────────────────────────
 const server = http.createServer(async (req, res) => {
@@ -173,12 +173,12 @@ const server = http.createServer(async (req, res) => {
 installCrashGuard();
 
 // ── 启动 ──────────────────────────────────────────────────────────────
-try { fs.mkdirSync(CFG.workspace, { recursive: true }); } catch {}
+try { fs.mkdirSync(CFG.workspace, { recursive: true }); } catch (e) { log(`[启动] 创建工作区目录失败：${e?.message || e}`); }
 // git 的 safe.directory：只信任登记过的项目目录（共享存储上的仓库属主是系统，不列就被 git 拒绝）；
 // 以前一律 * —— 别的应用在共享存储放个恶意仓库就能借 git 执行命令（0.6.9 审计 P1-10，见 gw/gitsafe.mjs）
 syncGitSafe(PROJECTS.map((p) => p.path));
-try { fs.mkdirSync(CFG.home, { recursive: true }); } catch {}
-try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch {}
+try { fs.mkdirSync(CFG.home, { recursive: true }); } catch (e) { log(`[启动] 创建主目录失败：${e?.message || e}`); }
+try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) { log(`[启动] 创建上传目录失败：${e?.message || e}`); }
 
 // 界面专用地址：同一个处理函数再听一份。听不上（被别的应用抢先占了）App 核身份时会发现不是真网关、不交凭据；
 // 这里每 2 秒再试，对方一放手就接回来（核身份绑了监听地址，对方转发到 127.0.0.1 也过不了，见 access.mjs 的 proof）
@@ -216,6 +216,7 @@ const deferBoot = (ms, fn) => {
 server.listen(CFG.port, "127.0.0.1", () => {
   // 拿到端口后再开启 .run-active / 定时重试 / 退出写盘门控，避免 EADDRINUSE 重复实例在退出前破坏活网关的运行标记（TLA-P0-2）
   markGatewayReady();
+  tightenTokenFileMode();
   // 上一任留下的运行标记：等所有模块都求值完再收（放在 queue.mjs 顶层会撞循环引用——sessionops 的 SID_RE 还没初始化，带会话的排队消息一恢复网关就崩，11-02 群友日志）。
   // 端口拿到了才收：以前在 listen 之前，旧网关还在跑时重复拉起的这个先改了它的恢复记录，再因 EADDRINUSE 退出（0.6.9 审计 195-T.2）。
   // 'listening' 先于任何连接派发，界面的第一个请求照样看得到恢复出来的队列
@@ -234,12 +235,11 @@ server.listen(CFG.port, "127.0.0.1", () => {
   try { startEnvFacts(); } catch (e) { log("启动本机自检调度失败：" + (e.stack || e.message)); }
   try { startNotices(); } catch (e) { log("启动远程公告刷新失败：" + (e.stack || e.message)); }
   if (APP_ENGINE !== "codex") { try { startCcVerified(); } catch (e) { log("启动版本验证刷新失败：" + (e.stack || e.message)); } }
-  try { startSched(); } catch (e) { log("启动定时调度失败：" + (e.stack || e.message)); }
   try { startReconcile(); } catch (e) { log("启动状态对账失败：" + (e.stack || e.message)); }
   if (PREFIX) { try { syncJavaHomeEnv(PREFIX); applyComponentCompatPatches(PREFIX); } catch (e) { log("组件兼容自愈失败：" + (e.stack || e.message)); } }
   try { startWorkIsland(); } catch (e) { log("启动内置工作岛失败：" + (e.stack || e.message)); }
   // 组件安装中途被杀留下的 installing 记录 / .old 备份 / 半搬移文件：启动时回滚或收口（组件安装报告 §2）
-  compRecover().catch((e) => log("组件安装中断恢复失败：" + (e.stack || e.message)));
+  const compRecoverPromise = compRecover().catch((e) => log("组件安装中断恢复失败：" + (e.stack || e.message)));
   // 界面地址也放到恢复之后：别让界面在队列恢复前先连进来。
   // App 探测到这台设备上 127.0.0.2 不通、界面改走 127.0.0.1 时（access.mjs 的 UI_HOST），主地址就是界面地址，不再另听一份
   if (UI_HOST !== "127.0.0.1") uiServer.listen(CFG.port, UI_HOST);
@@ -258,7 +258,7 @@ server.listen(CFG.port, "127.0.0.1", () => {
   if (process.env.CCAPP_EXEC === "loader") {
     // 经加载器（targetSdk 36）：APK 里的 ld.so 必须和工具包里的 libc 同版本，不同就是 APK 先升了、工具包还没跟上
     let same = false;
-    try { same = fs.readFileSync(PATHS.loader).equals(fs.readFileSync(path.join(PATHS.glibcLib, "ld-linux-aarch64.so.1"))); } catch {}
+    try { same = fs.readFileSync(PATHS.loader).equals(fs.readFileSync(path.join(PATHS.glibcLib, "ld-linux-aarch64.so.1"))); } catch (e) { if (e?.code !== "ENOENT") log(`[启动] 校验 ld.so 一致性失败：${e?.message || e}`); }
     log(`  执行方式 经加载器 · ld.so ${same ? "与工具包一致" : "⚠️ 与工具包里的不一致，claude 可能起不来：更新工具包"}`);
   }
   // 每天一次的回收站清理登记放在 150ms 延迟块外面：登记本身零 I/O（setInterval 只建句柄，guarded 是纯包装），
@@ -284,7 +284,14 @@ server.listen(CFG.port, "127.0.0.1", () => {
         if (sr && sr.ok === false) log(`同步双端联动技能未完成: ${sr.error || sr.skipped || "unknown"}`);
       }
     } catch (e) { log("同步双端联动技能失败: " + e.message); }
-    try { publishToolSnapshot(); } catch (e) { log("发布工具快照失败: " + e.message); }
+    if (PREFIX) {
+      compRecoverPromise
+        .then(() => compHealSkills())
+        .then(() => { try { publishToolSnapshot(); } catch (e) { log("发布工具快照失败: " + e.message); } })
+        .catch((e) => log("组件技能自愈迁移失败: " + (e?.message || e)));
+    } else {
+      try { publishToolSnapshot(); } catch (e) { log("发布工具快照失败: " + e.message); }
+    }
     try { housekeepPort().cleanupLegacyGuards(); } catch (e) { log("清理旧版托管插件与钩子失败: " + e.message); }
   });
   deferBoot(1800, () => {
@@ -316,9 +323,7 @@ server.listen(CFG.port, "127.0.0.1", () => {
       if (!ms.length || !SETTINGS.model) return;
       if (!ms.some((m) => m.id === SETTINGS.model)) {
         const old = SETTINGS.model;
-        SETTINGS.model = ms[0].id;
-        SETTINGS.effort = normEffort(ms[0], SETTINGS.effort);
-        saveSettings();
+        updateGlobalModelSettings({ model: ms[0].id, effort: normEffort(ms[0], SETTINGS.effort) }, { rollbackOnFail: false });
         log(`⚠️ 模型 "${old}" 不在 [${PROVIDER.id}] 清单里，已改回 ${SETTINGS.model}`);
       }
     } catch (e) { log(`模型校验失败: ${e.message}`); }
@@ -329,12 +334,12 @@ server.listen(CFG.port, "127.0.0.1", () => {
 // 正在跑的 claude 一并带走（整个进程组）：以前只收终端，claude 成了孤儿继续写文件、继续计费（0.6.9 审计 P1-3）。
 // 中断记录（run mark）是随时落盘的，重启后照常给「继续」卡
 const shutdown = (sig) => {
-  try { stopWorkIslandSync(); } catch {}
+  try { stopWorkIslandSync(); } catch (e) { log(`[关闭] 停止 WorkIsland 同步失败：${e?.message || e}`); }
   if (trashTimer) { clearInterval(trashTimer); trashTimer = null; }
   for (const t of bootTimers) clearTimeout(t);
   bootTimers.clear();
-  for (const r of RUNS.values()) if (r.child && !r.ended) { try { killTree(r.child); } catch {} }
-  if (sig === "SIGTERM") for (const t of TERMS.values()) if (t.alive) { try { killTree(t.child); } catch {} }
+  for (const r of RUNS.values()) if (r.child && !r.ended) { try { killTree(r.child); } catch { /* 关闭阶段运行子进程可能已退出 */ } }
+  if (sig === "SIGTERM") for (const t of TERMS.values()) if (t.alive) { try { killTree(t.child); } catch { /* 关闭阶段终端子进程可能已退出 */ } }
   runShutdown();
   process.exit(0);
 };

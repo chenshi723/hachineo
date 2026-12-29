@@ -54,7 +54,7 @@ function readTaskChildrenPids(procDir, parentPid) {
           if (Number.isInteger(n) && n > 0) pids.add(n);
         }
       }
-    } catch {}
+    } catch { /* 扫描 /proc task/children 期间线程可能已退出或受权限限制 */ }
   }
   return foundAny ? pids : null;
 }
@@ -103,7 +103,7 @@ export function listAcpChildren(parentPid, procDir = "/proc") {
     try {
       const info = parseStat(Number(d));
       if (info) kids.push(info);
-    } catch {}
+    } catch { /* 扫描 /proc 期间进程可能已退出或无权读取 stat */ }
   }
   return kids;
 }
@@ -161,11 +161,13 @@ export function readProcStartTicks(pid, procDir = "/proc") {
 }
 
 // 收集 rootPid 的全部存活子孙 PID（结合 /proc/<pid>/stat 的 ppid 与 /proc/<pid>/task/<tid>/children，覆盖 hidepid=2 不可 dump 子进程）
+let procDirWarned = false, acpLogDirWarned = false;
+const isExpectedProcPermErr = (e) => e?.code === "ENOENT" || e?.code === "EACCES" || e?.code === "EPERM";
 export function listDescendantPids(rootPid, procDir = "/proc") {
   if (!Number.isInteger(rootPid) || rootPid <= 0) return [];
   const byParent = new Map();
   let entries = [];
-  try { entries = fs.readdirSync(procDir); } catch {}
+  try { entries = fs.readdirSync(procDir); } catch (e) { if (!procDirWarned && !isExpectedProcPermErr(e)) { procDirWarned = true; log(`[acp-proc] 读取进程目录失败：${e?.message || e}`); } }
   for (const d of entries) {
     if (!/^\d+$/.test(d)) continue;
     try {
@@ -180,7 +182,7 @@ export function listDescendantPids(rootPid, procDir = "/proc") {
         if (!arr) { arr = []; byParent.set(ppid, arr); }
         arr.push(Number(d));
       }
-    } catch {}
+    } catch { /* 遍历 /proc 子孙树期间进程可能已退出或无权读取 */ }
   }
   const out = [];
   const seen = new Set([rootPid]);
@@ -230,8 +232,8 @@ export function killBgChildTree(parentPid, childKey, {
     }),
   ];
   const hit = (p, sig) => {
-    try { signalFn(-p, sig); } catch {}
-    try { signalFn(p, sig); } catch {}
+    try { signalFn(-p, sig); } catch { /* 进程组可能不存在或已全部退出（ESRCH） */ }
+    try { signalFn(p, sig); } catch { /* 目标子进程可能已提前退出（ESRCH） */ }
   };
   for (const t of targets) hit(t.pid, "SIGTERM");
   if (graceMs > 0) {
@@ -269,7 +271,7 @@ export function scanAcpTaskLogs(sessionId, brainDir = path.join(CFG.home, ".gemi
         size: st.size,
         mtimeMs: st.mtimeMs,
       });
-    } catch {}
+    } catch { /* 任务日志扫描期间可能被轮转或删除 */ }
   }
   out.sort((a, b) => a.num - b.num);
   return out;
@@ -294,7 +296,7 @@ export function readTaskLogTail(logPath, maxBytes = 4096) {
   } catch {
     return "";
   } finally {
-    if (fd !== null) try { fs.closeSync(fd); } catch {}
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* 只读日志文件描述符释放兜底 */ }
   }
   const norm = raw.replace(/\r\n/g, "\n");
   let lines = norm.split("\n");
@@ -331,7 +333,7 @@ export function readAcpTaskDescriptions(sessionId, brainDir = path.join(CFG.home
   } catch {
     return out;
   } finally {
-    if (fd !== null) try { fs.closeSync(fd); } catch {}
+    if (fd !== null) try { fs.closeSync(fd); } catch { /* transcript 只读文件描述符释放兜底 */ }
   }
   const lines = raw.split("\n");
   for (let i = offset > 0 && lines.length > 1 ? 1 : 0; i < lines.length; i++) {
@@ -344,7 +346,7 @@ export function readAcpTaskDescriptions(sessionId, brainDir = path.join(CFG.home
       // 兼容多行 CommandLine 的 Task Description（直到 Task logs are available at: / Command output: / 结尾）
       const m = /task id:\s*(?:[^\s/]+\/)?(task-\d+)\r?\nTask Description:\s*([\s\S]*?)(?:\r?\n(?:Task logs are available at:|Command output:|Log output:|Status:)|$)/i.exec(c);
       if (m && m[2].trim()) out.set(m[1], m[2].trim());
-    } catch {}
+    } catch { /* 跳过尾部截断首行或正在刷盘的半行 JSON */ }
   }
   return out;
 }
@@ -399,7 +401,7 @@ export function acpBgShellActive(parentPid, {
       try {
         const st = fs.statSync(path.join(taskDir, `${shortId}.log`));
         if (now - st.mtimeMs < logSettleMs) return { active: true, reason: "task-log" };
-      } catch {}
+      } catch { /* 任务日志尚未生成或已清理，不视为活跃 */ }
     }
   }
   return { active: false, reason: "gone" };
@@ -435,7 +437,7 @@ export function acpChildActive(pid, prevCpuTicks = -1, now = Date.now(), logDir 
           return { active: true, cpuTicks, reason: "log" };
         }
       }
-    } catch {}
+    } catch (e) { if (!acpLogDirWarned && !isExpectedProcPermErr(e)) { acpLogDirWarned = true; log(`[acp-proc] 扫描 ACP 活跃日志目录失败：${e?.message || e}`); } }
   }
   return { active: false, cpuTicks, reason: "" };
 }

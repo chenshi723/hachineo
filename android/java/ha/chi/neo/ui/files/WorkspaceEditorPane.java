@@ -12,6 +12,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.ViewerModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -33,7 +34,7 @@ public final class WorkspaceEditorPane extends LinearLayout {
     private final WorkspaceViewerBackend backend;
     private final WorkspaceViewerBackend.Callbacks callbacks;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService draftIo = WorkspaceEditorPaneHelper.newDaemon("hachineo-editor-draft");
+    private final ExecutorService draftIo = WorkspaceEditorPaneHelper.SHARED_DRAFT_IO;
     private final ExecutorService saveIo = WorkspaceEditorPaneHelper.newDaemon("hachineo-editor-save");
     private final ExecutorService diffIo = WorkspaceEditorPaneHelper.newDaemon("hachineo-editor-diff");
     private final WorkspaceEditorPaneViews views;
@@ -265,27 +266,20 @@ public final class WorkspaceEditorPane extends LinearLayout {
         views.applyTheme(this, next);
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
-        dialogs.dismiss();
-    }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); dialogs.dismiss(); }
 
     public void destroy() {
-        destroyed = true;
-        docGen++;
-        diffSeq++;
+        // 先以不受 destroyed 门控的终态任务投递到共享串行草稿队列，保证重开同文件按 FIFO 读到最新草稿
+        if (!destroyed && dirty && !readOnly && !currentPath.isEmpty()) {
+            WorkspaceEditorPaneHelper.flushFinalDraftAsync(draftIo, appCtx, currentPath, getText(), baseMtime, System.currentTimeMillis());
+        }
+        destroyed = true; docGen++; diffSeq++;
         main.removeCallbacksAndMessages(null);
-        dialogs.destroy();
-        draftIo.shutdown();
-        saveIo.shutdownNow();
-        diffIo.shutdownNow();
+        dialogs.destroy(); saveIo.shutdownNow(); diffIo.shutdownNow();
     }
 
     private void cancelScheduledTasks() {
-        main.removeCallbacks(draftSaveTask);
-        main.removeCallbacks(gutterRebuildTask);
-        main.removeCallbacks(clearHiTask);
+        main.removeCallbacks(draftSaveTask); main.removeCallbacks(gutterRebuildTask); main.removeCallbacks(clearHiTask);
     }
 
     private void onEditorTextChanged(Editable s) {
@@ -317,8 +311,7 @@ public final class WorkspaceEditorPane extends LinearLayout {
 
     private void flushDraftNow() {
         if (destroyed || !dirty || readOnly || currentPath.isEmpty()) return;
-        WorkspaceEditorPaneHelper.saveDraftAsync(
-            draftIo, appCtx, () -> destroyed, currentPath, getText(), baseMtime, System.currentTimeMillis());
+        WorkspaceEditorPaneHelper.saveDraftAsync(draftIo, appCtx, () -> destroyed, currentPath, getText(), baseMtime, System.currentTimeMillis());
     }
 
     private void clearDraftAsync(String path) {
@@ -366,7 +359,7 @@ public final class WorkspaceEditorPane extends LinearLayout {
             if (out.ok()) {
                 clearDraftAsync(savePath);
                 if (callbacks != null) callbacks.onFileSaved(savePath);
-                toast(NativeTheme.t("已保存"));
+                toast(UiCopy.saved());
             }
             return;
         }
@@ -374,7 +367,7 @@ public final class WorkspaceEditorPane extends LinearLayout {
         if (out.isConflict()) { notifyStateChanged(); showConflictDialog(out.isGone(), onSaved); return; }
         if (!out.ok()) {
             notifyStateChanged();
-            toast(NativeTheme.f("保存失败：{0}", out.error().isEmpty() ? NativeTheme.t("操作失败") : out.error()));
+            toast(UiCopy.saveFailed(out.error().isEmpty() ? UiCopy.opFailed() : out.error()));
             return;
         }
         baseMtime = out.newMtime();
@@ -384,7 +377,7 @@ public final class WorkspaceEditorPane extends LinearLayout {
         else { dirty = true; scheduleDraftSave(); }
         notifyStateChanged();
         if (callbacks != null) callbacks.onFileSaved(savePath);
-        toast(NativeTheme.t("已保存"));
+        toast(UiCopy.saved());
         refreshGitHunks();
         if (onSaved != null && clean) onSaved.run();
     }
@@ -398,12 +391,12 @@ public final class WorkspaceEditorPane extends LinearLayout {
         TextView bodyTv = WorkspaceEditorPaneHelper.makeDialogTv(
             act, theme, 13.5f, false, theme.fgSub, WorkspaceEditorPaneHelper.conflictDialogBody(gone));
         gd.body().addView(bodyTv, new LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", dialogs::dismiss);
+        gd.addFooterButton(UiCopy.cancel(), "ghost", dialogs::dismiss);
         if (!gone) {
             gd.addFooterButton(NativeTheme.t("重新载入"), "subtle",
                 dialogs.guard(gd, () -> { if (docGen == expectedDocGen) reloadFromDisk(); }));
         }
-        gd.addFooterButton(NativeTheme.t("确定"), "danger",
+        gd.addFooterButton(UiCopy.confirm(), "danger",
             dialogs.guard(gd, () -> { if (docGen == expectedDocGen) saveNow(true, onSaved); }));
         dialogs.show(gd);
     }
@@ -420,7 +413,7 @@ public final class WorkspaceEditorPane extends LinearLayout {
             gd.addFooterButton(NativeTheme.t("看整个文件的对比"), "ghost",
                 dialogs.guard(gd, () -> { if (docGen == expectedDocGen) callbacks.openFullDiff(pathForDiff); }));
         }
-        gd.addFooterButton(NativeTheme.t("关闭"), "primary", dialogs::dismiss);
+        gd.addFooterButton(UiCopy.close(), "primary", dialogs::dismiss);
         dialogs.show(gd);
     }
 

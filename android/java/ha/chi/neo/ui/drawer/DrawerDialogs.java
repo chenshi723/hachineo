@@ -26,6 +26,7 @@ import ha.chi.neo.ui.theme.ThemeCompactDialog;
 import ha.chi.neo.ui.theme.ThemeDialogControls;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 
@@ -204,7 +205,7 @@ public final class DrawerDialogs {
             NativeTheme.t("新的会话名称"),
             summary.title(),
             NativeTheme.t("新的会话名称"),
-            NativeTheme.t("保存"),
+            UiCopy.save(),
             name -> !name.isEmpty(),
             name -> { if (cb != null) cb.onRenameSession(summary, name); }
         );

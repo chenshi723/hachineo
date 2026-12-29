@@ -67,8 +67,9 @@ public final class ThemeContrastTest {
     private static void testWebSkinsRegistry() {
         List<String> skins = Arrays.asList(ThemePalettes.WEB_SKINS);
         check(skins.size() == 4, "WEB_SKINS has exact 4 skins");
-        check(skins.containsAll(List.of("shise", "native", "qiusuo", "zhuyue")),
-            "WEB_SKINS contains shise, native, qiusuo, zhuyue");
+        check(skins.containsAll(List.of("shise", "qiusuo", "zhuyue", "sujian")),
+            "WEB_SKINS contains shise, qiusuo, zhuyue, sujian");
+        check(!skins.contains("native"), "WEB_SKINS does not contain removed native skin");
         check(!skins.contains("goucheng"), "WEB_SKINS does not contain removed goucheng skin");
     }
 
@@ -81,7 +82,7 @@ public final class ThemeContrastTest {
             ThemePalettes.contrastRatioHex("#FAF9F5", "#4285F4"), 1e-6,
             "contrastRatioHex strips alpha and is symmetric");
 
-        ThemeTokens t = ThemePalettes.forWebSkin("native", "#4285f4", false, 1.0f, false);
+        ThemeTokens t = ThemePalettes.forWebSkin("qiusuo", "#4285f4", false, 1.0f, false);
         checkClose(ThemePalettes.contrastRatioHex(ThemeTokens.toLowerHex(t.fg), ThemeTokens.toLowerHex(t.bg)),
             ThemeTokens.contrastRatio(t.fg, t.bg), 1e-9,
             "contrastRatioHex matches ThemeTokens.contrastRatio");
@@ -167,13 +168,14 @@ public final class ThemeContrastTest {
                 checkClose(t.borderBubbleDp, 0f, 1e-5, tag + " borderBubbleDp == 0");
                 check(t.zyBlue == (dark ? 0xFF3A8EF6 : 0xFF2B80F7), tag + " zyBlue matches zhuyue palette");
                 break;
-            case "native":
-                check(t.hasHairline, tag + " hasHairline == true");
-                checkClose(t.cornerCardDp, 12f, 1e-5, tag + " cornerCardDp == 12");
-                checkClose(t.cornerBubbleDp, 18f, 1e-5, tag + " cornerBubbleDp == 18");
-                checkClose(t.cornerChipDp, 10f, 1e-5, tag + " cornerChipDp == 10");
-                checkClose(t.borderCardDp, 0.5f, 1e-5, tag + " borderCardDp == 0.5");
-                checkClose(t.borderBubbleDp, 0f, 1e-5, tag + " borderBubbleDp == 0");
+            case "sujian":
+                check(!t.hasHairline, tag + " !hasHairline");
+                checkClose(t.cornerCardDp, 12f, 1e-5, tag + " cornerCardDp == 12 (zhuyue geometry)");
+                checkClose(t.cornerBubbleDp, 22f, 1e-5, tag + " cornerBubbleDp == 22 (zhuyue geometry)");
+                checkClose(t.cornerChipDp, 12f, 1e-5, tag + " cornerChipDp == 12 (zhuyue geometry)");
+                checkClose(t.borderCardDp, 0f, 1e-5, tag + " borderCardDp == 0 (zhuyue geometry)");
+                checkClose(t.borderBubbleDp, 0f, 1e-5, tag + " borderBubbleDp == 0 (zhuyue geometry)");
+                check(t.bg == (dark ? 0xFF1F1E1B : 0xFFF5F2EB), tag + " sujian warm paper/charcoal bg");
                 break;
             default:
                 throw new AssertionError("Unexpected skin: " + skin);
@@ -191,14 +193,16 @@ public final class ThemeContrastTest {
         check(fallback.bg == shiseLight.bg && fallback.accent == shiseLight.accent && !fallback.hasHairline,
             "unknown skin falls back to shise");
 
-        ThemeTokens gcFallbackLight = ThemePalettes.forWebSkin("goucheng", "#4285f4", false, 1.0f, false);
-        check(gcFallbackLight.bg == shiseLight.bg && gcFallbackLight.accent == shiseLight.accent
-                && gcFallbackLight.rules.isSoftTonal() && !gcFallbackLight.hasHairline,
-            "removed goucheng light silently falls back to shise");
-        ThemeTokens gcFallbackDark = ThemePalettes.forWebSkin("goucheng", "#4285f4", true, 1.0f, false);
-        check(gcFallbackDark.bg == shiseDark.bg && gcFallbackDark.accent == shiseDark.accent
-                && gcFallbackDark.rules.isSoftTonal() && !gcFallbackDark.hasHairline,
-            "removed goucheng dark silently falls back to shise");
+        for (String removedSkin : new String[] { "native", "goucheng" }) {
+            ThemeTokens fbLight = ThemePalettes.forWebSkin(removedSkin, "#4285f4", false, 1.0f, false);
+            check(fbLight.bg == shiseLight.bg && fbLight.accent == shiseLight.accent
+                    && fbLight.rules.isSoftTonal() && !fbLight.hasHairline,
+                "removed " + removedSkin + " light silently falls back to shise");
+            ThemeTokens fbDark = ThemePalettes.forWebSkin(removedSkin, "#4285f4", true, 1.0f, false);
+            check(fbDark.bg == shiseDark.bg && fbDark.accent == shiseDark.accent
+                    && fbDark.rules.isSoftTonal() && !fbDark.hasHairline,
+                "removed " + removedSkin + " dark silently falls back to shise");
+        }
     }
 
     private static String readRepoFile(String relPath) throws IOException {
@@ -254,9 +258,9 @@ public final class ThemeContrastTest {
         check(ThemeTokens.contrastRatio(ThemeTokens.parseHex(darkOnDark), ThemeTokens.parseHex("#151412")) >= 4.5,
             "readableHex adjusts dark accent on dark bg to >= 4.5");
 
-        // Custom accent across native, qiusuo, zhuyue
+        // Custom accent across qiusuo, zhuyue, sujian
         String customAccent = "#2b6fd6";
-        for (String skin : new String[] { "native", "qiusuo", "zhuyue" }) {
+        for (String skin : new String[] { "qiusuo", "zhuyue", "sujian" }) {
             for (boolean dark : new boolean[] { false, true }) {
                 String tag = "accent-" + skin + "-" + (dark ? "dark" : "light");
                 ThemeTokens base = ThemePalettes.forWebSkin(skin, "#4285f4", dark, 1.0f, false);
@@ -316,14 +320,16 @@ public final class ThemeContrastTest {
     private static void testPureJvmGeometry() {
         checkClose(ParagraphGeometry.inlineCodeCornerDp("goucheng"), 6f, 1e-5,
             "ParagraphGeometry.inlineCodeCornerDp(goucheng) falls back to shise == 6f");
+        checkClose(ParagraphGeometry.inlineCodeCornerDp("native"), 6f, 1e-5,
+            "ParagraphGeometry.inlineCodeCornerDp(native) falls back to shise == 6f");
         checkClose(ParagraphGeometry.inlineCodeCornerDp("shise"), 6f, 1e-5,
             "ParagraphGeometry.inlineCodeCornerDp(shise) == 6f");
-        checkClose(ParagraphGeometry.inlineCodeCornerDp("native"), 5f, 1e-5,
-            "ParagraphGeometry.inlineCodeCornerDp(native) == 5f");
         checkClose(ParagraphGeometry.inlineCodeCornerDp("qiusuo"), 5f, 1e-5,
             "ParagraphGeometry.inlineCodeCornerDp(qiusuo) == 5f");
         checkClose(ParagraphGeometry.inlineCodeCornerDp("zhuyue"), 5f, 1e-5,
             "ParagraphGeometry.inlineCodeCornerDp(zhuyue) == 5f");
+        checkClose(ParagraphGeometry.inlineCodeCornerDp("sujian"), 5f, 1e-5,
+            "ParagraphGeometry.inlineCodeCornerDp(sujian) == 5f");
         checkClose(ParagraphGeometry.inlineCodePadHDp(), 5f, 1e-5, "inlineCodePadHDp == 5f");
         checkClose(ParagraphGeometry.inlineCodePadVDp(), 1.5f, 1e-5, "inlineCodePadVDp == 1.5f");
 
@@ -347,7 +353,7 @@ public final class ThemeContrastTest {
             }
         }
 
-        // 2) 全 4 皮肤 × 浅/暗默认态对拍：含逐月圆心点蓝、求索原色、拾色壁纸同步色板
+        // 2) 全 3 皮肤 × 浅/暗默认态对拍：含逐月圆心点蓝、求索原色、拾色壁纸同步色板
         String wallSeed = "#2e7d32";
         ThemeTokens shiseWallLight = OklchMonet.shiseScheme(wallSeed, false, 1.0f, false);
         ThemeTokens shiseWallDark = OklchMonet.shiseScheme(wallSeed, true, 1.0f, false);
@@ -372,9 +378,10 @@ public final class ThemeContrastTest {
             }
         }
 
-        // 3) 旧偏好键迁移（PAPER/MONET/MINIMAL/goucheng/null）：冷启动与运行态读色顺序一致
+        // 3) 旧偏好键迁移（PAPER/native/MONET/MINIMAL/goucheng/null）：冷启动与运行态读色顺序一致
         Map<String, String> legacySkins = Map.of(
-            "PAPER", ThemePrefs.SKIN_NATIVE,
+            "PAPER", ThemePrefs.SKIN_SHISE,
+            "native", ThemePrefs.SKIN_SHISE,
             "MONET", ThemePrefs.SKIN_SHISE,
             "MINIMAL", ThemePrefs.SKIN_QIUSUO,
             "goucheng", ThemePrefs.SKIN_SHISE
@@ -429,7 +436,7 @@ public final class ThemeContrastTest {
                 && Mark.dotColorFromPrefs(badScoped, false) == zyFallback.accent,
             "R-127 invalid scoped accent falls back to universal accent on zhuyue cold start & Mark");
 
-        // 5) 模拟 saveAccent(hex) 与 saveAccent("") 清空后，全 4 皮肤冷启动与运行态完全一致
+        // 5) 模拟 saveAccent(hex) 与 saveAccent("") 清空后，全 3 皮肤冷启动与运行态完全一致
         for (String skin : ThemePalettes.WEB_SKINS) {
             Map<String, String> base = new LinkedHashMap<>();
             base.put(ThemePrefs.KEY_SKIN, skin);

@@ -23,17 +23,14 @@ import ha.chi.neo.ui.model.LiveStatusModels;
 import ha.chi.neo.ui.model.NativeStreamEvent;
 import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.pages.BookmarksPageView;
-import ha.chi.neo.ui.pages.CapsPageView;
 import ha.chi.neo.ui.pages.CenterPageHost;
 import ha.chi.neo.ui.pages.CenterPageView;
-import ha.chi.neo.ui.pages.ChangelogPageView;
 import ha.chi.neo.ui.pages.ExtPageView;
-import ha.chi.neo.ui.pages.HelpPageView;
 import ha.chi.neo.ui.pages.ProjectsPageView;
-import ha.chi.neo.ui.pages.SchedPageView;
 import ha.chi.neo.ui.pages.SessionsPageView;
 import ha.chi.neo.ui.pages.UsagePageView;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.io.File;
 import java.util.HashMap;
@@ -49,7 +46,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * 原生中栏 9 个管理整页宿主（替代 centerSlotMgr WebView 槽位）：
+ * 原生中栏 5 个管理整页宿主（替代 centerSlotMgr WebView 槽位）：
  * 懒创建、切页即时停轮询、按内存压力回收后台缓存页、零触碰聊天/抽屉热路径。
  */
 public final class NativeCenterPageHost implements CenterPageHost {
@@ -62,12 +59,6 @@ public final class NativeCenterPageHost implements CenterPageHost {
         void onPickFiles(Intent intent, Consumer<Uri[]> callback);
         void onCancelPendingFilePicks();
     }
-
-    private static final Map<String, String> PAGE_TITLES = Map.of(
-        "sessions", "对话", "projects", "项目", "sched", "定时任务",
-        "bookmarks", "书签", "usage", "用量", "caps", "能力",
-        "ext", "扩展", "help", "帮助", "changelog", "更新日志"
-    );
 
     /** 离页确认闸门：按页对象身份与递增票据交付离页结果，保证批准一次、取消零写、换页/销毁后旧回调作废。 */
     public static final class LeaveGate {
@@ -108,7 +99,7 @@ public final class NativeCenterPageHost implements CenterPageHost {
     private final NativeWorkspaceTools tools;
     private final NativeWorkspaceController controller;
     private final NativeUiSyncHelper uiSync;
-    private final NativeSurfaceCoordinator.ShellHooks shellHooks;
+    private final ShellSurfacePolicy.Hooks shellHooks;
     private final CoordinatorHooks coordHooks;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService shareIo = Executors.newSingleThreadExecutor(r -> {
@@ -130,25 +121,33 @@ public final class NativeCenterPageHost implements CenterPageHost {
         Activity act, NativeTheme theme, FrameLayout container, SessionDrawerView drawerView,
         NativeChatView chatView, ComposerView composerView, NativeWorkspaceTools tools,
         NativeWorkspaceController controller, NativeUiSyncHelper uiSync,
-        NativeSurfaceCoordinator.ShellHooks shellHooks, CoordinatorHooks coordHooks
+        ShellSurfacePolicy.Hooks shellHooks, CoordinatorHooks coordHooks
     ) {
         this.act = act; this.theme = theme; this.container = container; this.drawerView = drawerView;
         this.chatView = chatView; this.composerView = composerView; this.tools = tools;
         this.controller = controller; this.uiSync = uiSync; this.shellHooks = shellHooks; this.coordHooks = coordHooks;
     }
 
-    static boolean isSupportedPage(String page) { return page != null && PAGE_TITLES.containsKey(page); }
+    private static final Set<String> SUPPORTED_PAGES = Set.of("sessions", "projects", "bookmarks", "usage", "ext");
+
+    static boolean isSupportedPage(String page) { return page != null && SUPPORTED_PAGES.contains(page); }
     boolean isOpen() { return activePage != null; }
     String activePageId() { return activePageId; }
 
     void open(String page, String sub) {
+        if ("caps".equals(page)) {
+            page = "ext";
+            if (sub == null || sub.isEmpty()) sub = "tool";
+        }
         if (destroyed || !isSupportedPage(page)) return;
+        final String targetPage = page;
+        final String targetSub = sub;
         CenterPageView cur = activePage;
-        if (cur != null && !page.equals(activePageId)) {
-            leaveGate.runGuarded(cur, cur::confirmLeave, null, () -> openConfirmed(page, sub));
+        if (cur != null && !targetPage.equals(activePageId)) {
+            leaveGate.runGuarded(cur, cur::confirmLeave, null, () -> openConfirmed(targetPage, targetSub));
             return;
         }
-        openConfirmed(page, sub);
+        openConfirmed(targetPage, targetSub);
     }
 
     private void openConfirmed(String page, String sub) {
@@ -182,7 +181,7 @@ public final class NativeCenterPageHost implements CenterPageHost {
         container.setVisibility(View.VISIBLE);
 
         drawerView.setActivePage(page);
-        chatView.setPageHeader(page, NativeTheme.t(PAGE_TITLES.getOrDefault(page, page)), "", this::close);
+        chatView.setPageHeader(page, UiCopy.navPageTitle(page), "", this::close);
         if (!wasOpen) coordHooks.onCenterPageVisibilityChanged(true);
 
         target.onLiveSnapshot(latestSnapshot);
@@ -265,12 +264,12 @@ public final class NativeCenterPageHost implements CenterPageHost {
         if (destroyed) return;
         evictInactive();
         if (activePage != null) {
-            chatView.setPageHeader(activePageId, NativeTheme.t(PAGE_TITLES.getOrDefault(activePageId, activePageId)), "", this::close);
+            chatView.setPageHeader(activePageId, UiCopy.navPageTitle(activePageId), "", this::close);
             activePage.onLanguageChanged();
         }
     }
 
-    void onTrimMemory(int level) { if (!destroyed && NativeSurfaceCoordinator.shouldEvictStandbyOnTrim(level)) evictInactive(); }
+    void onTrimMemory(int level) { if (!destroyed && ShellSurfacePolicy.shouldEvictStandbyOnTrim(level)) evictInactive(); }
 
     void evictInactive() {
         Iterator<Map.Entry<String, CenterPageView>> it = cache.entrySet().iterator();
@@ -295,12 +294,8 @@ public final class NativeCenterPageHost implements CenterPageHost {
     private CenterPageView createPage(String page) {
         return switch (page) {
             case "bookmarks" -> new BookmarksPageView(act, theme, this);
-            case "caps" -> new CapsPageView(act, theme, this);
-            case "help" -> new HelpPageView(act, theme, this);
-            case "changelog" -> new ChangelogPageView(act, theme, this);
             case "sessions" -> new SessionsPageView(act, theme, this);
             case "projects" -> new ProjectsPageView(act, theme, this);
-            case "sched" -> new SchedPageView(act, theme, this);
             case "usage" -> new UsagePageView(act, theme, this);
             case "ext" -> new ExtPageView(act, theme, this);
             default -> null;
@@ -327,7 +322,7 @@ public final class NativeCenterPageHost implements CenterPageHost {
         if (destroyed || activePage == null) return;
         String pg = (page == null || page.isEmpty()) ? activePageId : page;
         if (!pg.equals(activePageId)) return;
-        String fallback = NativeTheme.t(PAGE_TITLES.getOrDefault(pg, pg));
+        String fallback = UiCopy.navPageTitle(pg);
         chatView.setPageHeader(pg, (title == null || title.isEmpty()) ? fallback : title,
             subtitle == null ? "" : subtitle, this::close);
     }
@@ -417,7 +412,7 @@ public final class NativeCenterPageHost implements CenterPageHost {
                         catch (Exception e) { toast(NativeTheme.t("这台设备上没有能处理它的应用")); }
                     });
                 } catch (Exception e) {
-                    ui.post(() -> { if (!destroyed) toast(NativeTheme.f("加载失败：{0}", e.getMessage() == null ? "error" : e.getMessage())); });
+                    ui.post(() -> { if (!destroyed) toast(UiCopy.loadFailed(e.getMessage() == null ? "error" : e.getMessage())); });
                 }
             });
         } catch (RejectedExecutionException ignored) { /* 页面销毁期间忽略分享任务 */ }
@@ -428,7 +423,7 @@ public final class NativeCenterPageHost implements CenterPageHost {
     @Override public void onDataMutated(String apiPath) {
         if (destroyed || apiPath == null) return;
         controller.onSurfaceDataMutated(apiPath);
-        if (NativeSurfaceCoordinator.shouldRefreshAccountState(apiPath)) uiSync.refreshAccountState();
+        if (ShellSurfacePolicy.shouldRefreshAccountState(apiPath)) uiSync.refreshAccountState();
     }
 
     @Override public void toast(String message) {
@@ -441,6 +436,6 @@ public final class NativeCenterPageHost implements CenterPageHost {
         if (destroyed || text == null) return;
         ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(label == null ? NativeTheme.appLabel() : label, text));
-        toast(NativeTheme.t("已复制"));
+        toast(UiCopy.copied());
     }
 }

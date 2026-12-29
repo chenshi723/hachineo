@@ -23,7 +23,7 @@ const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 export function appGuard(root, { onRestart, expect, onBadList } = {}) {
   const want = new Map();
   let list = null;
-  try { list = fs.readFileSync(path.join(root, "FILES")); } catch {}
+  try { list = fs.readFileSync(path.join(root, "FILES")); } catch (e) { if (e?.code !== "ENOENT") log(`[应用文件] 读取清单 FILES 失败：${e?.message || e}`); }
   // 应用起网关时交来了安装包里清单的哈希（GatewayService）：盘上这份读不到、或者对不上（核完到起进程这一下被换了），
   // 不能退回「没有清单就不核」—— 那等于删掉 FILES 就关掉整层（11-03 自查审计 G-06）
   if (expect && (!list || sha(list) !== expect)) { onBadList?.(list ? "FILES（和安装包对不上）" : "FILES（读不到）"); return null; }
@@ -71,11 +71,11 @@ export function appGuard(root, { onRestart, expect, onBadList } = {}) {
     const fixed = [];
     for (const [rel, s] of snap) {
       const f = path.join(root, rel);
-      let st = null; try { st = fs.lstatSync(f); } catch {}
+      let st = null; try { st = fs.lstatSync(f); } catch (e) { if (e?.code !== "ENOENT") log(`[应用文件] 检查文件状态失败 (${rel})：${e?.message || e}`); }
       const k = st ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}` : "";
       if (st && st.isFile() && seen.get(rel) === k) continue;
       if (st && st.isFile() && st.size === s.buf.length) {
-        try { if (fs.readFileSync(f).equals(s.buf)) { seen.set(rel, k); continue; } } catch {}
+        try { if (fs.readFileSync(f).equals(s.buf)) { seen.set(rel, k); continue; } } catch (e) { log(`[应用文件] 校验文件内容失败 (${rel})，将重写：${e?.message || e}`); }
       }
       if (!parentInside(f)) { restart(`${rel}（上级目录被换成软链）`); continue; }
       // 先写随机独占临时文件再换名：防可预测临时名抢占与半截文件（0.6.9 审计 196 补充 11 + P2-18）
@@ -92,8 +92,8 @@ export function appGuard(root, { onRestart, expect, onBadList } = {}) {
         const n = fs.lstatSync(f); seen.set(rel, `${n.size}:${n.mtimeMs}:${n.ctimeMs}:${n.ino}`);
         fixed.push(rel);
       } catch (e) {
-        if (fd !== undefined) { try { fs.closeSync(fd); } catch {} }
-        try { fs.rmSync(tmp, { force: true }); } catch {}
+        if (fd !== undefined) { try { fs.closeSync(fd); } catch { /* 写回失败回滚阶段句柄已关闭 */ } }
+        try { fs.rmSync(tmp, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[应用文件] 清理修复临时文件失败 (${rel})：${rmErr?.message || rmErr}`); }
         restart(`${rel}（写不回去：${e.message}）`);
       }
     }
@@ -107,7 +107,7 @@ export function appGuard(root, { onRestart, expect, onBadList } = {}) {
       for (const n of ents) {
         const rel = d + n;
         if (want.has(rel) || dirs.has(rel)) continue;
-        try { fs.rmSync(path.join(root, rel), { recursive: true, force: true }); fixed.push(rel + "（多出来的）"); } catch {}
+        try { fs.rmSync(path.join(root, rel), { recursive: true, force: true }); fixed.push(rel + "（多出来的）"); } catch (e) { log(`[应用文件] 删除多余文件失败 (${rel})：${e?.message || e}`); }
       }
     }
     if (fixed.length) { log(`⚠️ [应用文件] 被改动，已按启动时的原样还原：${fixed.slice(0, 20).join(", ")}`); tamperRecord("runtime", fixed); }
@@ -129,8 +129,6 @@ export function appGuard(root, { onRestart, expect, onBadList } = {}) {
   return {
     check, served,
     has: (rel) => want.has(rel),
-    /** 清单里某个目录下的文件名（不含子目录），排好序：app.js 的分段以它为准，少一段、多一段都算改过 */
-    list: (dir) => [...want.keys()].filter((k) => k.startsWith(dir) && !k.slice(dir.length).includes("/")).map((k) => k.slice(dir.length)).sort(),
     restart,
     text: (rel) => snap.get(rel)?.buf.toString("utf8") ?? null,
     /** 要加载的代码：快照里有就给内存里那份（启动时核过），清单里有就现读现核，对不上或安装包里没有给 null */

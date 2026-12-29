@@ -1,13 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import net from "node:net";
-import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CFG, PREFIX, log, tz } from "./config.mjs";
 import { SETTINGS } from "./settings-store.mjs";
 import { SEED_FILE } from "./providers.mjs";
-import { NEXT, fileKind, mimeOf, rangeOf, readBodyBuf, readJsonObj, sendJson } from "./http.mjs";
-import { toFront } from "./devside.mjs";
+import { NEXT, fileKind, mimeOf, rangeOf, readBodyBuf, sendJson } from "./http.mjs";
 import { bodyToFile } from "./bigfile.mjs";
 import { fixUploadedImage } from "./imgfix.mjs";
 import { holdsPrivate, isBrainArtifact, isExportArtifact, isProtectedRoot, zoneOf } from "./pathguard.mjs";
@@ -42,27 +39,18 @@ export const isSecretName = (name) => {
 // 大小写不敏感：/sdcard（FUSE）不区分大小写，.SSH / ID_RSA / .codex / .codnexture/shards 等同样指向敏感路径（与列目录、preview.mjs 保持一致）
 const SECRET_RE = /(^|\/)(?:\.ssh|\.gnupg|\.aws|\.config\/gcloud|\.codnexture\/shards|\.?ccapp-peer-(?:bridge|sessions)\.json(?:[.-](?:tmp|bad)[^/]*)?|\.codex\/(?:config\.toml|auth\.json[^/]*|api-providers[^/]*\.json))(\/|$)/i;
 
-const resolvePrivSock = (env = process.env) => {
-  const e = env || process.env;
-  if (e.CCAPP_PRIV_SOCK) return String(e.CCAPP_PRIV_SOCK);
-  const rt = e.CCAPP_RUNTIME || CFG.runtime;
-  if (rt) return path.join(rt, ".priv.sock");
-  const pref = e.PREFIX || e.CCAPP_PREFIX || PREFIX;
-  return pref ? path.join(path.dirname(pref), ".priv.sock") : path.join(path.dirname(CFG.home), ".priv.sock");
-};
-
 const realpathNative = (p) => (typeof fs.realpathSync.native === "function" ? fs.realpathSync.native(p) : fs.realpathSync(p));
 
 function isHardBlocked(real) {
   const raw = String(real || "");
   const norm = path.posix.normalize(raw);
   let kReal = "";
-  try { kReal = realpathNative(raw); } catch {}
+  try { kReal = realpathNative(raw); } catch { /* 路径不存在或断链时沿用逻辑路径做后续判定 */ }
   if (SEED_FILE) {
     let rr; try { rr = realpathNative(SEED_FILE); } catch { rr = SEED_FILE; }
     if (raw === rr || norm === rr || (kReal && kReal === rr)) return true;
     // /sdcard（FUSE）大小写不敏感，且可能有硬链/别名：按 dev+ino 比对同一文件
-    try { const a = fs.lstatSync(raw), b = fs.lstatSync(rr); if (a.dev === b.dev && a.ino === b.ino) return true; } catch {}
+    try { const a = fs.lstatSync(raw), b = fs.lstatSync(rr); if (a.dev === b.dev && a.ino === b.ino) return true; } catch { /* 种子文件或目标不存在时无法按 inode 比对 */ }
   }
   // /proc 底下的进程目录：同 uid 的进程（claude 子进程、网关自己）的 environ、cmdline、内存映射都读得到（审查 v0513b 低-14）
   // 同时检查原文、POSIX 归一化与内核真实路径，防 /proc/./self/environ 或 /sdcard/.config//gcloud 绕过（Z3 Q4）
@@ -86,7 +74,7 @@ export function safeFilePath(p, { allowBrainRead = false, allowExportRead = fals
   // 原样找不到才去掉首尾空白再试（从对话里复制出来的路径常带个换行）
   const resolve = (s) => {
     let full = s;
-    if (full.startsWith("file://")) { try { full = fileURLToPath(full); } catch {} }
+    if (full.startsWith("file://")) { try { full = fileURLToPath(full); } catch { /* 非法 file:// URI 保持原串交后续路径校验拦截 */ } }
     if (!path.isAbsolute(full)) full = path.join(CFG.workspace, full);
     return realpathNative(full);
   };
@@ -168,8 +156,8 @@ export function writeNoFollow(file, buf) {
     fs.closeSync(fd); fd = null;
     fs.renameSync(tmp, file);      // rename 替换的是路径上的条目，不跟最后一级软链
   } catch (e) {
-    if (fd != null) { try { fs.closeSync(fd); } catch {} }
-    try { fs.rmSync(tmp, { force: true }); } catch {}
+    if (fd != null) { try { fs.closeSync(fd); } catch { /* 写入失败回滚阶段句柄已关闭 */ } }
+    try { fs.rmSync(tmp, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[files] 清理写入临时文件失败：${rmErr?.message || rmErr}`); }
     throw e;
   }
 }
@@ -181,7 +169,7 @@ export function fileRoots() {
   const add = (x) => {
     if (!x || seen.has(x)) return;
     seen.add(x);
-    try { if (fs.statSync(x).isDirectory()) out.push(x); } catch {}
+    try { if (fs.statSync(x).isDirectory()) out.push(x); } catch { /* 候选上传目录尚未创建时跳过 */ }
   };
   add(UPLOAD_DIR);
   add(CFG.workspace);
@@ -204,75 +192,16 @@ function uploadCleanParts() {
       const isImgfix = f.startsWith(".imgfix-");
       if (!isPart && !isImgfix) continue;
       const p = path.join(UPLOAD_DIR, f);
-      try { if (now - fs.lstatSync(p).mtimeMs > 3600e3) fs.rmSync(p, { recursive: isImgfix, force: true }); } catch {}
+      try { if (now - fs.lstatSync(p).mtimeMs > 3600e3) fs.rmSync(p, { recursive: isImgfix, force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[files] 清理过期上传临时项失败 (${f})：${e?.message || e}`); }
     }
-  } catch {}
-}
-
-// ── 截屏 ──────────────────────────────────────────────────────────────
-/** 整屏截图（PNG）。cccodroid：priv 的 stdout 是干净的二进制通道，直接收；
- *  开发端的 rish 会把输出随机拆到 stdout / stderr，二进制会坏 —— 先写到共享存储再读回来 */
-async function screencap(shot) {
-  let last = "";
-  for (let i = 0; i < 2; i++) {
-    const r = await screencapOnce(shot);
-    // 完整的 PNG 以 IEND 块收尾；只看开头的魔数会把截断的文件当成好的（界面上就是一张坏图）
-    if (r.buf && r.buf.length > 64 && r.buf.readUInt32BE(0) === 0x89504e47 && r.buf.subarray(-8, -4).toString("latin1") === "IEND") return r.buf;
-    last = `${r.buf ? r.buf.length : 0} B${r.code != null ? " rc=" + r.code : ""}${r.err ? " " + r.err : ""}`;
-    log(`[screenshot] 第 ${i + 1} 次不完整：${last}`);
-  }
-  throw new Error(tz("截屏失败（Shizuku 可用吗？设置 → Shizuku）") + " · " + last);
-}
-function screencapOnce(shot) {
-  return new Promise((resolve) => {
-    if (PREFIX) {
-      // 直接走 priv 的套接字（协议见 Priv.java / priv.mjs）：界面领来的一次性截屏码放在请求里，不进命令行和环境变量
-      const out = [], err = [];
-      let buf = Buffer.alloc(0), code = null, got = 0;
-      const s = net.connect({ path: resolvePrivSock(process.env) }, () => {
-        s.write(JSON.stringify({ op: "exec", argv: ["/system/bin/sh", "-c", "screencap -p"], cwd: "/", shot: String(shot || "") }) + "\n");
-        s.write(Buffer.from([0, 0, 0, 0, 0]));          // 没有 stdin：空帧
-      });
-      const t = setTimeout(() => s.destroy(), 20000);
-      // 帧：1 字节类型 + 4 字节长度 + 内容。没凑齐一帧的先攒着（攒在数组里，凑够了再合并，别每来一块就整个复制一遍）
-      let pend = [], pendLen = 0;
-      s.on("data", (d) => {
-        if ((got += d.length) > 64 << 20) { err.push(Buffer.from("too large")); return s.destroy(); }
-        pend.push(d); pendLen += d.length;
-        if (pendLen < 5) return;
-        if (pend.length > 1) { buf = Buffer.concat(pend, pendLen); pend = [buf]; } else buf = pend[0];
-        const need = buf.length >= 5 ? 5 + buf.readUInt32BE(1) : 5;
-        if (buf.length < need) return;
-        let off = 0;
-        while (buf.length - off >= 5) {
-          const type = buf[off], len = buf.readUInt32BE(off + 1);
-          if (buf.length - off < 5 + len) break;
-          const body = buf.subarray(off + 5, off + 5 + len);
-          off += 5 + len;
-          if (type === 1) out.push(body);
-          else if (type === 2 || type === 4) err.push(body);
-          else if (type === 3 && len === 4) code = body.readInt32BE(0);
-        }
-        const rest = buf.subarray(off);
-        pend = rest.length ? [rest] : []; pendLen = rest.length;
-      });
-      s.on("error", (e) => err.push(Buffer.from(e.message)));
-      s.on("close", () => { clearTimeout(t); resolve({ buf: Buffer.concat(out), code, err: Buffer.concat(err).toString().trim().slice(0, 160) }); });
-      return;
-    }
-    const tmp = "/sdcard/Download/.ccapp-screen.png";
-    execFile("priv", [`screencap -p ${tmp}`], { timeout: 20000, env: process.env }, (e) => {
-      let buf = null; try { buf = fs.readFileSync(tmp); fs.rmSync(tmp, { force: true }); } catch {}
-      resolve({ buf, err: e ? e.message.slice(0, 160) : "" });
-    });
-  });
+  } catch (e) { if (e?.code !== "ENOENT") log(`[files] 扫描上传目录清理残留失败：${e?.message || e}`); }
 }
 
 // 共享存储授权被撤回时 realpath / stat 报 EACCES：要按 403 说清楚，别让界面以为文件没了（195-C.7 / FIND-029）
 const deniedCode = (e) => /EACCES|EPERM/.test(String((e && e.code) || e || ""));
 const deniedMsg = () => tz("没有读取这个位置的权限（共享存储需要在系统设置里允许「所有文件访问」）");
 
-// ── 路由：/api/file /api/file/stat /api/file/save /api/file/new /api/file/rename /api/file/delete /api/upload /api/screenshot /api/files ──
+// ── 路由：/api/file /api/file/stat /api/file/save /api/file/new /api/file/rename /api/file/delete /api/upload /api/files ──
 export async function routeFiles(req, res, u, p) {
   // ── 取文件内容（消息里的图片、文件预览、下载都走这里）──
   if (req.method === "GET" && p === "/api/file") {
@@ -299,10 +228,10 @@ export async function routeFiles(req, res, u, p) {
       if (r.readonly && fst.nlink > 1) { fs.closeSync(fd); return sendJson(res, 403, { error: "forbidden" }); }
       size = fst.size;
     }
-    catch (e) { try { fs.closeSync(fd); } catch {} return sendJson(res, 500, { error: e.message }); }
+    catch (e) { try { fs.closeSync(fd); } catch { /* 读文件元信息失败后释放句柄 */ } return sendJson(res, 500, { error: e.message }); }
     // 音视频 / PDF 拖进度要 Range；以前整份发，大文件只能从头播（195-C.2）
     const rg = rangeOf(req.headers.range, size);
-    if (rg && rg.bad) { try { fs.closeSync(fd); } catch {} res.writeHead(416, { "content-range": `bytes */${size}` }); return res.end(); }
+    if (rg && rg.bad) { try { fs.closeSync(fd); } catch { /* 416 Range 越界分支释放句柄 */ } res.writeHead(416, { "content-range": `bytes */${size}` }); return res.end(); }
     const head = {
       "content-type": mimeOf(r.file),
       "content-length": rg ? rg.end - rg.start + 1 : size,
@@ -320,7 +249,7 @@ export async function routeFiles(req, res, u, p) {
     }
     res.writeHead(rg ? 206 : 200, head);
     const st = fs.createReadStream(null, { fd, ...(rg ? { start: rg.start, end: rg.end } : {}) });
-    st.on("error", () => { try { res.destroy(); } catch {} });
+    st.on("error", () => { try { res.destroy(); } catch { /* 读流出错时客户端连接可能已提前断开 */ } });
     // 客户端中途断开（关查看器、切文件）：pipe 只会停下，不会关源，fd 一直占着（#148-1）
     res.on("close", () => { if (!res.writableFinished) st.destroy(); });
     st.pipe(res);
@@ -358,7 +287,7 @@ export async function routeFiles(req, res, u, p) {
     const base = Number(u.searchParams.get("mtime") || 0);
     // 先收完请求体再比 mtime：收的过程中磁盘上的文件也可能被改
     const buf = await readBodyBuf(req, 16 * 1024 * 1024);
-    let cur = null; try { cur = fs.statSync(r.file); } catch {}
+    let cur = null; try { cur = fs.statSync(r.file); } catch (e) { if (e?.code !== "ENOENT") log(`[files] 保存前检查目标文件状态失败：${e?.message || e}`); }
     // 已有文件必须带打开时的 mtime：没带（0）说明界面还没读完就点了保存，会把它清空（私下反馈 10-29）
     if (cur && !base && u.searchParams.get("force") !== "1") return sendJson(res, 409, { error: "not loaded", mtime: cur.mtimeMs, size: cur.size });
     // 打开时文件在（带着 mtime），现在没了：被改名 / 移走 / 删了。别悄悄按旧名新建一份，让界面问一句（#145-2）
@@ -480,7 +409,7 @@ export async function routeFiles(req, res, u, p) {
     const len = Number(req.headers["content-length"] || 0);
     if (len > UPLOAD_MAX) return sendJson(res, 413, { error: "too large" });
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    try { const sf = fs.statfsSync(UPLOAD_DIR); if (len && sf.bavail * sf.bsize < len + (512 << 20)) return sendJson(res, 507, { error: "no space" }); } catch {}
+    try { const sf = fs.statfsSync(UPLOAD_DIR); if (len && sf.bavail * sf.bsize < len + (512 << 20)) return sendJson(res, 507, { error: "no space" }); } catch (e) { log(`[files] 上传前检查剩余磁盘空间失败：${e?.message || e}`); }
     const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
     // 同一秒同名的（一次附加两个同名文件）别互相覆盖：撞了就加 -2、-3
     // 文件名上限是 255 字节不是字符：中文一个字 3 字节，按字符截到 120 还会超（#148-3）。时间戳前缀和「-序号」另留余量
@@ -502,7 +431,7 @@ export async function routeFiles(req, res, u, p) {
     // 图片按内容认格式：扩展名不对的改对，HEIF / AVIF 转 JPEG（群友 11-08，抖音存的图；见 imgfix.mjs）
     let fext = ext;
     try { fext = await fixUploadedImage(tmp, ext); } catch (e) { log(`[upload] 图片格式核对失败：${e.message}`); }
-    try { size = fs.statSync(tmp).size; } catch {}
+    try { size = fs.statSync(tmp).size; } catch (e) { log(`[files] 读取修正后上传文件大小失败：${e?.message || e}`); }
     if (fext !== ext) log(`[upload] ${safe} 实际是 ${fext.slice(1)}，按 ${fext.slice(1)} 存`);
     // 0 字节也是合法文件：以前当成失败拒掉，用户附不上空文件（195-C.18）
     let out = "";
@@ -523,27 +452,6 @@ export async function routeFiles(req, res, u, p) {
       size, mime: mimeOf(out), kind,
     });
   }
-  // ── 截屏给 Claude：经 priv 以 shell 身份 screencap，存进 uploads 当附件。delay 秒后再截（先切到要截的应用），截完叫回前台 ──
-  if (req.method === "POST" && p === "/api/screenshot") {
-    const b = await readJsonObj(req, res);
-    if (!b) return;
-    const delay = Math.max(0, Math.min(30, Number(b.delay) || 0));
-    if (delay) await new Promise((r) => setTimeout(r, delay * 1000));
-    let png;
-    try { png = await screencap(typeof b.shot === "string" ? b.shot.slice(0, 64) : ""); } catch (e) { return sendJson(res, 500, { ok: false, message: e.message }); }
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
-    // 同一秒截两张别互相覆盖：wx 占名
-    let out = null;
-    for (let k = 1; !out && k < 100; k++) {
-      const f = path.join(UPLOAD_DIR, k === 1 ? `${stamp}-screen.png` : `${stamp}-screen-${k}.png`);
-      try { fs.writeFileSync(f, png, { flag: "wx" }); out = f; } catch (e) { if (e.code !== "EEXIST") return sendJson(res, 500, { ok: false, message: e.message }); }
-    }
-    if (!out) return sendJson(res, 500, { ok: false, message: "EEXIST" });
-    log(`[screenshot] ${png.length}B → ${out}`);
-    if (delay) toFront(tz("截好了")).catch(() => {});
-    return sendJson(res, 200, { ok: true, path: out, name: path.basename(out), size: png.length, mime: "image/png", kind: "image" });
-  }
   // ── 目录浏览（@ 引用文件 + 文件面板共用）──
   if (req.method === "GET" && p === "/api/files") {
     const dir = u.searchParams.get("path") || CFG.workspace;
@@ -557,6 +465,7 @@ export async function routeFiles(req, res, u, p) {
       // 列目录也过同一套政策：之前只有读文件把关，列目录能看见 home 下全部文件名（审查 10-30 v0.5.12 低1）
       if (pathBlocked(real)) return sendJson(res, 403, { ...out, error: "forbidden" });
       const items = fs.readdirSync(real, { withFileTypes: true });
+      let statErrLogged = 0, statErrSuppressed = 0;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         if (!showHidden && it.name.startsWith(".")) continue;
@@ -571,11 +480,17 @@ export async function routeFiles(req, res, u, p) {
           // 目录软链：Dirent 不跟链，按目标算，不然面板里点不进去（#106 07-007）；进去时 /api/files 照样过 realpath + pathBlocked
           if (!isDir && !hid && st.isDirectory()) isDir = true;
           if (!hid) { size = isDir ? 0 : st.size; mtime = st.mtimeMs; }
-        } catch {}
+        } catch (e) {
+          if (e?.code !== "ENOENT") {
+            if (statErrLogged < 3) { statErrLogged++; log(`[files] 读取目录项状态失败 (${it.name})：${e?.message || e}`); }
+            else statErrSuppressed++;
+          }
+        }
         out.entries.push({ name: it.name, dir: isDir, size, mtime, kind: fileKind(it.name, isDir) });
         // 超过 1000 项：明说还有没列出来的，别让界面以为目录就这么多（195-C.5）
         if (out.entries.length >= 1000) { if (i < items.length - 1) out.truncated = true; break; }
       }
+      if (statErrSuppressed > 0) log(`[files] 读取目录项状态其余 ${statErrSuppressed} 条非 ENOENT 错误已折叠`);
       out.entries.sort((a, b) => {
         if (a.dir !== b.dir) return a.dir ? -1 : 1;
         if (a.dir) return a.name.localeCompare(b.name);

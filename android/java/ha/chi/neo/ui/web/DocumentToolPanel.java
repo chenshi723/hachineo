@@ -13,6 +13,7 @@ import ha.chi.neo.ui.model.ToolDocument;
 import ha.chi.neo.ui.net.ToolGatewayClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -109,9 +110,9 @@ public final class DocumentToolPanel extends ToolPanel {
         if (onPdfTools != null) action("PDF", NativeTheme.t("PDF 工具箱"), onPdfTools);
         convert = action(NativeTheme.t("原版式"), NativeTheme.t("原版式"), this::switchLayout);
         convert.setVisibility(file.kind() == ToolDocument.Kind.DOCX || file.kind() == ToolDocument.Kind.SHEET ? VISIBLE : GONE);
-        retry = action(NativeTheme.t("重试"), NativeTheme.t("重试"), this::open);
+        retry = action(UiCopy.retry(), UiCopy.retry(), this::open);
         retry.setVisibility(GONE);
-        if (onShare != null) iconAction("ic_share", NativeTheme.t("分享"), onShare);
+        if (onShare != null) iconAction("ic_share", UiCopy.share(), onShare);
         open();
     }
 
@@ -122,7 +123,7 @@ public final class DocumentToolPanel extends ToolPanel {
         boolean pdfMode = act == LayoutAction.OPEN_PDF;
         retirePage();
         retry.setVisibility(GONE);
-        status(NativeTheme.t("加载中…"));
+        status(UiCopy.loading());
         Source source = new Source(pdfMode && file.kind() != ToolDocument.Kind.PDF ? layout.converted() : file.fileRequest(), pdfMode);
         String kind = pdfMode ? "pdf" : file.kind() == ToolDocument.Kind.DOCX ? "docx" : "sheet";
         Predicate<String> assets = verifiedAssets(kind);
@@ -263,7 +264,7 @@ public final class DocumentToolPanel extends ToolPanel {
             Map.entry("line", ThemeTokens.toLowerHex(theme.border)), Map.entry("surface", ThemeTokens.toLowerHex(theme.tokens.bg2)),
             Map.entry("lang", NativeHostBridge.lang()), Map.entry("previous", NativeTheme.t("上一页")),
             Map.entry("next", NativeTheme.t("下一页")), Map.entry("password", NativeTheme.t("PDF 密码")),
-            Map.entry("open", NativeTheme.t("打开")), Map.entry("empty", NativeTheme.t("文件是空的")),
+            Map.entry("open", UiCopy.open()), Map.entry("empty", NativeTheme.t("文件是空的")),
             Map.entry("partial", NativeTheme.t("只显示开头的一部分")), Map.entry("worksheet", NativeTheme.t("工作表")))));
     }
 

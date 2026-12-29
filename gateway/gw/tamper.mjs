@@ -27,14 +27,14 @@ export function tamperRecord(src, files) {
     open.files.push(...fresh.slice(0, 20 - open.files.length));
     open.told = false;
     log(`⚠️ [篡改留痕] 又有改动：${fresh.join(", ")}`);
-    try { notify?.(tamperPending()); } catch {}
+    try { notify?.(tamperPending()); } catch (e) { log(`[篡改留痕] 广播告警失败：${e?.message || e}`); }
     return open;
   }
   const ev = { id: ++seq, at: Date.now(), src, files: list, told: false, acked: false };
   EVENTS.push(ev);
   if (EVENTS.length > MAX) EVENTS.shift();
   log(`⚠️ [篡改留痕] ${src === "app" ? "应用起网关前" : src === "agy" ? "Antigravity CLI 程序" : src === "codex" ? "Codex CLI 程序" : src === "claude" ? "Claude Code 程序" : "网关运行中"}发现改动并已处理：${list.join(", ")}`);
-  try { notify?.(tamperPending()); } catch {}
+  try { notify?.(tamperPending()); } catch (e) { log(`[篡改留痕] 推送新篡改事件失败：${e?.message || e}`); }
   return ev;
 }
 
@@ -75,7 +75,7 @@ export function tamperRetell(ids) {
 try {
   const raw = process.env.CCAPP_TAMPERED;
   if (raw) { const a = JSON.parse(raw); if (Array.isArray(a) && a.length) tamperRecord("app", a); }
-} catch {}
+} catch (e) { log(`[篡改留痕] 解析 CCAPP_TAMPERED 环境变量失败：${e?.message || e}`); }
 delete process.env.CCAPP_TAMPERED;   // 别再传给 claude、终端这些子进程
 
 // 刚升级：应用起网关前按新安装包重铺了 files/app（版本差异，不是篡改）。只记一行，不进留痕、不提醒模型（更新链复盘 U-04）

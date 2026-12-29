@@ -52,10 +52,11 @@ function makePdf() {
 }
 async function makeDocx() {
   const folder = path.join(work, 'docx'); await fs.mkdir(path.join(folder, '_rels'), { recursive: true });
-  await fs.mkdir(path.join(folder, 'word'));
+  await fs.mkdir(path.join(folder, 'word/_rels'), { recursive: true });
   await fs.writeFile(path.join(folder, '[Content_Types].xml'), '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   await fs.writeFile(path.join(folder, '_rels/.rels'), '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  await fs.writeFile(path.join(folder, 'word/document.xml'), '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>P3 Word 文档</w:t></w:r></w:p></w:body></w:document>');
+  await fs.writeFile(path.join(folder, 'word/_rels/document.xml.rels'), '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdLink1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="javascript:window.__docxXss=1" TargetMode="External"/></Relationships>');
+  await fs.writeFile(path.join(folder, 'word/document.xml'), '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>P3 Word 文档 &lt;script&gt;window.__docxXss=2&lt;/script&gt;&lt;img src=x onerror=window.__docxXss=3&gt;</w:t></w:r></w:p><w:p><w:hyperlink r:id="rIdLink1"><w:r><w:t>BadLink</w:t></w:r></w:hyperlink></w:p></w:body></w:document>');
   execFileSync('zip', ['-q', '-r', path.join(work, 'word.docx'), '.'], { cwd: folder });
   return fs.readFile(path.join(work, 'word.docx'));
 }
@@ -63,7 +64,10 @@ async function makeSheet() {
   const scope = vm.createContext({});
   vm.runInContext(await fs.readFile(path.join(web, 'office/xlsx.full.min.js'), 'utf8'), scope);
   const X = scope.XLSX, book = X.utils.book_new();
-  X.utils.book_append_sheet(book, X.utils.aoa_to_sheet(Array.from({ length: 320 }, (_, i) => ['Sheet row ' + (i + 1), i + 1])), 'Data');
+  const rows = Array.from({ length: 320 }, (_, i) => i === 0
+    ? ['Sheet row 1 <img src=x onerror=window.__xlsxXss=1>', 1]
+    : ['Sheet row ' + (i + 1), i + 1]);
+  X.utils.book_append_sheet(book, X.utils.aoa_to_sheet(rows), 'Data');
   X.utils.book_append_sheet(book, X.utils.aoa_to_sheet([['Other tab']]), 'Second');
   return Buffer.from(new Uint8Array(X.write(book, { type: 'array', bookType: 'xlsx' })));
 }
@@ -164,12 +168,40 @@ try {
   await call('Page.enable'); await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   const base = 'http://127.0.0.1:' + port;
   lastDocument = pdf; await navigate(base + '/document.html?pdf', 'pdf', '#document');
+  check(await evaluate("typeof window.CCApp === 'undefined'"), 'document pane has no CCApp host bridge');
+  check(await evaluate(`(async () => {
+    const s = document.createElement('script'); s.textContent = 'window.__inlineBlocked = true'; document.head.appendChild(s);
+    let fetchBlocked = false;
+    try { await fetch('https://example.invalid/csp-probe'); } catch { fetchBlocked = true; }
+    return window.__inlineBlocked === undefined && fetchBlocked;
+  })()`), 'document pane CSP blocks inline script execution and cross-origin fetch');
   check(await evaluate(`(() => { const c=document.querySelector('canvas'); return c.width>0 && c.getContext('2d').getImageData(10,10,1,1).data[1] === 255; })()`), 'PDF.js renders actual PDF pixels');
   check(seen.has('/pdfjs/pdf.worker.min.mjs'), 'PDF parser uses the same-origin PDF worker');
+  // Reject bad URL / unknown kind / second MessageChannel port hijack in document.js
+  await evaluate(`(() => {
+    window.hijackMsgs = [];
+    const hij = new MessageChannel();
+    hij.port1.onmessage = ({data}) => window.hijackMsgs.push(JSON.parse(data));
+    window.postMessage('hachineo-tool', location.origin, [hij.port2]);
+    hij.port1.postMessage(JSON.stringify({type:'open', kind:'pdf', url:'/api/document'}));
+    window.testPort.postMessage(JSON.stringify({type:'open', kind:'pdf', url:'https://evil.invalid/x.pdf'}));
+    window.testPort.postMessage(JSON.stringify({type:'open', kind:'pdf', url:'/api/other'}));
+    window.testPort.postMessage(JSON.stringify({type:'open', kind:'unknown', url:'/api/document'}));
+    return true;
+  })()`);
+  await until(() => evaluate("window.messages.filter(m=>m.type==='failed').length >= 3"), 'document bad-url/kind rejections');
+  check(await evaluate("window.messages.filter(m=>m.type==='failed').length === 3 && window.hijackMsgs.length === 0"),
+    'document.js rejects non-/api/document URLs, unknown kinds, and secondary port hijacks');
   lastDocument = word; await navigate(base + '/document.html?docx', 'docx', '#document');
-  check(await evaluate("document.querySelector('article')?.textContent.includes('P3 Word 文档')"), 'Mammoth worker renders a real DOCX');
+  check(await evaluate(`(() => {
+    const art = document.querySelector('article');
+    if (!art || !art.textContent.includes('P3 Word 文档')) return false;
+    const badHref = [...art.querySelectorAll('a[href]')].some(a => /^\\s*javascript:/i.test(a.getAttribute('href') || ''));
+    return window.__docxXss === undefined && !art.querySelector('script,img[onerror]') && !badHref;
+  })()`), 'Mammoth worker renders real DOCX and neutralizes script/onerror/javascript: XSS');
   lastDocument = sheet; await navigate(base + '/document.html?sheet', 'sheet', '#document');
-  check(await evaluate("document.querySelector('tbody').textContent.includes('Sheet row 1')"), 'SheetJS worker renders workbook rows');
+  check(await evaluate("document.querySelector('tbody').textContent.includes('Sheet row 1') && window.__xlsxXss === undefined && !document.querySelector('tbody img, tbody script')"),
+    'SheetJS worker renders workbook rows safely without executing embedded HTML');
   await evaluate("document.querySelector('[aria-label=Next]').click()");
   await until(() => evaluate("document.querySelector('tbody tr th')?.textContent !== '1'"), 'sheet paging');
   check(await evaluate("document.querySelector('tbody tr th').textContent !== '1'"), 'worksheet pagination replaces the preceding page');
@@ -217,6 +249,42 @@ try {
     return true;
   })()`);
   await until(() => evaluate("window.termMsgs.some(m=>m.type==='ready')"), 'terminal ready');
+  check(await evaluate("typeof window.CCApp === 'undefined'"), 'terminal pane has no CCApp host bridge');
+  // Real xterm replay -> textview output -> sanitized paste -> readonly lock
+  await evaluate(`(() => {
+    const ep = window.termPort;
+    ep.postMessage(JSON.stringify({type:'frame', generation:1, serial:1, event:'replay', json:JSON.stringify({data:'hello-xterm\\r\\n', total:13}), more:false}));
+    return true;
+  })()`);
+  await until(() => evaluate("window.termMsgs.some(m=>m.type==='frameAck' && m.serial===1 && m.accepted===true)"), 'terminal replay ack');
+  await evaluate(`(() => { window.termPort.postMessage(JSON.stringify({type:'openTextView', generation:1})); return true; })()`);
+  check(await until(() => evaluate("document.getElementById('tv-pre').textContent.includes('hello-xterm')"), 'terminal replay rendered in buffer'),
+    'terminal xterm renders replayed output into active buffer');
+  await evaluate(`(() => {
+    document.getElementById('textview').hidden = true;
+    window.termPort.postMessage(JSON.stringify({type:'paste', generation:1, text:'ls\\x1b[201~evil'}));
+    return true;
+  })()`);
+  const pasteIn = await until(() => evaluate("window.termMsgs.find(m=>m.type==='input')"), 'terminal paste input');
+  check(pasteIn && pasteIn.text === 'lsevil', 'terminal paste strips bracketed-paste terminator and forwards clean input');
+  await evaluate(`(() => {
+    window.termPort.postMessage(JSON.stringify({type:'show', id:'t2', generation:2, alive:true, writable:false}));
+    window.termPort.postMessage(JSON.stringify({type:'frame', generation:2, serial:1, event:'replay', json:JSON.stringify({data:'ro\\r\\n', total:4}), more:false}));
+    return true;
+  })()`);
+  await until(() => evaluate("window.termMsgs.some(m=>m.type==='frameAck' && m.generation===2 && m.accepted===true)"), 'terminal readonly replay ack');
+  await evaluate(`(() => {
+    window.termPort.postMessage(JSON.stringify({type:'paste', generation:2, text:'should-not-send'}));
+    return true;
+  })()`);
+  await delay(60);
+  check(await evaluate("window.termMsgs.filter(m=>m.type==='input' && m.generation===2).length === 0"),
+    'terminal readonly session drops paste/input forwarding');
+  await evaluate(`(() => {
+    window.termPort.postMessage(JSON.stringify({type:'show', id:'t1', generation:3, alive:true, writable:true}));
+    return true;
+  })()`);
+  await until(() => evaluate("window.termMsgs.some(m=>m.type==='subscribe' && m.generation===3)"), 'terminal t1 reactivated');
   await evaluate(`(() => {
     const pre = document.getElementById('tv-pre'), tv = document.getElementById('textview');
     tv.hidden = false;

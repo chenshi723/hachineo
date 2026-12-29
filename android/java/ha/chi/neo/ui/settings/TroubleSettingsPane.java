@@ -13,6 +13,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -208,7 +209,7 @@ public final class TroubleSettingsPane extends FrameLayout implements SettingsCa
     private void confirmShareLogs() {
         if (destroyed || busy[B_SHARE]) return;
         showConfirmDialog(NativeTheme.t("打包诊断"), TroubleSettingsHelper.shareLogsConfirmBody(),
-            NativeTheme.t("继续"), "primary", () -> {
+            UiCopy.cont(), "primary", () -> {
                 int v = activeVisit;
                 if (runGuarded(B_SHARE, shareLogsBtn, actionIo, () -> SettingsOpsClient.shareLogs(appCtx), res -> {
                     if (!res.ok()) {
@@ -226,7 +227,7 @@ public final class TroubleSettingsPane extends FrameLayout implements SettingsCa
             issueBtn.setText(NativeTheme.t("到 GitHub 反馈"));
             if (!host.isCatVisible(CAT_ID, visit)) return;
             if (!res.ok() || res.draft() == null) {
-                toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("操作失败") : res.error());
+                toastIfVisible(visit, res.error().isEmpty() ? UiCopy.opFailed() : res.error());
             } else {
                 showTrackedDialog(NativeTheme.t("到 GitHub 反馈"),
                     dlg -> TroubleSettingsHelper.populateIssueDraftDialog(getContext(), theme, host, dlg, res.draft()));
@@ -234,7 +235,7 @@ public final class TroubleSettingsPane extends FrameLayout implements SettingsCa
         })) {
             return;
         }
-        issueBtn.setText(NativeTheme.t("加载中…"));
+        issueBtn.setText(UiCopy.loading());
     }
 
     private void confirmFactoryReset() {
@@ -256,7 +257,7 @@ public final class TroubleSettingsPane extends FrameLayout implements SettingsCa
         showTrackedDialog(title, dlg -> {
             Context ctx = getContext();
             TroubleSettingsHelper.addText(ctx, theme, dlg.body(), bodyText, 13.5f, false, theme.fgSub, false, 0, 14);
-            TextView cancelBtn = TroubleSettingsHelper.makeBtn(ctx, theme, NativeTheme.t("取消"), "ghost", false, dlg::dismiss);
+            TextView cancelBtn = TroubleSettingsHelper.makeBtn(ctx, theme, UiCopy.cancel(), "ghost", false, dlg::dismiss);
             TextView okBtn = TroubleSettingsHelper.makeBtn(ctx, theme, okLabel, okVariant, false, () -> {
                 dlg.dismiss();
                 if (onConfirm != null) onConfirm.run();

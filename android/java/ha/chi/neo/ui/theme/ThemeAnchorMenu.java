@@ -191,6 +191,7 @@ public final class ThemeAnchorMenu {
         int winX = ThemeAnchorBounds.computeWindowOffset(pos.x(), shadowPadPx);
         int winY = ThemeAnchorBounds.computeWindowOffset(pos.y(), shadowPadPx);
         try {
+            UiOverlayAnim.setPopupDirection(content, pos.flippedAbove());
             pop.showAtLocation(anchor, Gravity.NO_GRAVITY, winX, winY);
             if (!pop.isShowing()) {
                 cleanup.run();

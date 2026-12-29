@@ -312,6 +312,18 @@ final class FirstRunView {
         showChooser(true);
     }
 
+    /** 在安装页上摆出「Codex CLI 从哪装」卡片（在线下载 / 本地离线包），单次点击后回调选中项。 */
+    void showCodexSourceChooser(
+        long resumableBytes, String lastSrc, boolean dark, Consumer<String> onSelected
+    ) {
+        if (detached) return;
+        FirstRunChooserHelper.populateCodexSourceChooser(
+            act, chooser, chooserFoot, resumableBytes, lastSrc, dark,
+            () -> detached, () -> showChooser(false), onSelected
+        );
+        showChooser(true);
+    }
+
     /** 首装模块预设与勾选表：三档预设 + 姐妹应用省空间推荐 + 自定义模块复选，单次点击「开始安装」回调选中模块。 */
     void showModuleChooser(
         org.json.JSONObject mj, Set<String> initialSelected, boolean dark, Consumer<List<String>> onConfirm

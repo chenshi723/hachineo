@@ -12,6 +12,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -120,9 +121,9 @@ final class TroubleStatusHelper {
         TroubleSettingsHelper.setCopy(ledgerBlock.headerRow(), "修复账本", "安装、校验、修复做过什么");
         ledgerToggleBtn.setText(NativeTheme.t(ledgerExpanded ? "收起" : "展开"));
         statusBlock.headerRow().setTitle(NativeTheme.t("运行状态"));
-        statusRefreshBtn.setText(NativeTheme.t("刷新"));
+        statusRefreshBtn.setText(UiCopy.refresh());
         doctorBtn.setText(NativeTheme.t("跑一次 doctor"));
-        doctorCopyBtn.setText(NativeTheme.t("复制"));
+        doctorCopyBtn.setText(UiCopy.copy());
     }
 
     void renderAll() {
@@ -171,7 +172,7 @@ final class TroubleStatusHelper {
         Context ctx = secHost.viewCtx();
         if (!ledgerLoaded || !ledgerErr.isEmpty() || ledgerItems.isEmpty()) {
             String msg = !ledgerLoaded
-                ? NativeTheme.t("读取中…")
+                ? UiCopy.reading()
                 : (!ledgerErr.isEmpty()
                     ? NativeTheme.f("修复账本读取失败：{0}", ledgerErr)
                     : NativeTheme.t("还没有记录。安装、校验、修复、启动时的恢复都会记在这里。"));
@@ -236,7 +237,7 @@ final class TroubleStatusHelper {
         if (runtimeStatus == null) {
             statusKvBox.setVisibility(View.GONE);
             statusErrTv.setVisibility(View.VISIBLE);
-            statusErrTv.setText(statusErr.isEmpty() ? NativeTheme.t("读取中…") : NativeTheme.f("无法连接网关：{0}", statusErr));
+            statusErrTv.setText(statusErr.isEmpty() ? UiCopy.reading() : NativeTheme.f("无法连接网关：{0}", statusErr));
             TroubleSettingsHelper.styleTv(statusErrTv, theme, 12.5f, false, statusErr.isEmpty() ? theme.fgMuted : theme.errColor);
             return;
         }
@@ -271,7 +272,7 @@ final class TroubleStatusHelper {
     private void onRunCliDoctor() {
         if (!secHost.runGuarded(B_DOC, doctorBtn, secHost.actionIo(), () -> SettingsOpsClient.runCliDoctor(secHost.appCtx()), res -> {
             doctorOutput = !res.ok()
-                ? NativeTheme.f("失败：{0}", res.error().isEmpty() ? "?" : res.error())
+                ? UiCopy.failed(res.error().isEmpty() ? "?" : res.error())
                 : (res.combinedOutput().isEmpty() ? NativeTheme.t("(无输出)") : res.combinedOutput());
             renderDoctorPanel();
         })) {
@@ -287,7 +288,7 @@ final class TroubleStatusHelper {
         doctorPanel.setVisibility(doctorVisible ? View.VISIBLE : View.GONE);
         if (!doctorVisible) return;
         doctorToggleBtn.setText(NativeTheme.t(doctorExpanded ? "收起" : "展开"));
-        doctorCopyBtn.setText(NativeTheme.t("复制"));
+        doctorCopyBtn.setText(UiCopy.copy());
         doctorCopyBtn.setEnabled(!secHost.isBusy(B_DOC) && !doctorOutput.isEmpty());
         doctorScrollWrap.setVisibility(doctorExpanded ? View.VISIBLE : View.GONE);
         doctorOutTv.setText(doctorOutput);

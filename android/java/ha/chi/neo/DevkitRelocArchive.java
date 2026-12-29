@@ -1,24 +1,30 @@
 package ha.chi.neo;
 
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
@@ -35,48 +41,37 @@ final class DevkitRelocArchive {
     private DevkitRelocArchive() {}
 
     private static final String[] ZIP_EXTS = { ".jmod", ".jar", ".zip", ".whl", ".egg", ".aar" };
+    static final long MAX_ZIP_UNCOMPRESSED_BYTES = 256L << 20;
 
     static final class ZipRelocResult {
         final int hits;
         final String sha256AndLen, beforeSha256AndLen, refusalKind, refusalMessage;
-
         ZipRelocResult(int hits, String sha, String before, String kind, String msg) {
-            this.hits = hits;
-            this.sha256AndLen = sha;
-            this.beforeSha256AndLen = before;
-            this.refusalKind = kind;
-            this.refusalMessage = msg;
+            this.hits = hits; this.sha256AndLen = sha; this.beforeSha256AndLen = before;
+            this.refusalKind = kind; this.refusalMessage = msg;
         }
     }
-
     static final ZipRelocResult ZIP_NO_HIT = new ZipRelocResult(0, null, null, null, null);
-
     static final class MoveContext {
         final File usrDir, backupDir;
         final Map<String, String> managedDigests;
         final List<Map<String, Object>> conflicts, entries;
         final MessageDigest sha;
-
-        MoveContext(
-            File usrDir, File backupDir, Map<String, String> managedDigests,
-            List<Map<String, Object>> conflicts, List<Map<String, Object>> entries, MessageDigest sha
-        ) {
+        MoveContext(File usrDir, File backupDir, Map<String, String> managedDigests,
+                    List<Map<String, Object>> conflicts, List<Map<String, Object>> entries, MessageDigest sha) {
             this.usrDir = usrDir; this.backupDir = backupDir;
-            this.managedDigests = managedDigests != null ? managedDigests : Map.of();
+            this.managedDigests = managedDigests != null ? managedDigests : Collections.emptyMap();
             this.conflicts = conflicts; this.entries = entries; this.sha = sha;
         }
-
         String relOf(File f) {
             if (usrDir == null || f == null) return f != null ? f.getName() : "";
             Path up = usrDir.toPath().toAbsolutePath().normalize(), fp = f.toPath().toAbsolutePath().normalize();
             return fp.startsWith(up) ? up.relativize(fp).toString().replace(File.separatorChar, '/') : fp.toString();
         }
-
         boolean isManagedTarget(String rel, String actualShaLen) {
             String exp = rel != null ? managedDigests.get(rel) : null;
             return exp != null && exp.equals(actualShaLen);
         }
-
         void addConflict(String rel, String kind, File src, File dst, String msg) {
             if (conflicts == null) return;
             Map<String, Object> c = new LinkedHashMap<>();
@@ -85,7 +80,6 @@ final class DevkitRelocArchive {
             if (dst != null) c.put("target", dst.getPath());
             conflicts.add(c);
         }
-
         void recordEntry(String rel, String type, File src, File dst, String k1, String v1, String k2, String v2, String bak) {
             if (entries == null) return;
             Map<String, Object> e = new LinkedHashMap<>();
@@ -99,11 +93,9 @@ final class DevkitRelocArchive {
         }
     }
 
-    static boolean relocateZipEntry(
-        File f, String rel, String appPkg, List<String[]> textPairs, List<String> prot,
-        DevkitByteScanner.PairScanner elfScanner, boolean canRewriteElf, MessageDigest sha,
-        BooleanSupplier shouldCancel, DevkitCrossPkgRelocator.RelocateStats stats
-    ) throws IOException {
+    static boolean relocateZipEntry(File f, String rel, String appPkg, List<String[]> textPairs, List<String> prot,
+            DevkitByteScanner.PairScanner elfScanner, boolean canRewriteElf, MessageDigest sha,
+            BooleanSupplier shouldCancel, DevkitCrossPkgRelocator.RelocateStats stats) throws IOException {
         ZipRelocResult zr = relocateZipArchive(f, appPkg, textPairs, prot, elfScanner, canRewriteElf, sha, shouldCancel);
         if (DevkitCrossPkgRelocator.isCancelled(shouldCancel)) return false;
         if (zr.refusalKind != null) {
@@ -111,20 +103,17 @@ final class DevkitRelocArchive {
             return false;
         }
         if (zr.hits <= 0) return false;
-        stats.zipFiles++;
-        stats.modified.add(rel);
+        stats.zipFiles++; stats.modified.add(rel);
         if (zr.sha256AndLen != null) stats.modifiedHashes.put(rel, zr.sha256AndLen);
         if (zr.beforeSha256AndLen != null) stats.beforeDigests.put(rel, zr.beforeSha256AndLen);
         DevkitRelocVerify.recordFileEntry(stats, rel, "zip", zr.beforeSha256AndLen, zr.sha256AndLen);
         return true;
     }
 
-    static boolean relocateRegularEntry(
-        File usrDir, File f, String rel, String name, long fileSize, String appPkg,
-        DevkitNestedMirrorRelocator.MirrorSpec mirrorSpec, List<String[]> textPairs, List<String> prot,
-        DevkitByteScanner.PairScanner elfScanner, boolean aliasVerified, boolean mayElf, boolean wantElf, boolean wantText,
-        byte[] ioBuf, MessageDigest sha, BooleanSupplier shouldCancel, DevkitCrossPkgRelocator.RelocateStats stats
-    ) throws IOException {
+    static boolean relocateRegularEntry(File usrDir, File f, String rel, String name, long fileSize, String appPkg,
+            DevkitNestedMirrorRelocator.MirrorSpec mirrorSpec, List<String[]> textPairs, List<String> prot,
+            DevkitByteScanner.PairScanner elfScanner, boolean aliasVerified, boolean mayElf, boolean wantElf, boolean wantText,
+            byte[] ioBuf, MessageDigest sha, BooleanSupplier shouldCancel, DevkitCrossPkgRelocator.RelocateStats stats) throws IOException {
         try (InputStream in = new FileInputStream(f)) {
             int hdrLen = DevkitRelocIo.readFullyUpTo(in, ioBuf, 0, 4);
             if (DevkitByteScanner.isElfMagic(ioBuf, hdrLen)) {
@@ -189,105 +178,143 @@ final class DevkitRelocArchive {
         return false;
     }
 
-    static ZipRelocResult relocateZipArchive(
-        File zipFile, String appPkg, List<String[]> textPairs, List<String> protectedPrefixes,
-        DevkitByteScanner.PairScanner elfScanner, boolean elfRelocatable, MessageDigest sha, BooleanSupplier shouldCancel
-    ) throws IOException {
+    static ZipRelocResult relocateZipArchive(File zipFile, String appPkg, List<String[]> textPairs, List<String> protectedPrefixes,
+            DevkitByteScanner.PairScanner elfScanner, boolean elfRelocatable, MessageDigest sha, BooleanSupplier shouldCancel) throws IOException {
         if (zipFile == null || !zipFile.isFile() || DevkitCrossPkgRelocator.isCancelled(shouldCancel)) return ZIP_NO_HIT;
         long origLen = zipFile.length();
-        if (origLen < 22L || origLen > (64L << 20)) {
-            return origLen < 22L ? new ZipRelocResult(0, null, null, "zip_corrupt", "archive too short") : ZIP_NO_HIT;
-        }
+        if (origLen < 22L || origLen > (64L << 20)) return origLen < 22L ? new ZipRelocResult(0, null, null, "zip_corrupt", "archive too short") : ZIP_NO_HIT;
         byte[] hdr = new byte[8];
         try (InputStream hin = new FileInputStream(zipFile)) { DevkitRelocIo.readFullyUpTo(hin, hdr, 0, 8); }
-        int base = isZipLoc(hdr, 0) ? 0 : (hdr[0] == 'J' && hdr[1] == 'M' && isZipLoc(hdr, 4) ? 4 : -1);
+        boolean isJmod = zipFile.getName().toLowerCase(Locale.ROOT).endsWith(".jmod")
+            && hdr[0] == 'J' && hdr[1] == 'M' && hdr[2] == 1 && hdr[3] == 0;
+        if (isZipEocd(hdr, 0) || (isJmod && isZipEocd(hdr, 4))) return ZIP_NO_HIT;
+        int base = isZipLoc(hdr, 0) ? 0 : (isJmod && isZipLoc(hdr, 4) ? 4 : -1);
         if (base < 0) return new ZipRelocResult(0, null, null, "zip_corrupt", "missing ZIP/JMOD signature");
-
-        File tmpStrip = null;
+        File tmpStrip = null, tmpOut = null;
         try {
             File openFile = zipFile;
             if (base == 4) {
                 tmpStrip = new File(zipFile.getParentFile(), ".reloc-tmp-jmod-" + zipFile.getName() + "-" + System.nanoTime());
-                byte[] full = Files.readAllBytes(zipFile.toPath());
-                Files.write(tmpStrip.toPath(), Arrays.copyOfRange(full, 4, full.length));
+                try (FileInputStream in = new FileInputStream(zipFile); FileOutputStream out = new FileOutputStream(tmpStrip)) {
+                    byte[] skip = new byte[4];
+                    if (DevkitRelocIo.readFullyUpTo(in, skip, 0, 4) < 4) return new ZipRelocResult(0, null, null, "zip_corrupt", "truncated JMOD header");
+                    byte[] buf = new byte[65536];
+                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                }
                 openFile = tmpStrip;
             }
-            List<ZipEntry> entries = new ArrayList<>();
-            List<String> newNames = new ArrayList<>();
-            List<byte[]> newPayloads = new ArrayList<>();
             int totalHits = 0;
+            long totalUncompressed = 0L;
+            byte[][] bodyBox = new byte[1][];
+            String beforeDigest;
+            File parent = zipFile.getParentFile();
+            Set<PosixFilePermission> perms = null;
+            boolean execFallback = false;
             try (ZipFile zf = new ZipFile(openFile, StandardCharsets.UTF_8)) {
+                // 第一遍仅扫描命中、检重名并校验总解压上限，不把整包载荷堆进内存（防 ZIP 炸弹 OOM 与无命中浪费）
+                Set<String> seenOrig = new HashSet<>(), seenNew = new HashSet<>();
                 for (Enumeration<? extends ZipEntry> en = zf.entries(); en.hasMoreElements(); ) {
                     if (DevkitCrossPkgRelocator.isCancelled(shouldCancel)) return ZIP_NO_HIT;
                     ZipEntry e = en.nextElement();
                     int method = e.getMethod();
-                    if (method != ZipEntry.STORED && method != ZipEntry.DEFLATED) {
-                        return new ZipRelocResult(0, null, null, "zip_unsupported_method", "unsupported method=" + method);
-                    }
-                    byte[] data;
-                    try (InputStream ein = zf.getInputStream(e)) { data = readAllBytes(ein); }
+                    if (method != ZipEntry.STORED && method != ZipEntry.DEFLATED) return new ZipRelocResult(0, null, null, "zip_unsupported_method", "unsupported method=" + method);
                     String name = e.getName();
+                    if (!seenOrig.add(name)) return new ZipRelocResult(0, null, null, "zip_duplicate_entry", "duplicate entry: " + name);
                     String rewName = rewriteZipEntryName(name, textPairs, protectedPrefixes);
-                    if (rewName != null && !rewName.equals(name)) { name = rewName; totalHits++; }
-                    if (!e.isDirectory() && data.length > 0) {
-                        if (DevkitByteScanner.isElfMagic(data, data.length)) {
-                            if (elfRelocatable && elfScanner != null && elfScanner.count > 0) {
-                                totalHits += elfScanner.patchRegion(data, data.length, data.length, true, true);
-                            } else if (containsForeignDevkitBytes(data, data.length, appPkg)) {
-                                return new ZipRelocResult(0, null, null, "zip_elf_unrelocatable",
-                                    "embedded ELF cannot be relocated: " + e.getName());
-                            }
-                        } else if (!DevkitCrossPkgRelocator.isBinaryContent(data, data.length)
-                                && textPairs != null && DevkitByteScanner.DATA_PREFIX_SCANNER.containsAny(data, data.length)) {
-                            String text = new String(data, StandardCharsets.ISO_8859_1);
-                            String upd = DevkitCrossPkgRelocator.replaceIdempotentMulti(text, textPairs, protectedPrefixes);
-                            if (!upd.equals(text)) { data = upd.getBytes(StandardCharsets.ISO_8859_1); totalHits++; }
-                        }
-                    }
-                    entries.add(e);
-                    newNames.add(name);
-                    newPayloads.add(data);
+                    String finalName = (rewName != null && !rewName.equals(name)) ? rewName : name;
+                    if (!seenNew.add(finalName)) return new ZipRelocResult(0, null, null, "zip_duplicate_entry", "rewritten entry collision: " + finalName);
+                    if (!finalName.equals(name)) totalHits++;
+                    byte[] data;
+                    try (InputStream ein = zf.getInputStream(e)) { data = readBoundedBytes(ein, MAX_ZIP_UNCOMPRESSED_BYTES - totalUncompressed); }
+                    if (data == null) return new ZipRelocResult(0, null, null, "zip_too_large", "uncompressed size exceeds limit");
+                    totalUncompressed += data.length;
+                    int bodyHits = transformZipEntryBody(e, data, appPkg, textPairs, protectedPrefixes, elfScanner, elfRelocatable, null);
+                    if (bodyHits < 0) return new ZipRelocResult(0, null, null, "zip_elf_unrelocatable", "embedded ELF cannot be relocated: " + name);
+                    totalHits += bodyHits;
                 }
-            } catch (ZipException ze) {
+                if (totalHits == 0 || DevkitCrossPkgRelocator.isCancelled(shouldCancel)) return ZIP_NO_HIT;
+                // 第二遍仅在确实命中时流式重建到临时文件，关闭 ZipFile 与剥头临时件后再原子替换原件
+                beforeDigest = DevkitRelocIo.sha256File(zipFile, new byte[65536], sha) + " " + origLen;
+                tmpOut = new File(parent, ".reloc-tmp-zip-" + zipFile.getName() + "-" + System.nanoTime());
+                perms = DevkitRelocIo.readPosixPerms(zipFile.toPath());
+                execFallback = zipFile.canExecute();
+                try (FileOutputStream fos = new FileOutputStream(tmpOut)) {
+                    if (base == 4) fos.write(hdr, 0, 4);
+                    try (ZipOutputStream zos = new ZipOutputStream(fos, StandardCharsets.UTF_8)) {
+                        if (zf.getComment() != null) zos.setComment(zf.getComment());
+                        for (Enumeration<? extends ZipEntry> en = zf.entries(); en.hasMoreElements(); ) {
+                            if (DevkitCrossPkgRelocator.isCancelled(shouldCancel)) return ZIP_NO_HIT;
+                            ZipEntry orig = en.nextElement();
+                            byte[] payload;
+                            try (InputStream ein = zf.getInputStream(orig)) { payload = readBoundedBytes(ein, MAX_ZIP_UNCOMPRESSED_BYTES); }
+                            if (payload == null) return new ZipRelocResult(0, null, null, "zip_too_large", "uncompressed size exceeds limit");
+                            String name = orig.getName(), rewName = rewriteZipEntryName(name, textPairs, protectedPrefixes);
+                            if (rewName != null && !rewName.equals(name)) name = rewName;
+                            bodyBox[0] = payload;
+                            if (transformZipEntryBody(orig, payload, appPkg, textPairs, protectedPrefixes, elfScanner, elfRelocatable, bodyBox) < 0)
+                                return new ZipRelocResult(0, null, null, "zip_elf_unrelocatable", "embedded ELF cannot be relocated: " + orig.getName());
+                            payload = bodyBox[0];
+                            ZipEntry next = new ZipEntry(name);
+                            next.setMethod(orig.getMethod());
+                            if (orig.getLastModifiedTime() != null) next.setLastModifiedTime(orig.getLastModifiedTime());
+                            else if (orig.getTime() >= 0) next.setTime(orig.getTime());
+                            if (orig.getExtra() != null) next.setExtra(orig.getExtra());
+                            if (orig.getComment() != null) next.setComment(orig.getComment());
+                            if (orig.getMethod() == ZipEntry.STORED) {
+                                CRC32 crc = new CRC32(); crc.update(payload);
+                                next.setSize(payload.length); next.setCompressedSize(payload.length); next.setCrc(crc.getValue());
+                            }
+                            zos.putNextEntry(next);
+                            if (payload.length > 0) zos.write(payload);
+                            zos.closeEntry();
+                        }
+                        zos.finish(); zos.flush(); fos.flush(); fos.getFD().sync();
+                    }
+                }
+            } catch (ZipException | EOFException | IllegalArgumentException ze) {
                 return new ZipRelocResult(0, null, null, "zip_corrupt", "corrupt ZIP archive: " + ze.getMessage());
             }
-            if (totalHits == 0 || DevkitCrossPkgRelocator.isCancelled(shouldCancel)) return ZIP_NO_HIT;
-
-            String beforeDigest = DevkitRelocIo.sha256File(zipFile, new byte[65536], sha) + " " + origLen;
-            ByteArrayOutputStream baos = new ByteArrayOutputStream((int) origLen + 256);
-            if (base == 4) baos.write(hdr, 0, 4);
-            try (ZipOutputStream zos = new ZipOutputStream(baos, StandardCharsets.UTF_8)) {
-                for (int i = 0; i < entries.size(); i++) {
-                    ZipEntry orig = entries.get(i);
-                    byte[] payload = newPayloads.get(i);
-                    ZipEntry next = new ZipEntry(newNames.get(i));
-                    next.setMethod(orig.getMethod());
-                    if (orig.getTime() >= 0) next.setTime(orig.getTime());
-                    if (orig.getExtra() != null) next.setExtra(orig.getExtra());
-                    if (orig.getComment() != null) next.setComment(orig.getComment());
-                    if (orig.getMethod() == ZipEntry.STORED) {
-                        CRC32 crc = new CRC32();
-                        crc.update(payload);
-                        next.setSize(payload.length);
-                        next.setCompressedSize(payload.length);
-                        next.setCrc(crc.getValue());
-                    }
-                    zos.putNextEntry(next);
-                    if (payload.length > 0) zos.write(payload);
-                    zos.closeEntry();
-                }
-            }
-            byte[] rebuilt = baos.toByteArray();
-            DevkitRelocIo.writeAtomicPreserveMode(zipFile, rebuilt, 0, rebuilt.length);
-            return new ZipRelocResult(
-                totalHits, DevkitRelocIo.sha256Hex(sha, rebuilt, 0, rebuilt.length) + " " + rebuilt.length, beforeDigest, null, null);
+            DevkitRelocIo.deleteQuietly(tmpStrip);
+            tmpStrip = null;
+            DevkitRelocIo.applyPosixPerms(tmpOut, perms, execFallback);
+            Files.move(tmpOut.toPath(), zipFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            tmpOut = null;
+            DevkitRelocIo.fsyncDir(parent);
+            return new ZipRelocResult(totalHits, DevkitRelocIo.sha256File(zipFile, new byte[65536], sha) + " " + zipFile.length(), beforeDigest, null, null);
         } finally {
+            DevkitRelocIo.deleteQuietly(tmpOut);
             DevkitRelocIo.deleteQuietly(tmpStrip);
         }
+    }
+    private static int transformZipEntryBody(ZipEntry e, byte[] data, String appPkg, List<String[]> textPairs, List<String> protectedPrefixes,
+            DevkitByteScanner.PairScanner elfScanner, boolean elfRelocatable, byte[][] outBox) {
+        if (e.isDirectory() || data.length == 0) return 0;
+        if (DevkitByteScanner.isElfMagic(data, data.length)) {
+            if (elfRelocatable && elfScanner != null && elfScanner.count > 0) return elfScanner.patchRegion(data, data.length, data.length, true, true);
+            return containsForeignDevkitBytes(data, data.length, appPkg) ? -1 : 0;
+        }
+        if (!DevkitCrossPkgRelocator.isBinaryContent(data, data.length) && textPairs != null && DevkitByteScanner.DATA_PREFIX_SCANNER.containsAny(data, data.length)) {
+            String text = new String(data, StandardCharsets.ISO_8859_1);
+            String upd = DevkitCrossPkgRelocator.replaceIdempotentMulti(text, textPairs, protectedPrefixes);
+            if (!upd.equals(text)) { if (outBox != null) outBox[0] = upd.getBytes(StandardCharsets.ISO_8859_1); return 1; }
+        }
+        return 0;
+    }
+    private static byte[] readBoundedBytes(InputStream in, long maxBytes) throws IOException {
+        if (maxBytes < 0L) return null;
+        ByteArrayOutputStream out = new ByteArrayOutputStream(4096);
+        byte[] buf = new byte[8192];
+        long total = 0L;
+        for (int n; (n = in.read(buf)) > 0; ) { if ((total += n) > maxBytes) return null; out.write(buf, 0, n); }
+        return out.toByteArray();
     }
 
     private static boolean isZipLoc(byte[] b, int off) {
         return b[off] == 0x50 && b[off + 1] == 0x4b && b[off + 2] == 0x03 && b[off + 3] == 0x04;
+    }
+
+    private static boolean isZipEocd(byte[] b, int off) {
+        return b[off] == 0x50 && b[off + 1] == 0x4b && b[off + 2] == 0x05 && b[off + 3] == 0x06;
     }
 
     private static String rewriteZipEntryName(String name, List<String[]> textPairs, List<String> protectedPrefixes) {
@@ -297,22 +324,11 @@ final class DevkitRelocArchive {
         return rew != null && rew.startsWith("/") ? rew.substring(1) : rew;
     }
 
-    private static byte[] readAllBytes(InputStream in) throws IOException {
-        try (InputStream src = in) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream(4096);
-            byte[] buf = new byte[8192];
-            for (int n; (n = src.read(buf)) > 0; ) out.write(buf, 0, n);
-            return out.toByteArray();
-        }
-    }
-
     static boolean containsForeignDevkitBytes(byte[] buf, int len, String appPkg) {
         if (!DevkitByteScanner.DATA_PREFIX_SCANNER.containsAny(buf, len)) return false;
         String s = new String(buf, 0, len, StandardCharsets.ISO_8859_1);
         for (String fp : DevkitCrossPkgRelocator.FOREIGN_DEVKIT_PKGS) {
-            if (!fp.equals(appPkg) && (s.contains("/data/data/" + fp + "/files/") || s.contains("/data/user/0/" + fp + "/files/"))) {
-                return true;
-            }
+            if (!fp.equals(appPkg) && (s.contains("/data/data/" + fp + "/files/") || s.contains("/data/user/0/" + fp + "/files/"))) return true;
         }
         return false;
     }
@@ -340,9 +356,7 @@ final class DevkitRelocArchive {
         catch (IOException ignored) { /* 碰撞目标为非空目录，保留双方并上报冲突 */ return false; }
     }
 
-    static int mergeMoveDirNoSymlinkRename(
-        File srcDir, File dstDir, List<String[]> textPairs, List<String> protectedPrefixes, MoveContext ctx
-    ) throws IOException {
+    static int mergeMoveDirNoSymlinkRename(File srcDir, File dstDir, List<String[]> textPairs, List<String> protectedPrefixes, MoveContext ctx) throws IOException {
         Path sp = srcDir.toPath().toAbsolutePath().normalize();
         Path dp = dstDir.toPath().toAbsolutePath().normalize();
         if (sp.equals(dp) || dp.startsWith(sp) || sp.startsWith(dp) || !DevkitRelocIo.isRealDir(srcDir)) return 0;
@@ -382,9 +396,7 @@ final class DevkitRelocArchive {
         return moved;
     }
 
-    private static int mergeMoveSymlink(
-        File src, Path sp, File dst, Path dp, List<String[]> textPairs, List<String> protectedPrefixes, MoveContext ctx
-    ) throws IOException {
+    private static int mergeMoveSymlink(File src, Path sp, File dst, Path dp, List<String[]> textPairs, List<String> protectedPrefixes, MoveContext ctx) throws IOException {
         String oldLt = Files.readSymbolicLink(sp).toString();
         String rew = textPairs != null ? DevkitCrossPkgRelocator.rewriteForeignPath(oldLt, textPairs, protectedPrefixes) : null;
         String newLt = rew != null ? rew : oldLt;
@@ -411,9 +423,7 @@ final class DevkitRelocArchive {
         return 1;
     }
 
-    private static int mergeMoveRegularFile(
-        File src, Path sp, File dst, Path dp, MessageDigest sha, byte[] hashBuf, MoveContext ctx
-    ) throws IOException {
+    private static int mergeMoveRegularFile(File src, Path sp, File dst, Path dp, MessageDigest sha, byte[] hashBuf, MoveContext ctx) throws IOException {
         String rel = ctx != null ? ctx.relOf(dst) : dst.getName();
         if (!Files.exists(dp, LinkOption.NOFOLLOW_LINKS)) {
             String d = DevkitRelocIo.copyAndVerifyFile(src, dst, sha);
@@ -477,9 +487,7 @@ final class DevkitRelocArchive {
                 && (cn.equals(stem + ".pyc") || cn.equals(stem + ".pyo") || cn.startsWith(stem + "."))) {
                 Path cp = cf.toPath();
                 try {
-                    if (Files.isRegularFile(cp, LinkOption.NOFOLLOW_LINKS) && cp.toRealPath().startsWith(pcReal)) {
-                        Files.deleteIfExists(cp);
-                    }
+                    if (Files.isRegularFile(cp, LinkOption.NOFOLLOW_LINKS) && cp.toRealPath().startsWith(pcReal)) Files.deleteIfExists(cp);
                 } catch (IOException ignored) { /* 清理 __pycache__ 陈旧字节码失败可忽略 */ }
             }
         }
@@ -494,9 +502,8 @@ final class DevkitRelocArchive {
         String cn = pycFile.getName();
         int dot = cn.indexOf('.');
         if (dot <= 0 || !new File(srcDir, cn.substring(0, dot) + ".py").isFile()) return false;
-        try {
-            return fileContainsForeignDevkitBytes(pycFile, appPkg) && Files.deleteIfExists(pycFile.toPath());
-        } catch (IOException ignored) { /* 读删陈旧 pyc 失败不阻塞主流程 */ return false; }
+        try { return fileContainsForeignDevkitBytes(pycFile, appPkg) && Files.deleteIfExists(pycFile.toPath()); }
+        catch (IOException ignored) { /* 读删陈旧 pyc 失败不阻塞主流程 */ return false; }
     }
 
     private static List<Map<String, Object>> copyTxEntries(Map<String, Object> tx) {
@@ -573,9 +580,7 @@ final class DevkitRelocArchive {
             }
             merged = new ArrayList<>(prevEntries.size() + stats.entries.size());
             merged.addAll(prevEntries); merged.addAll(stats.entries);
-            if (!stats.entries.isEmpty()) {
-                DevkitRelocVerify.persistTransactionState(usrDir, plan, "healing", prevRev, merged, stats, null);
-            }
+            if (!stats.entries.isEmpty()) DevkitRelocVerify.persistTransactionState(usrDir, plan, "healing", prevRev, merged, stats, null);
             if (recoveringHeal || !stats.modified.isEmpty()) {
                 List<Map<String, Object>> baselineConflicts = new ArrayList<>();
                 boolean rebased = DevkitRelocVerify.rebaseAllManifests(usrDir, resolvedHome, appPkg, stats.modified, stats.modifiedHashes,
@@ -586,8 +591,7 @@ final class DevkitRelocArchive {
             }
         }
         boolean failed = stats.hasConflictsOrRefusals();
-        DevkitRelocVerify.persistTransactionState(
-            usrDir, plan, failed ? "failed" : "committed", failed ? prevRev : DevkitCrossPkgRelocator.ALGORITHM_REV, merged, stats, null);
+        DevkitRelocVerify.persistTransactionState(usrDir, plan, failed ? "failed" : "committed", failed ? prevRev : DevkitCrossPkgRelocator.ALGORITHM_REV, merged, stats, null);
         if (!failed) Files.deleteIfExists(pending.toPath());
         return !failed;
     }

@@ -46,8 +46,13 @@ public final class NativeExtClient {
     public record OpResult(boolean ok, String message, boolean conflict, String currentRevision) {
         public OpResult(boolean ok, String message) { this(ok, message, false, ""); }
     }
-    public record ModulesResult(boolean ok, ExtCoreModels.ModulesResponse data, ExtCoreModels.ExtOffState off, String error) {}
-    public record ComponentsResult(boolean ok, ExtCoreModels.ComponentsResponse data, ExtCoreModels.ExtOffState off, String error) {}
+    public record ExtOffFetchResult(boolean ok, ExtCoreModels.ExtOffState state, String error) {}
+    public record ModulesResult(boolean ok, ExtCoreModels.ModulesResponse data, ExtCoreModels.ExtOffState off, String error, boolean offOk, String offError) {
+        public ModulesResult(boolean ok, ExtCoreModels.ModulesResponse data, ExtCoreModels.ExtOffState off, String error) { this(ok, data, off, error, true, ""); }
+    }
+    public record ComponentsResult(boolean ok, ExtCoreModels.ComponentsResponse data, ExtCoreModels.ExtOffState off, String error, boolean offOk, String offError) {
+        public ComponentsResult(boolean ok, ExtCoreModels.ComponentsResponse data, ExtCoreModels.ExtOffState off, String error) { this(ok, data, off, error, true, ""); }
+    }
     public record CompRemoveResult(boolean ok, ExtCoreModels.PurgeInfo purgeInfo, String error) {}
     public record GhAuthResult(boolean ok, ExtCoreModels.GhAuthState state, String error) {}
     public record PluginsResult(boolean ok, List<ExtCoreModels.PluginItem> items, String error) {}
@@ -58,7 +63,9 @@ public final class NativeExtClient {
     public record McpListResult(boolean ok, List<ExtManageModels.McpItem> items, String error, String revision) {
         public McpListResult(boolean ok, List<ExtManageModels.McpItem> items, String error) { this(ok, items, error, ""); }
     }
-    public record McpDetailResult(boolean ok, ExtManageModels.McpDetail detail, String error) {}
+    public record McpDetailResult(boolean ok, ExtManageModels.McpDetail detail, String error, boolean notFound) {
+        public McpDetailResult(boolean ok, ExtManageModels.McpDetail detail, String error) { this(ok, detail, error, false); }
+    }
     public record CommandsResult(boolean ok, ExtManageModels.CommandsResponse data, String error) {}
     public record CmdSaveResult(boolean ok, String name, String error) {}
 
@@ -66,59 +73,54 @@ public final class NativeExtClient {
 
     // ── 工具包模块 & 停用名单 ─────────────────────────────────────────────
 
-    public static ExtCoreModels.ExtOffState fetchExtOff(Context ctx) {
+    public static ExtOffFetchResult fetchExtOffStrict(Context ctx) {
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(ctx, "/api/ext/off", 8000);
-        if (!res.ok()) return ExtCoreModels.ExtOffState.EMPTY;
-        try { return ExtCoreModels.parseExtOff(res.body()); }
-        catch (Exception e) { Log.w(TAG, "解析 /api/ext/off 失败", e); return ExtCoreModels.ExtOffState.EMPTY; }
+        if (!res.ok()) return new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, safeErr(res.error()));
+        try { return new ExtOffFetchResult(true, ExtCoreModels.parseExtOff(res.body()), ""); }
+        catch (Exception e) { Log.w(TAG, "解析 /api/ext/off 失败", e); return new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, safeErr(e.getMessage())); }
     }
+
+    public static ExtCoreModels.ExtOffState fetchExtOff(Context ctx) { return fetchExtOffStrict(ctx).state(); }
 
     public static OpResult toggleExtOff(Context ctx, String kind, String id, boolean on) {
-        DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
-            ctx, "/api/ext/off", Map.of("kind", kind, "id", id, "on", on), TIMEOUT_STD_MS);
-        return parseOp(res);
+        return parseOp(DevBridgeClient.postJsonWithAutoRefresh(ctx, "/api/ext/off", Map.of("kind", kind, "id", id, "on", on), TIMEOUT_STD_MS));
     }
 
-    public static ModulesResult fetchModules(Context ctx) {
-        return fetchModulesWith(() -> DevBridgeClient.getJsonWithAutoRefresh(ctx, "/api/devkit/modules", TIMEOUT_STD_MS), () -> fetchExtOff(ctx), null);
-    }
-
+    public static ModulesResult fetchModules(Context ctx) { return fetchModulesStrict(() -> DevBridgeClient.getJsonWithAutoRefresh(ctx, "/api/devkit/modules", TIMEOUT_STD_MS), () -> fetchExtOffStrict(ctx), null); }
     static ModulesResult fetchModulesWith(Supplier<DevBridgeClient.FetchResult> modsCall, Supplier<ExtCoreModels.ExtOffState> offCall, ExecutorService exec) {
-        var pair = ParallelNet.pair(exec, modsCall, () -> new DevBridgeClient.FetchResult(false, 0, "", "", "?"), offCall, () -> ExtCoreModels.ExtOffState.EMPTY);
-        DevBridgeClient.FetchResult res = pair.first();
-        if (!res.ok()) return new ModulesResult(false, null, ExtCoreModels.ExtOffState.EMPTY, safeErr(res.error()));
-        ExtCoreModels.ExtOffState off = pair.second() == null ? ExtCoreModels.ExtOffState.EMPTY : pair.second();
-        try { return new ModulesResult(true, ExtCoreModels.parseModules(res.body()), off, ""); }
-        catch (Exception e) { return new ModulesResult(false, null, off, safeErr(e.getMessage())); }
+        return fetchModulesStrict(modsCall, () -> wrapOffState(offCall.get()), exec);
     }
-
+    static ModulesResult fetchModulesStrict(Supplier<DevBridgeClient.FetchResult> modsCall, Supplier<ExtOffFetchResult> offCall, ExecutorService exec) {
+        var pair = ParallelNet.pair(exec, modsCall, () -> new DevBridgeClient.FetchResult(false, 0, "", "", "?"), offCall, () -> new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, "?"));
+        DevBridgeClient.FetchResult res = pair.first();
+        ExtOffFetchResult offRes = pair.second() == null ? new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, "?") : pair.second();
+        if (!res.ok()) return new ModulesResult(false, null, ExtCoreModels.ExtOffState.EMPTY, safeErr(res.error()), false, offRes.error());
+        try { return new ModulesResult(true, ExtCoreModels.parseModules(res.body()), offRes.state(), "", offRes.ok(), offRes.error()); }
+        catch (Exception e) { return new ModulesResult(false, null, ExtCoreModels.ExtOffState.EMPTY, safeErr(e.getMessage()), false, offRes.error()); }
+    }
     public static OpResult moduleAction(Context ctx, String action, String id) {
-        if (!"install".equals(action) && !"cancel".equals(action) && !"remove".equals(action)) {
-            return new OpResult(false, "invalid action");
-        }
-        int timeout = "remove".equals(action) ? TIMEOUT_HEAVY_MS : 30_000;
-        DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
-            ctx, "/api/devkit/modules/" + action, Map.of("id", id == null ? "" : id), timeout);
-        return parseOp(res);
+        if (!"install".equals(action) && !"cancel".equals(action) && !"remove".equals(action)) return new OpResult(false, "invalid action");
+        return parseOp(DevBridgeClient.postJsonWithAutoRefresh(ctx, "/api/devkit/modules/" + action, Map.of("id", id == null ? "" : id), "remove".equals(action) ? TIMEOUT_HEAVY_MS : 30_000));
     }
 
     // ── 可选组件 ──────────────────────────────────────────────────────────
-
     /** refreshParam: 0=缓存/轮询, 1=强制检查更新(?refresh=1), >1=首开最大缓存秒数(?refresh=60)。 */
     public static ComponentsResult fetchComponents(Context ctx, int refreshParam) {
         String path = refreshParam > 0 ? ("/api/components?refresh=" + refreshParam) : "/api/components";
-        int timeout = refreshParam == 1 ? 35_000 : TIMEOUT_STD_MS;
-        return fetchComponentsWith(() -> DevBridgeClient.getJsonWithAutoRefresh(ctx, path, timeout), () -> fetchExtOff(ctx), null);
+        return fetchComponentsStrict(() -> DevBridgeClient.getJsonWithAutoRefresh(ctx, path, refreshParam == 1 ? 35_000 : TIMEOUT_STD_MS), () -> fetchExtOffStrict(ctx), null);
     }
-
     static ComponentsResult fetchComponentsWith(Supplier<DevBridgeClient.FetchResult> compCall, Supplier<ExtCoreModels.ExtOffState> offCall, ExecutorService exec) {
-        var pair = ParallelNet.pair(exec, compCall, () -> new DevBridgeClient.FetchResult(false, 0, "", "", "?"), offCall, () -> ExtCoreModels.ExtOffState.EMPTY);
-        DevBridgeClient.FetchResult res = pair.first();
-        if (!res.ok()) return new ComponentsResult(false, null, ExtCoreModels.ExtOffState.EMPTY, safeErr(res.error()));
-        ExtCoreModels.ExtOffState off = pair.second() == null ? ExtCoreModels.ExtOffState.EMPTY : pair.second();
-        try { return new ComponentsResult(true, ExtCoreModels.parseComponents(res.body()), off, ""); }
-        catch (Exception e) { return new ComponentsResult(false, null, off, safeErr(e.getMessage())); }
+        return fetchComponentsStrict(compCall, () -> wrapOffState(offCall.get()), exec);
     }
+    static ComponentsResult fetchComponentsStrict(Supplier<DevBridgeClient.FetchResult> compCall, Supplier<ExtOffFetchResult> offCall, ExecutorService exec) {
+        var pair = ParallelNet.pair(exec, compCall, () -> new DevBridgeClient.FetchResult(false, 0, "", "", "?"), offCall, () -> new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, "?"));
+        DevBridgeClient.FetchResult res = pair.first();
+        ExtOffFetchResult offRes = pair.second() == null ? new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, "?") : pair.second();
+        if (!res.ok()) return new ComponentsResult(false, null, ExtCoreModels.ExtOffState.EMPTY, safeErr(res.error()), false, offRes.error());
+        try { return new ComponentsResult(true, ExtCoreModels.parseComponents(res.body()), offRes.state(), "", offRes.ok(), offRes.error()); }
+        catch (Exception e) { return new ComponentsResult(false, null, ExtCoreModels.ExtOffState.EMPTY, safeErr(e.getMessage()), false, offRes.error()); }
+    }
+    private static ExtOffFetchResult wrapOffState(ExtCoreModels.ExtOffState s) { return s == null ? new ExtOffFetchResult(false, ExtCoreModels.ExtOffState.EMPTY, "?") : new ExtOffFetchResult(true, s, ""); }
 
     public static OpResult componentAction(Context ctx, String action, String id) {
         if (!"install".equals(action) && !"cancel".equals(action)) return new OpResult(false, "invalid action");
@@ -302,9 +304,9 @@ public final class NativeExtClient {
         } catch (DevBridgeClient.ResponseTooLargeException e) {
             return new SkillImportOutcome(false, fileName, List.of(), List.of(), safeErr(e.getMessage()));
         } catch (SocketTimeoutException e) {
-            return new SkillImportOutcome(false, fileName, List.of(), List.of(), e.getMessage() == null ? "连接网关超时" : e.getMessage());
+            return new SkillImportOutcome(false, fileName, List.of(), List.of(), e.getMessage() == null ? DevBridgeClient.errTimeout() : e.getMessage());
         } catch (IOException e) {
-            String msg = (dispatched && sent == total) ? "请求可能已执行但读取回执失败，请刷新确认" : safeErr(e.getMessage());
+            String msg = (dispatched && sent == total) ? DevBridgeClient.errUncertainOutcome() : safeErr(e.getMessage());
             return new SkillImportOutcome(false, fileName, List.of(), List.of(), msg);
         } catch (Exception e) {
             return new SkillImportOutcome(false, fileName, List.of(), List.of(), safeErr(e.getMessage()));
@@ -326,11 +328,11 @@ public final class NativeExtClient {
     public static McpDetailResult fetchMcpDetail(Context ctx, String name) {
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
             ctx, "/api/ext/mcp/get?name=" + Uri.encode(name == null ? "" : name), TIMEOUT_STD_MS);
-        if (!res.ok()) return new McpDetailResult(false, null, safeErr(res.error()));
+        if (!res.ok()) return new McpDetailResult(false, null, safeErr(res.error()), res.statusCode() == 404);
         try {
             ExtManageModels.McpDetail d = ExtManageModels.parseMcpDetail(res.body());
-            return d.ok() ? new McpDetailResult(true, d, "") : new McpDetailResult(false, null, safeErr(d.message()));
-        } catch (Exception e) { return new McpDetailResult(false, null, safeErr(e.getMessage())); }
+            return d.ok() ? new McpDetailResult(true, d, "", false) : new McpDetailResult(false, null, safeErr(d.message()), d.notFound());
+        } catch (Exception e) { return new McpDetailResult(false, null, safeErr(e.getMessage()), false); }
     }
     public static OpResult addMcp(Context ctx, Map<String, Object> payload) {
         return parseOp(DevBridgeClient.postJsonWithAutoRefresh(ctx, "/api/ext/mcp/add", payload, TIMEOUT_MCP_OP_MS));
@@ -395,7 +397,6 @@ public final class NativeExtClient {
         String msg = MiniJson.str(m, "message", MiniJson.str(m, "error", ""));
         return !msg.isEmpty() ? msg : safeErr(fallback);
     }
-
     private static String extractBodyError(String body, int code) {
         if (body != null && !body.isEmpty()) {
             try {
@@ -406,26 +407,17 @@ public final class NativeExtClient {
         }
         return "HTTP " + code;
     }
-
     private static String safeErr(String err) { return (err == null || err.isEmpty()) ? NativeHostBridge.t("失败") : err; }
-
     private static String queryDisplayName(Context ctx, Uri uri) {
         if (ctx != null && uri != null && "content".equalsIgnoreCase(uri.getScheme())) {
             try (Cursor c = ctx.getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-                if (c != null && c.moveToFirst() && !c.isNull(0)) {
-                    String s = c.getString(0);
-                    if (s != null && !s.isBlank()) return s;
-                }
+                if (c != null && c.moveToFirst() && !c.isNull(0)) { String s = c.getString(0); if (s != null && !s.isBlank()) return s; }
             } catch (Exception ignored) { /* Provider 不支持 DISPLAY_NAME 时回落路径末段 */ }
         }
         String seg = uri == null ? null : uri.getLastPathSegment();
-        if (seg != null && !seg.isBlank()) {
-            int slash = seg.lastIndexOf('/');
-            return slash >= 0 && slash + 1 < seg.length() ? seg.substring(slash + 1) : seg;
-        }
+        if (seg != null && !seg.isBlank()) { int slash = seg.lastIndexOf('/'); return slash >= 0 && slash + 1 < seg.length() ? seg.substring(slash + 1) : seg; }
         return "skill.zip";
     }
-
     private static long querySize(Context ctx, Uri uri) {
         if (ctx == null || uri == null) return -1L;
         if ("file".equalsIgnoreCase(uri.getScheme()) && uri.getPath() != null) return new File(uri.getPath()).length();
@@ -434,7 +426,6 @@ public final class NativeExtClient {
         } catch (Exception ignored) { /* Provider 不支持 SIZE 列时由流式读取阶段限额 */ }
         return -1L;
     }
-
     private static String hexLower(byte[] b) {
         StringBuilder sb = new StringBuilder(b.length * 2);
         for (byte x : b) sb.append(String.format(Locale.ROOT, "%02x", x & 0xff));

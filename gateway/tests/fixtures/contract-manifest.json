@@ -30,7 +30,6 @@
       "chat_idem",
       "provider_models",
       "auto_compact",
-      "sched_fx",
       "provider_key_form",
       "settings_envelope",
       "exec_mode"
@@ -507,30 +506,6 @@
       "consumerRequired": true
     },
     {
-      "id": "pt-26-sched",
-      "version": 1,
-      "domain": "stream_events",
-      "category": "passthrough_direct",
-      "sourceFile": "native-event-disposition.json",
-      "sourceKey": "pt-26-sched",
-      "methodOrType": "SSE sched",
-      "compatReason": "Notifies schedule page of task state transitions.",
-      "providerRequired": true,
-      "consumerRequired": true
-    },
-    {
-      "id": "pt-27-sched_note",
-      "version": 1,
-      "domain": "stream_events",
-      "category": "passthrough_direct",
-      "sourceFile": "native-event-disposition.json",
-      "sourceKey": "pt-27-sched_note",
-      "methodOrType": "SSE sched_note",
-      "compatReason": "Delivers schedule run firing notifications with id/op alias support.",
-      "providerRequired": true,
-      "consumerRequired": true
-    },
-    {
       "id": "pt-28-caps_updated",
       "version": 1,
       "domain": "stream_events",
@@ -719,18 +694,6 @@
       "sourceKey": "set-03-unknown-context-window",
       "methodOrType": "POST /api/settings",
       "compatReason": "Unknown context window hides slider while keeping exact input/clear and [100k, 1M] clamping aligned.",
-      "providerRequired": true,
-      "consumerRequired": true
-    },
-    {
-      "id": "set-04-sched-fx-null",
-      "version": 1,
-      "domain": "settings",
-      "category": "sched_fx",
-      "sourceFile": "settings-projects-vectors.json",
-      "sourceKey": "set-04-sched-fx-null",
-      "methodOrType": "GET /api/sched",
-      "compatReason": "Agy-only mode returns fx:null without external fetch; Android decodes fxRate=0.0 cleanly.",
       "providerRequired": true,
       "consumerRequired": true
     },

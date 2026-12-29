@@ -20,6 +20,7 @@ import ha.chi.neo.ui.model.CodexEffortResolver;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -151,7 +152,7 @@ final class ComposerModelSheet {
             levels.addAll(availEff);
             for (String lv : levels) {
                 TextView btn = ComposerModelRowFactory.makeSegmentBtn(
-                    ctx, theme, lv.isEmpty() ? NativeTheme.t("默认") : lv, lv.equals(selEff[0]));
+                    ctx, theme, lv.isEmpty() ? UiCopy.defaultLabel() : lv, lv.equals(selEff[0]));
                 btn.setOnClickListener(v -> {
                     String effective = resolveCodexEffort(ctx, theme, lv, activeSlug, availEff);
                     selEff[0] = effective;
@@ -303,7 +304,7 @@ final class ComposerModelSheet {
                 String defMeta = cat.defaultModel().isEmpty()
                     ? (NativeTheme.isCodex() ? NativeTheme.t("（默认，由 Codex 决定）") : NativeTheme.t("（默认，由 Antigravity 决定）"))
                     : NativeTheme.f("（默认：{0}）", cat.defaultModel());
-                listBox.addView(makeModelRow(ctx, theme, wide, NativeTheme.t("默认"), defMeta, false, curId.isEmpty() && sameProv, () -> {
+                listBox.addView(makeModelRow(ctx, theme, wide, UiCopy.defaultLabel(), defMeta, false, curId.isEmpty() && sameProv, () -> {
                     dismiss(alive, dismissRef);
                     if (cb != null) cb.onSelectSessionModel(snapProv, "", null, false);
                 }));

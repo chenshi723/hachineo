@@ -24,15 +24,18 @@ import java.util.function.IntConsumer;
  */
 public final class ChatJumpHighlight {
     public static final int MAX_WAIT_ATTEMPTS = 8;
+    public static final int MAX_PENDING_COMMIT_WAITS = 120;
 
     public record RestoreDecision(boolean clearedNow, boolean shouldRestoreForeground, Object restoredForeground) {
         public static final RestoreDecision NONE = new RestoreDecision(false, false, null);
     }
 
-    /** 纯 JVM 可测高亮生命周期状态机（覆盖等待定位、脱离复用保护、重复取消幂等）。 */
+    /** 纯 JVM 可测高亮生命周期状态机（覆盖等待定位、在途提交等待、脱离复用保护、重复取消幂等）。 */
     public static final class HighlightSession {
         private boolean cleared;
-        private int waitAttempts;
+        private int blockWaitAttempts;
+        private int attachWaitAttempts;
+        private int pendingCommitWaits;
         private Object targetToken;
         private Object prevForeground;
         private Object overlayToken;
@@ -42,7 +45,17 @@ public final class ChatJumpHighlight {
 
         public boolean shouldRetryBlockWait(int blockIndex, int blockCount, boolean destroyed) {
             if (cleared || destroyed || blockIndex < 0 || blockIndex < blockCount) return false;
-            return ++waitAttempts <= MAX_WAIT_ATTEMPTS;
+            return ++blockWaitAttempts <= MAX_WAIT_ATTEMPTS;
+        }
+
+        public boolean shouldWaitForPendingCommit(boolean destroyed) {
+            if (cleared || destroyed) return false;
+            return ++pendingCommitWaits <= MAX_PENDING_COMMIT_WAITS;
+        }
+
+        public boolean shouldRetryHighlightAttach(boolean destroyed) {
+            if (cleared || destroyed) return false;
+            return ++attachWaitAttempts <= MAX_WAIT_ATTEMPTS;
         }
 
         public boolean beginHighlight(Object target, Object savedForeground, Object overlay) {
@@ -78,12 +91,45 @@ public final class ChatJumpHighlight {
 
     private ChatJumpHighlight() {}
 
+    /** 纯 JVM 可测：优先按稳定 blockId 解析当前索引（抵御聚类/翻旧页偏移）；非空稳定 ID 未命中或提交在途时绝不盲退旧下标。 */
+    public static int resolveTargetBlockIndex(
+        int fallbackIndex, String targetBlockId, int foundById, int blockCount, boolean hasPendingCommit
+    ) {
+        if (targetBlockId != null && !targetBlockId.isEmpty()) {
+            return (foundById >= 0 && foundById < blockCount) ? foundById : -1;
+        }
+        if (hasPendingCommit) return -1;
+        return (fallbackIndex >= 0 && fallbackIndex < blockCount) ? fallbackIndex : -1;
+    }
+
+    /** 纯 JVM 可测：仅当未取消、尚未提示、无在途提交且目标 ViewHolder 已挂载时才允许弹出“已定位”提示（R3-M02）。 */
+    public static boolean shouldFireLandedNotice(
+        boolean cleared, boolean alreadyNotified, boolean pendingCommit, boolean targetAttached
+    ) {
+        return !cleared && !alreadyNotified && !pendingCommit && targetAttached;
+    }
+
     public static Runnable scrollAndHighlightBlock(
         RecyclerView rv, ChatAdapter adapter, NativeTheme theme, int blockIndex,
         IntConsumer scrollToBlock, BooleanSupplier isDestroyed, Runnable prevCleanup
     ) {
+        return scrollAndHighlightBlock(rv, adapter, theme, blockIndex, "", scrollToBlock, isDestroyed, prevCleanup, null);
+    }
+
+    public static Runnable scrollAndHighlightBlock(
+        RecyclerView rv, ChatAdapter adapter, NativeTheme theme, int blockIndex, String targetBlockId,
+        IntConsumer scrollToBlock, BooleanSupplier isDestroyed, Runnable prevCleanup
+    ) {
+        return scrollAndHighlightBlock(rv, adapter, theme, blockIndex, targetBlockId, scrollToBlock, isDestroyed, prevCleanup, null);
+    }
+
+    public static Runnable scrollAndHighlightBlock(
+        RecyclerView rv, ChatAdapter adapter, NativeTheme theme, int blockIndex, String targetBlockId,
+        IntConsumer scrollToBlock, BooleanSupplier isDestroyed, Runnable prevCleanup, Runnable onLanded
+    ) {
         if (prevCleanup != null) prevCleanup.run();
         if (rv == null || adapter == null || theme == null || blockIndex < 0) return null;
+        final String stableId = targetBlockId == null ? "" : targetBlockId;
 
         final HighlightSession session = new HighlightSession();
         final View[] highlightedView = new View[1];
@@ -91,9 +137,18 @@ public final class ChatJumpHighlight {
             new RecyclerView.OnChildAttachStateChangeListener[1];
         final ValueAnimator[] animRef = new ValueAnimator[1];
         final Runnable[] pendingTask = new Runnable[1];
+        final Runnable[] commitListenerRef = new Runnable[1];
+        final boolean[] landedNotified = { false };
+
+        Runnable detachCommitListener = () -> {
+            Runnable cl = commitListenerRef[0];
+            commitListenerRef[0] = null;
+            if (cl != null) adapter.removeOnListCommittedListener(cl);
+        };
 
         Runnable clear = () -> {
             if (session.isCleared()) return;
+            detachCommitListener.run();
             if (pendingTask[0] != null) {
                 rv.removeCallbacks(pendingTask[0]);
                 pendingTask[0] = null;
@@ -115,57 +170,143 @@ public final class ChatJumpHighlight {
             }
         };
 
+        commitListenerRef[0] = () -> {
+            if (session.isCleared() || isDestroyed.getAsBoolean()) {
+                clear.run();
+                return;
+            }
+            Runnable task = pendingTask[0];
+            if (task != null) {
+                rv.removeCallbacks(task);
+                rv.post(task);
+            }
+        };
+        adapter.addOnListCommittedListener(commitListenerRef[0]);
+
         pendingTask[0] = new Runnable() {
             @Override public void run() {
-                if (session.isCleared() || isDestroyed.getAsBoolean()) return;
+                if (session.isCleared() || isDestroyed.getAsBoolean()) {
+                    clear.run();
+                    return;
+                }
                 int blockCount = adapter.getBlockCount();
-                if (blockIndex >= blockCount) {
-                    if (session.shouldRetryBlockWait(blockIndex, blockCount, isDestroyed.getAsBoolean())) {
+                boolean pendingCommit = adapter.hasPendingCommit();
+                int foundById = stableId.isEmpty() ? -1 : adapter.findBlockPosition(stableId);
+                int resolvedIdx = resolveTargetBlockIndex(blockIndex, stableId, foundById, blockCount, pendingCommit);
+                if (resolvedIdx < 0) {
+                    if (pendingCommit) {
+                        if (session.shouldWaitForPendingCommit(isDestroyed.getAsBoolean())) {
+                            rv.postDelayed(this, 45L);
+                        } else {
+                            clear.run();
+                        }
+                        return;
+                    }
+                    int waitIdx = stableId.isEmpty() ? blockIndex : Math.max(blockIndex, blockCount);
+                    if (session.shouldRetryBlockWait(waitIdx, blockCount, isDestroyed.getAsBoolean())) {
                         rv.postDelayed(this, 45L);
+                    } else {
+                        clear.run();
                     }
                     return;
                 }
-                scrollToBlock.accept(blockIndex);
-                Runnable applyHighlight = () -> {
-                    pendingTask[0] = null;
-                    if (session.isCleared() || isDestroyed.getAsBoolean()) return;
-                    int pos = adapter.adapterPositionForBlock(blockIndex);
-                    RecyclerView.ViewHolder vh = pos >= 0 ? rv.findViewHolderForAdapterPosition(pos) : null;
-                    if (vh == null || vh.itemView == null || !vh.itemView.isAttachedToWindow()) return;
-                    View target = vh.itemView;
-                    Drawable prevFg = target.getForeground();
-                    GradientDrawable gd = new GradientDrawable();
-                    gd.setCornerRadius(theme.dpF(8f));
-                    gd.setColor(Color.argb(38, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)));
-                    gd.setStroke(theme.borderPx(1.5f), theme.accent);
-                    if (!session.beginHighlight(target, prevFg, gd)) return;
-                    highlightedView[0] = target;
-                    RecyclerView.OnChildAttachStateChangeListener childListener =
-                        new RecyclerView.OnChildAttachStateChangeListener() {
-                            @Override public void onChildViewAttachedToWindow(@NonNull View view) {}
-                            @Override public void onChildViewDetachedFromWindow(@NonNull View view) {
-                                if (session.matchesDetachedTarget(view)) clear.run();
+                scrollToBlock.accept(resolvedIdx);
+                final int[] lastScrolledIdx = { resolvedIdx };
+                Runnable applyHighlight = new Runnable() {
+                    @Override public void run() {
+                        pendingTask[0] = null;
+                        if (session.isCleared() || isDestroyed.getAsBoolean()) {
+                            clear.run();
+                            return;
+                        }
+                        int curCount = adapter.getBlockCount();
+                        boolean curPending = adapter.hasPendingCommit();
+                        int curById = stableId.isEmpty() ? -1 : adapter.findBlockPosition(stableId);
+                        int curIdx = resolveTargetBlockIndex(lastScrolledIdx[0], stableId, curById, curCount, curPending);
+                        if (curPending) {
+                            if (curIdx >= 0 && curIdx != lastScrolledIdx[0]) {
+                                lastScrolledIdx[0] = curIdx;
+                                scrollToBlock.accept(curIdx);
                             }
-                        };
-                    childDetachRef[0] = childListener;
-                    rv.addOnChildAttachStateChangeListener(childListener);
-                    target.setForeground(gd);
-                    if (UiMotion.enabled()) {
-                        ValueAnimator va = ValueAnimator.ofInt(255, 0);
-                        va.setDuration(900L);
-                        va.setStartDelay(250L);
-                        va.addUpdateListener(a -> {
-                            if (session.canApplyFrameAlpha()) gd.setAlpha((int) a.getAnimatedValue());
-                        });
-                        va.addListener(new AnimatorListenerAdapter() {
-                            @Override public void onAnimationEnd(Animator animation) { clear.run(); }
-                            @Override public void onAnimationCancel(Animator animation) { clear.run(); }
-                        });
-                        animRef[0] = va;
-                        va.start();
-                    } else {
-                        pendingTask[0] = clear;
-                        rv.postDelayed(clear, 750L);
+                            if (session.shouldWaitForPendingCommit(isDestroyed.getAsBoolean())) {
+                                pendingTask[0] = this;
+                                rv.postDelayed(this, 45L);
+                            } else {
+                                clear.run();
+                            }
+                            return;
+                        }
+                        if (curIdx < 0) {
+                            if (session.shouldRetryHighlightAttach(isDestroyed.getAsBoolean())) {
+                                pendingTask[0] = this;
+                                rv.postDelayed(this, 45L);
+                            } else {
+                                clear.run();
+                            }
+                            return;
+                        }
+                        if (curIdx != lastScrolledIdx[0]) {
+                            lastScrolledIdx[0] = curIdx;
+                            scrollToBlock.accept(curIdx);
+                            if (session.shouldRetryHighlightAttach(isDestroyed.getAsBoolean())) {
+                                pendingTask[0] = this;
+                                rv.postDelayed(this, 45L);
+                            } else {
+                                clear.run();
+                            }
+                            return;
+                        }
+                        int pos = adapter.adapterPositionForBlock(curIdx);
+                        RecyclerView.ViewHolder vh = pos >= 0 ? rv.findViewHolderForAdapterPosition(pos) : null;
+                        if (vh == null || vh.itemView == null || !vh.itemView.isAttachedToWindow()) {
+                            if (session.shouldRetryHighlightAttach(isDestroyed.getAsBoolean())) {
+                                pendingTask[0] = this;
+                                rv.postDelayed(this, 45L);
+                            } else {
+                                clear.run();
+                            }
+                            return;
+                        }
+                        detachCommitListener.run();
+                        View target = vh.itemView;
+                        Drawable prevFg = target.getForeground();
+                        GradientDrawable gd = new GradientDrawable();
+                        gd.setCornerRadius(theme.dpF(8f));
+                        gd.setColor(Color.argb(38, Color.red(theme.accent), Color.green(theme.accent), Color.blue(theme.accent)));
+                        gd.setStroke(theme.borderPx(1.5f), theme.accent);
+                        if (!session.beginHighlight(target, prevFg, gd)) return;
+                        if (shouldFireLandedNotice(session.isCleared(), landedNotified[0], false, true)) {
+                            landedNotified[0] = true;
+                            if (onLanded != null) onLanded.run();
+                        }
+                        highlightedView[0] = target;
+                        RecyclerView.OnChildAttachStateChangeListener childListener =
+                            new RecyclerView.OnChildAttachStateChangeListener() {
+                                @Override public void onChildViewAttachedToWindow(@NonNull View view) {}
+                                @Override public void onChildViewDetachedFromWindow(@NonNull View view) {
+                                    if (session.matchesDetachedTarget(view)) clear.run();
+                                }
+                            };
+                        childDetachRef[0] = childListener;
+                        rv.addOnChildAttachStateChangeListener(childListener);
+                        target.setForeground(gd);
+                        if (UiMotion.enabled()) {
+                            ValueAnimator va = ValueAnimator.ofInt(255, 0);
+                            va.setDuration(900L);
+                            va.setStartDelay(250L);
+                            va.addUpdateListener(a -> {
+                                if (session.canApplyFrameAlpha()) gd.setAlpha((int) a.getAnimatedValue());
+                            });
+                            va.addListener(new AnimatorListenerAdapter() {
+                                @Override public void onAnimationEnd(Animator animation) { clear.run(); }
+                                @Override public void onAnimationCancel(Animator animation) { clear.run(); }
+                            });
+                            animRef[0] = va;
+                            va.start();
+                        } else {
+                            pendingTask[0] = clear;
+                            rv.postDelayed(clear, 750L);
+                        }
                     }
                 };
                 pendingTask[0] = applyHighlight;

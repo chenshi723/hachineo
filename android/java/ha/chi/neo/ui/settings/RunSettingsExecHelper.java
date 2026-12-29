@@ -8,6 +8,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.SettingsDeviceModels;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.concurrent.ExecutorService;
@@ -128,7 +129,7 @@ final class RunSettingsExecHelper {
                 if (mySeq != execSeq.get()) return;
                 if (!res.ok()) {
                     paint();
-                    execHost.toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error());
+                    execHost.toastIfVisible(visit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error());
                     return;
                 }
                 if (res.status() != null) execStatus = RunSettingsHelper.mergeExecStatus(execStatus, res.status());
@@ -137,7 +138,7 @@ final class RunSettingsExecHelper {
                 if (execHost.isRunVisible(visit)) {
                     execHost.showConfirm(NativeTheme.t("执行方式"),
                         NativeTheme.t("执行方式已保存。现在重启网关让它生效吗？打开的终端会断开。"),
-                        NativeTheme.t("确定"), () -> startRestartAndPoll(visit, execStatus.pid()), null);
+                        UiCopy.confirm(), () -> startRestartAndPoll(visit, execStatus.pid()), null);
                 }
             });
         })) {
@@ -161,7 +162,7 @@ final class RunSettingsExecHelper {
                 if (execHost.isDestroyed() || pollGen.get() != myPoll) return;
                 if (!rr.ok()) {
                     mainHandler.post(() -> {
-                        execHost.toastIfVisible(visit, rr.message().isEmpty() ? NativeTheme.t("操作失败") : rr.message());
+                        execHost.toastIfVisible(visit, rr.message().isEmpty() ? UiCopy.opFailed() : rr.message());
                         execHost.reloadAll(visit);
                     });
                     return;

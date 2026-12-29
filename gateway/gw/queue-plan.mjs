@@ -18,8 +18,8 @@ export const QUEUE_PERSIST_MODELS = Object.freeze({
 });
 
 /** 规划 writeRunMark 的单文件操作（删除或原子重写）与标记快照指针 */
-export function planRunMarkWrite({ hasRuns, hasQueue, interrupted = null, hasHandoffs = false }) {
-  if (!hasRuns && !hasQueue && !interrupted && !hasHandoffs) {
+export function planRunMarkWrite({ hasRuns, hasQueue, interrupted = null }) {
+  if (!hasRuns && !hasQueue && !interrupted) {
     return { op: "remove", nextMarked: null };
   }
   return { op: "write", nextMarked: interrupted };
@@ -173,26 +173,6 @@ export function resolveDismissOutcome({ prev, next, saved, published }) {
   };
 }
 
-/** 规划定时任务持久化交接（先落盘队列标记，再销调度收据；任一步失败即撤回队列项并重写标记） */
-export function resolveEnqueueHandoffOutcome({ markOk, handoffOk }) {
-  if (markOk && handoffOk) {
-    return {
-      ok: true,
-      failedAt: null,
-      rollback: false,
-      publishState: true,
-      pump: true,
-    };
-  }
-  return {
-    ok: false,
-    failedAt: !markOk ? "mark" : "handoff",
-    rollback: true,
-    publishState: false,
-    pump: false,
-  };
-}
-
 /** 规划普通入队在 requireDurable 下的落盘判定（写盘失败必须撤回待发项并拒绝 200 ACK） */
 export function resolveEnqueueDurableOutcome({ saved, requireDurable }) {
   if (!saved && requireDurable) {
@@ -219,7 +199,6 @@ export function projectRunMarkRun(r, textKeep = RUN_MARK_TEXT_KEEP) {
     ...(typeof r.text === "string" && r.text.length > textKeep ? { textCut: true } : {}),
     startedAt: r.startedAt,
     ...(r.req && Object.keys(r.req).length ? { req: r.req } : {}),
-    ...(r.sched ? { sched: r.sched } : {}),
     ...(r.sideTools?.size ? { sideTools: [...r.sideTools.values()].slice(-20) } : {}),
     ...(r.preSpawn ? { unstarted: true } : {}),
     ...(r.sealBase?.hash && r.sealBase.sid === r.sessionId ? { sealBase: { size: r.sealBase.size, hash: r.sealBase.hash } } : {}),
@@ -228,7 +207,7 @@ export function projectRunMarkRun(r, textKeep = RUN_MARK_TEXT_KEEP) {
 }
 
 /** 构造 ccapp-run-mark.json 的持久化载荷（纯函数，含排队项会话号与车道规范化） */
-export function buildRunMarkPayload({ appId = "", stopping = false, interrupted = null, recoveryHandoffs = [], liveRuns = [], runs = null, queue = [], resolveSid, textKeep = RUN_MARK_TEXT_KEEP }) {
+export function buildRunMarkPayload({ appId = "", stopping = false, interrupted = null, liveRuns = [], runs = null, queue = [], resolveSid, textKeep = RUN_MARK_TEXT_KEEP }) {
   const projectedRuns = Array.isArray(runs) ? runs : liveRuns.map((r) => projectRunMarkRun(r, textKeep));
   const pendingItems = liveRuns.flatMap((r) => [
     ...(r.pendingInject || []).map((it) => ({ ...it, injected: false })),
@@ -242,7 +221,6 @@ export function buildRunMarkPayload({ appId = "", stopping = false, interrupted 
     ...(appId ? { app: appId } : {}),
     ...(stopping ? { stop: true } : {}),
     ...(interrupted ? { interrupted } : {}),
-    ...(recoveryHandoffs.length ? { schedHandoffs: recoveryHandoffs } : {}),
     runs: projectedRuns,
     queue: fullQueue,
   };
@@ -273,8 +251,5 @@ export function planRecoverInterrupted({ rawMark, appId = "", now = Date.now(), 
       ...fresh,
     ]);
   }
-  const handoffs = Array.isArray(rawMark.schedHandoffs)
-    ? rawMark.schedHandoffs.filter((s) => s && typeof s.taskId === "string" && Number.isFinite(s.scheduledAt))
-    : [];
-  return { runs, queued, fresh, hasSnapshot, shouldCommit, merged, handoffs };
+  return { runs, queued, fresh, hasSnapshot, shouldCommit, merged };
 }

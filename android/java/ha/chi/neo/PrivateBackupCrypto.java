@@ -76,6 +76,7 @@ final class PrivateBackupCrypto {
                 || p.equals("files/home/.ccapp-trash") || p.startsWith("files/home/.ccapp-trash/")
                 || p.equals("files/home/.codnexture/shards") || p.startsWith("files/home/.codnexture/shards/")
                 || p.equals("files/home/.codnexture/staging") || p.startsWith("files/home/.codnexture/staging/")
+                || p.equals("files/home/.codnexture/dl-cache") || p.startsWith("files/home/.codnexture/dl-cache/")
                 || p.equals("files/home/.codnexture/state/install.lock")
                 || p.equals("files/home/.codnexture/state/leases") || p.startsWith("files/home/.codnexture/state/leases/")
                 || p.equals("files/home/.codex/log") || p.startsWith("files/home/.codex/log/")

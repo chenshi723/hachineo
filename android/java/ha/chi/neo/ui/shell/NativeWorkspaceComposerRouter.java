@@ -14,6 +14,7 @@ import ha.chi.neo.ui.model.LiveStatusModels;
 import ha.chi.neo.ui.net.NativeActionClient;
 import ha.chi.neo.ui.net.NativeDrawerClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PermCodexBridgeHelper;
 
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -104,16 +106,15 @@ final class NativeWorkspaceComposerRouter {
         if (typed.startsWith("/rename ")) {
             String sid = host.currentSessionId(), nextTitle = typed.substring(8).trim();
             composer.draftStore().dropLost(sid, idem);
-            if (sid.isEmpty() || nextTitle.isEmpty()) { notifyFailed.run(); host.toast("当前还没有可重命名的会话"); return; }
-            if (host.isDestroyed() || io.isShutdown()) { notifyFailed.run(); return; }
-            io.execute(() -> {
+            if (sid.isEmpty() || nextTitle.isEmpty()) { notifyFailed.run(); host.toast(NativeTheme.t("当前还没有可重命名的会话")); return; }
+            if (!submitIo(() -> {
                 NativeDrawerClient.OpResult r = NativeDrawerClient.renameSession(act, sid, nextTitle);
                 ui.post(() -> {
                     if (host.isDestroyed()) { notifyFailed.run(); return; }
-                    if (r.ok()) { if (onAccepted != null) onAccepted.run(); host.toast("已重命名"); drawerCtrl.onRefreshSessions(); }
+                    if (r.ok()) { if (onAccepted != null) onAccepted.run(); host.toast(NativeTheme.t("已重命名")); drawerCtrl.onRefreshSessions(); }
                     else { notifyFailed.run(); host.toast(r.error()); }
                 });
-            });
+            })) notifyFailed.run();
             return;
         }
         if (host.isDestroyed() || io.isShutdown()) { notifyFailed.run(); return; }
@@ -137,7 +138,7 @@ final class NativeWorkspaceComposerRouter {
                 final long sendTicket = liveSid.isEmpty() ? ++newSendTicket : 0L;
                 final Map<String, Object> pinSnap = metaSync.pendingNewPinForSend(liveSid);
                 final String projectId = metaSync.pendingProjectIdForSend(liveSid);
-                io.execute(() -> {
+                if (!submitIo(() -> {
                     NativeActionClient.SendResult res = NativeActionClient.sendChat(
                         act, fullMsg, idem, liveSid, liveFollow, pinSnap, cid, mode, projectId);
                     ui.post(() -> {
@@ -164,8 +165,8 @@ final class NativeWorkspaceComposerRouter {
                             } else if (sameGen) {
                                 chatView.controller().clearAwaitingNewRunId();
                             }
-                            if (res.injected() && !typed.startsWith("/")) host.toast("已插话：当前步骤完成后生效");
-                            else if (!res.started() && !res.duplicate()) host.toast("已加入队列，当前轮次结束后发出");
+                            if (res.injected() && !typed.startsWith("/")) host.toast(NativeTheme.t("已插话：当前步骤完成后生效"));
+                            else if (!res.started() && !res.duplicate()) host.toast(NativeTheme.t("已加入队列，当前轮次结束后发出"));
                             onUiDone.accept(true);
                         } else {
                             notifyFailed.run();
@@ -179,12 +180,12 @@ final class NativeWorkspaceComposerRouter {
                             } else {
                                 composer.draftStore().putAway(effectiveOwnerSid, typed, atts);
                             }
-                            host.toast((unconfirmed ? "发送结果未确认：" : "发送失败：") + res.error());
+                            host.toast(unconfirmed ? NativeTheme.f("发送结果未确认：{0}", res.error()) : NativeTheme.f("发送失败：{0}", res.error()));
                             if (res.statusCode() == 409 && sameGen && !effectiveOwnerSid.isEmpty()) host.onSendConflictCheckTx(effectiveOwnerSid);
                             onUiDone.accept(false);
                         }
                     });
-                });
+                })) { notifyFailed.run(); onUiDone.accept(false); }
             }
             @Override public void onRejectedBeforeSend(boolean switchedAway, boolean timedOut) {
                 notifyFailed.run();
@@ -196,7 +197,7 @@ final class NativeWorkspaceComposerRouter {
                     } else {
                         composer.draftStore().putAway(targetSid, typed, atts);
                     }
-                    host.toast("会话已切换，这条没发");
+                    host.toast(NativeTheme.t("会话已切换，这条没发"));
                     return;
                 }
                 if (host.currentSessionId().isEmpty() && chatView.controller().trackedRunId().isEmpty()
@@ -204,7 +205,9 @@ final class NativeWorkspaceComposerRouter {
                     chatView.controller().cancelPendingNewSend();
                 }
                 composer.restoreFailedSend(ownerToken, typed, atts, false);
-                host.toast(timedOut ? "上一条还没送到网关，这条先没发，稍后再试" : "上一条发送未确认，这条先没发，请重试");
+                host.toast(timedOut
+                    ? NativeTheme.t("上一条还没送到网关，这条先没发，稍后再试")
+                    : NativeTheme.t("上一条发送未确认，这条先没发，请重试"));
             }
         });
     }
@@ -232,12 +235,18 @@ final class NativeWorkspaceComposerRouter {
         return res != null && res.ok() && !res.runId().isEmpty() && !res.injected() && res.started();
     }
 
+    private boolean submitIo(Runnable task) {
+        if (host.isDestroyed() || io.isShutdown()) return false;
+        try { io.execute(task); return true; }
+        catch (RejectedExecutionException ignored) { /* 销毁阶段忽略异步任务 */ return false; }
+    }
+
     void onAbortRun() {
         LiveStatusModels.ActiveRunInfo run = host.activeRunForCurrent();
         if (run == null) return;
-        io.execute(() -> {
+        submitIo(() -> {
             NativeActionClient.SimpleResult r = NativeActionClient.abortRun(act, run.id());
-            ui.post(() -> host.toast(r.ok() ? "已发送停止指令" : ("停止失败：" + r.message())));
+            ui.post(() -> { if (!host.isDestroyed()) host.toast(r.ok() ? NativeTheme.t("已发送停止指令") : NativeTheme.f("停止失败：{0}", r.message())); });
         });
     }
 
@@ -279,7 +288,7 @@ final class NativeWorkspaceComposerRouter {
             if (plan.staleEpoch()) notifyStalePermEpoch();
             return;
         }
-        io.execute(() -> {
+        submitIo(() -> {
             NativeActionClient.SimpleResult r = NativeActionClient.answerPerm(act, p.runId(), p.id(), plan.wireFields());
             ui.post(() -> {
                 if (host.isDestroyed() || r.ok()) return;
@@ -288,7 +297,7 @@ final class NativeWorkspaceComposerRouter {
                     host.toast(isStaleEpoch409(r) ? staleEpochToast() : (msg.isEmpty() ? NativeTheme.t("这一轮已经结束了") : msg));
                     chatView.refreshInteractiveBlocks();
                     host.syncStripsAndDrawer();
-                } else host.toast("允许失败：" + r.message());
+                } else host.toast(NativeTheme.f("允许失败：{0}", r.message()));
             });
         });
     }
@@ -304,7 +313,7 @@ final class NativeWorkspaceComposerRouter {
         String firstErr = "";
         if (results != null) {
             for (NativeActionClient.SimpleResult r : results) {
-                if (r == null) { failed++; if (firstErr.isEmpty()) firstErr = NativeTheme.t("未知错误"); }
+                if (r == null) { failed++; if (firstErr.isEmpty()) firstErr = UiCopy.unknownError(); }
                 else if (r.ok()) ok++;
                 else if (isStaleEpoch409(r)) stale++;
                 else if (r.statusCode() == 409) handled++;
@@ -346,7 +355,7 @@ final class NativeWorkspaceComposerRouter {
         }
         if (sawStale) notifyStalePermEpoch();
         if (targets.isEmpty()) return;
-        io.execute(() -> {
+        submitIo(() -> {
             List<NativeActionClient.SimpleResult> results = new ArrayList<>(targets.size());
             for (int i = 0; i < targets.size(); i++) {
                 results.add(NativeActionClient.answerPerm(act, targets.get(i).runId(), targets.get(i).id(), payloads.get(i)));
@@ -367,22 +376,23 @@ final class NativeWorkspaceComposerRouter {
     void onStopBgTask(String taskId) {
         LiveStatusModels.ActiveRunInfo run = host.activeRunForCurrent();
         String runId = run == null ? "" : run.id(), sid = host.currentSessionId();
-        io.execute(() -> {
+        submitIo(() -> {
             NativeActionClient.SimpleResult r = NativeActionClient.stopBgTask(act, runId, sid, taskId);
-            ui.post(() -> { if (!r.ok()) host.toast("停止后台任务失败：" + r.message()); });
+            ui.post(() -> { if (!host.isDestroyed() && !r.ok()) host.toast(NativeTheme.f("停止后台任务失败：{0}", r.message())); });
         });
     }
 
     void onChangePermMode(String mode) {
-        io.execute(() -> {
+        submitIo(() -> {
             NativeActionClient.PermModeResult r = NativeActionClient.setPermMode(act, mode);
             ui.post(() -> {
+                if (host.isDestroyed()) return;
                 if (r.ok()) {
                     host.onLocalPermModeApplied(r.mode());
                     host.syncStripsAndDrawer();
-                    host.toast("已切换为「" + LiveStatusModels.permissionModeLabel(r.mode()) + "」");
+                    host.toast(NativeTheme.f("已切换为「{0}」", NativeTheme.t(LiveStatusModels.permissionModeLabel(r.mode()))));
                 }
-                else host.toast("切换权限模式失败：" + r.error());
+                else host.toast(NativeTheme.f("切换权限模式失败：{0}", r.error()));
             });
         });
     }
@@ -392,14 +402,14 @@ final class NativeWorkspaceComposerRouter {
     void onQuerySlashCommands(Consumer<List<ComposerModels.SlashCommandItem>> onLoaded) { onQuerySlashCommands("", onLoaded); }
 
     void onQuerySlashCommands(String dir, Consumer<List<ComposerModels.SlashCommandItem>> onLoaded) {
-        io.execute(() -> {
+        submitIo(() -> {
             List<ComposerModels.SlashCommandItem> list = NativeActionClient.fetchSlashCommands(act, dir);
             ui.post(() -> { if (!host.isDestroyed() && onLoaded != null) onLoaded.accept(list); });
         });
     }
 
     void onQueryFiles(String dir, String query, Consumer<ComposerCodec.FilesPage> onLoaded) {
-        io.execute(() -> {
+        submitIo(() -> {
             ComposerCodec.FilesPage page = NativeActionClient.listFiles(act, dir, query);
             ui.post(() -> { if (!host.isDestroyed() && onLoaded != null) onLoaded.accept(page); });
         });
@@ -408,7 +418,7 @@ final class NativeWorkspaceComposerRouter {
     private void handleLocalLogin(String method) {
         if (host.isDestroyed() || io.isShutdown()) return;
         host.toast(NativeTheme.t("正在核对登录状态…"));
-        io.execute(() -> { NativeActionClient.LoginStartResult r = NativeActionClient.startLogin(act, method); ui.post(() -> showLoginResult(method, r)); });
+        submitIo(() -> { NativeActionClient.LoginStartResult r = NativeActionClient.startLogin(act, method); ui.post(() -> showLoginResult(method, r)); });
     }
 
     private void showLoginResult(String method, NativeActionClient.LoginStartResult r) {

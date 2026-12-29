@@ -1,10 +1,13 @@
 package ha.chi.neo.ui.chat.core;
 
 import ha.chi.neo.ui.chat.blocks.MsgFooterBinder;
+import ha.chi.neo.ui.chat.blocks.UserClusterHelper;
+import ha.chi.neo.ui.chat.contract.BlockHostCallbacks;
 import ha.chi.neo.ui.composer.ComposerQuoteBar;
 import ha.chi.neo.ui.model.AgMarkBlock;
 import ha.chi.neo.ui.model.CodeBlock;
 import ha.chi.neo.ui.model.DividerBlock;
+import ha.chi.neo.ui.model.ImageBlock;
 import ha.chi.neo.ui.model.MermaidDiagram;
 import ha.chi.neo.ui.model.MessageQuoteAnchor;
 import ha.chi.neo.ui.model.MsgFooterBlock;
@@ -17,6 +20,7 @@ import ha.chi.neo.ui.model.ToolGroupBlock;
 import ha.chi.neo.ui.model.ToolStepRowBlock;
 import ha.chi.neo.ui.model.UiBlock;
 import ha.chi.neo.ui.model.UserBubbleClusterBlock;
+import ha.chi.neo.ui.model.UserImageGridBlock;
 import ha.chi.neo.ui.net.NativeActionClient;
 import ha.chi.neo.ui.shell.MermaidPreviewDialog;
 import ha.chi.neo.ui.shell.MessageQuoteDialog;
@@ -25,22 +29,32 @@ import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.widgets.ChatScrollbarOverlay;
 import ha.chi.neo.ui.widgets.MermaidCanvasView;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 
 /**
- * Tier-2 契约回归：划词引用格式化、助手底栏分叉显隐规则、Mermaid 闭合态视图类型切换、
+ * Tier-2 契约回归：划词引用格式化、消息底栏 4 键显隐规则、Mermaid 闭合态视图类型切换、
  * 仿 ChatGPT 划词弹窗正文过滤与自适应布局、以及右侧隐现胶囊滚动条几何/配色契约。
  */
 public final class FiveFeaturesUiContractTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         testQuoteFormatting();
-        testFooterForkVisibility();
+        testFooterActionsWithoutFork();
         testMermaidViewTypeRouting();
         testQuoteDialogContracts();
         testQuoteAnchorLocalization();
         testScrollbarOverlayContracts();
         testMermaidPreviewContracts();
         testCapabilitiesDirContract();
+        testClusterJumpAndUnscrollableDragPagination();
+        testR2DragExclusivityAndSlowCommitJump();
+        testR3JumpLandingDragAndLightboxUiOffload();
+        testLightboxStagingSymlinkAndUtf8Bounds();
         System.out.println("PASS FiveFeaturesUiContractTest");
     }
 
@@ -58,17 +72,30 @@ public final class FiveFeaturesUiContractTest {
         check(ComposerQuoteBar.sanitizeQuote(longQuote).length() == 4000, "quote clamped to 4000 chars");
     }
 
-    private static void testFooterForkVisibility() {
-        MsgFooterBlock assistantDone = new MsgFooterBlock("f1", "m1", "assistant", "hello", "", false);
-        MsgFooterBlock assistantStreaming = new MsgFooterBlock("f2", "m2", "assistant", "hello", "", true);
-        MsgFooterBlock userDone = new MsgFooterBlock("f3", "m3", "user", "hi", "", false);
-        MsgFooterBlock systemDone = new MsgFooterBlock("f4", "m4", "system", "sys", "", false);
+    private static void testFooterActionsWithoutFork() {
+        MsgFooterBlock assistantDone = new MsgFooterBlock("f1", "m1", "assistant", "", "hello", false);
+        MsgFooterBlock assistantStreaming = new MsgFooterBlock("f2", "m2", "assistant", "", "hello", true);
+        MsgFooterBlock userDone = new MsgFooterBlock("f3", "m3", "user", "", "hi", false);
+        MsgFooterBlock systemDone = new MsgFooterBlock("f4", "m4", "system", "", "sys", false);
 
-        check(MsgFooterBinder.canFork(assistantDone), "settled assistant can fork");
-        check(!MsgFooterBinder.canFork(assistantStreaming), "streaming assistant cannot fork");
-        check(!MsgFooterBinder.canFork(userDone), "user message footer must not show fork");
-        check(!MsgFooterBinder.canFork(systemDone), "system message footer must not show fork");
-        check(!MsgFooterBinder.canFork(null), "null block cannot fork");
+        MsgFooterBinder.FooterActions aDone = MsgFooterBinder.resolveFooterActions(assistantDone);
+        check(aDone.visible() && aDone.showCopy() && aDone.showSecondary() && aDone.canBookmark() && aDone.canDelete(),
+            "settled assistant shows 4 standard footer actions (copy/share/bookmark/delete)");
+        MsgFooterBinder.FooterActions aStream = MsgFooterBinder.resolveFooterActions(assistantStreaming);
+        check(aStream.visible() && aStream.showCopy() && !aStream.canDelete(),
+            "streaming assistant hides delete");
+        MsgFooterBinder.FooterActions uMasked = MsgFooterBinder.resolveFooterActions(
+            userDone, BlockHostCallbacks.HIDE_COPY | BlockHostCallbacks.HIDE_RESEND | BlockHostCallbacks.HIDE_MARK | BlockHostCallbacks.HIDE_DEL);
+        check(!uMasked.visible(), "fully masked user footer without meta collapses");
+        MsgFooterBinder.FooterActions sDone = MsgFooterBinder.resolveFooterActions(systemDone);
+        check(sDone.visible() && sDone.showCopy() && !sDone.canBookmark() && !sDone.canDelete(),
+            "system footer hides bookmark and delete");
+        check(!MsgFooterBinder.resolveFooterActions(null).visible(), "null footer collapses");
+        boolean hasCanFork = false;
+        for (var m : MsgFooterBinder.class.getDeclaredMethods()) {
+            if ("canFork".equals(m.getName())) hasCanFork = true;
+        }
+        check(!hasCanFork, "MsgFooterBinder no longer exposes removed canFork");
     }
 
     private static void testMermaidViewTypeRouting() {
@@ -220,7 +247,7 @@ public final class FiveFeaturesUiContractTest {
                 && ChatScrollbarOverlay.mapFractionToAdapterPosition(0.5f, 51) == 25,
             "adapter position scrub mapping exact");
 
-        for (String skin : new String[] { "zhuyue", "shise", "qiusuo", "native" }) {
+        for (String skin : new String[] { "zhuyue", "shise", "qiusuo" }) {
             for (boolean dark : new boolean[] { false, true }) {
                 ThemeTokens tokens = ThemePalettes.forWebSkin(skin, "#4285f4", dark, 1.0f, false);
                 int idle = ChatScrollbarOverlay.resolveIdleThumbColor(tokens, dark);
@@ -277,7 +304,7 @@ public final class FiveFeaturesUiContractTest {
         check(MermaidCanvasView.computeZoomPercent(0.68f, 0.85f) == 80, "0.8x zoom reports 80%");
         check(MermaidCanvasView.computeZoomPercent(0.01f, 1.0f) == 10, "min zoom percent clamped to 10");
 
-        for (String skin : new String[] { "zhuyue", "shise", "qiusuo", "native" }) {
+        for (String skin : new String[] { "zhuyue", "shise", "qiusuo" }) {
             for (boolean dark : new boolean[] { false, true }) {
                 ThemeTokens tokens = ThemePalettes.forWebSkin(skin, "#4285f4", dark, 1.0f, false);
                 int accent = MermaidCanvasView.resolveAccentColor(tokens);
@@ -299,6 +326,246 @@ public final class FiveFeaturesUiContractTest {
         check("/api/capabilities?dir=%2Fsdcard%2Fmy%20app".equals(
             NativeActionClient.buildCapabilitiesPath(" /sdcard/my app ")),
             "project dir appends UTF-8 percent-encoded dir query param");
+    }
+
+    private static void testClusterJumpAndUnscrollableDragPagination() {
+        // M-06: 原始用户段落/图片被聚簇后，ChatAdapterDiffHelper.findBlockPosition 必须穿透子项 ID 命中父行
+        List<UiBlock> raw = List.of(
+            new MsgHeaderBlock("u:target:head", "u:target", "user", "你", "", false),
+            new ParagraphBlock("u:target:b0", "u:target", "user", "body", 0, 0, "", false, "第一段", List.of()),
+            new ParagraphBlock("u:target:b1", "u:target", "user", "body", 0, 0, "", false, "第二段", List.of()),
+            new ImageBlock("u:target:img0", "u:target", "user", "/ws/a.png", "", "a", 100, 100, false),
+            new ImageBlock("u:target:img1", "u:target", "user", "/ws/b.png", "", "b", 100, 100, false),
+            new ParagraphBlock("a:y:b0", "a:y", "assistant", "body", 0, 0, "", false, "下一条助手回复", List.of())
+        );
+        List<UiBlock> clustered = UserClusterHelper.clusterUserBlocks(raw);
+        check(clustered.size() == 4
+                && clustered.get(1) instanceof UserBubbleClusterBlock
+                && clustered.get(2) instanceof UserImageGridBlock,
+            "M-06 setup: user paragraphs cluster at index 1 and user images grid at index 2");
+        check(ChatAdapterDiffHelper.findBlockPosition(clustered, "u:target:b0") == 1,
+            "M-06: findBlockPosition penetrates UserBubbleClusterBlock for first child u:target:b0");
+        check(ChatAdapterDiffHelper.findBlockPosition(clustered, "u:target:b1") == 1,
+            "M-06: findBlockPosition penetrates UserBubbleClusterBlock for second child u:target:b1");
+        check(ChatAdapterDiffHelper.findBlockPosition(clustered, "u:target:img0") == 2
+                && ChatAdapterDiffHelper.findBlockPosition(clustered, "u:target:img1") == 2,
+            "M-06: findBlockPosition penetrates UserImageGridBlock for child images");
+        check(ChatAdapterDiffHelper.findBlockPosition(clustered, "a:y:b0") == 3,
+            "M-06: findBlockPosition resolves non-clustered assistant block accurately");
+
+        // M-06: 已有非空稳定 targetBlockId 但未找到时，绝不能退回过期数字下标误高亮下一条消息
+        check(ChatJumpHighlight.resolveTargetBlockIndex(3, "u:missing:b0", -1, 4, false) == -1,
+            "M-06: non-empty missing targetBlockId never falls back to stale numeric index");
+        check(ChatJumpHighlight.resolveTargetBlockIndex(3, "u:target:b0", 1, 4, false) == 1,
+            "M-06: resolved clustered index wins over stale raw index 3");
+        check(ChatJumpHighlight.resolveTargetBlockIndex(2, "", -1, 4, false) == 2,
+            "M-06: empty targetBlockId retains numeric fallback");
+
+        // M-08: 不足一屏且仅有更新页时，真实拖拽触发 LOAD_NEWER，程序滚动不误触；双向不足一屏按拖拽方向分流
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, false, true, false, false, 1)
+                == ChatPaginationController.IdleEdgeAction.LOAD_NEWER,
+            "M-08: unscrollable newer-only real drag triggers LOAD_NEWER");
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, false, true, false, false, 0)
+                == ChatPaginationController.IdleEdgeAction.LOAD_NEWER,
+            "M-08: unscrollable newer-only real drag triggers LOAD_NEWER even with neutral dir");
+        check(ChatPaginationController.decideIdleDragEdgeAction(false, false, true, false, false, 1)
+                == ChatPaginationController.IdleEdgeAction.NONE,
+            "M-08: programmatic scroll (endedDrag=false) never triggers unscrollable newer load");
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, true, true, false, false, 1)
+                == ChatPaginationController.IdleEdgeAction.LOAD_NEWER,
+            "M-08: unscrollable bidirectional real upward drag (+1) triggers LOAD_NEWER");
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, true, true, false, false, -1)
+                == ChatPaginationController.IdleEdgeAction.LOAD_OLDER,
+            "M-08: unscrollable bidirectional real downward drag (-1) triggers LOAD_OLDER");
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, true, false, false, false, -1)
+                == ChatPaginationController.IdleEdgeAction.LOAD_OLDER,
+            "M-08: unscrollable older-only real drag triggers LOAD_OLDER");
+    }
+
+    private static void testR2DragExclusivityAndSlowCommitJump() {
+        // R2-M06: 不足一屏双向分页上拖触发更新页或更新页在途时，绝不再同帧并发触发自动补旧
+        check(!ChatPaginationController.shouldAutoLoadOlderAfterDrag(
+                ChatPaginationController.IdleEdgeAction.LOAD_NEWER, false),
+            "R2-M06: upward drag triggering LOAD_NEWER suppresses same-frame auto older load");
+        check(!ChatPaginationController.shouldAutoLoadOlderAfterDrag(
+                ChatPaginationController.IdleEdgeAction.NONE, true),
+            "R2-M06: in-flight newerLoadRequested suppresses auto older load");
+        check(ChatPaginationController.shouldAutoLoadOlderAfterDrag(
+                ChatPaginationController.IdleEdgeAction.LOAD_OLDER, false),
+            "R2-M06: LOAD_OLDER permits older path when newer not in-flight");
+        check(ChatPaginationController.shouldAutoLoadOlderAfterDrag(
+                ChatPaginationController.IdleEdgeAction.NONE, false),
+            "R2-M06: idle without newer load permits unscrollable older check");
+
+        // R2-M08: 提交在途时禁止退回旧数字下标；独立提交等待预算不受 8 次 attach 重试上限挤占（405ms+ 慢提交不丢定位）
+        check(ChatJumpHighlight.resolveTargetBlockIndex(2, "", -1, 10, true) == -1,
+            "R2-M08: pending commit blocks fallback to stale numeric index even when targetBlockId is empty");
+        check(ChatJumpHighlight.resolveTargetBlockIndex(2, "", -1, 10, false) == 2,
+            "R2-M08: settled commit permits numeric fallback when targetBlockId is empty");
+
+        ChatJumpHighlight.HighlightSession slow = new ChatJumpHighlight.HighlightSession();
+        for (int i = 0; i < 15; i++) {
+            check(slow.shouldWaitForPendingCommit(false),
+                "R2-M08: slow AsyncListDiffer commit wait #" + (i + 1) + " (>405ms) must not drop jump");
+        }
+        // 慢提交等待绝不能消耗 attach 重试额度（完整保留 MAX_WAIT_ATTEMPTS=8 次）
+        for (int i = 0; i < ChatJumpHighlight.MAX_WAIT_ATTEMPTS; i++) {
+            check(slow.shouldRetryHighlightAttach(false),
+                "R2-M08: full attach retry budget preserved after slow commit waits (#" + (i + 1) + ")");
+        }
+        check(!slow.shouldRetryHighlightAttach(false),
+            "R2-M08: attach retry budget still bounded at MAX_WAIT_ATTEMPTS");
+
+        ChatJumpHighlight.HighlightSession capped = new ChatJumpHighlight.HighlightSession();
+        for (int i = 0; i < ChatJumpHighlight.MAX_PENDING_COMMIT_WAITS; i++) {
+            check(capped.shouldWaitForPendingCommit(false), "R2-M08: within pending commit cap");
+        }
+        check(!capped.shouldWaitForPendingCommit(false),
+            "R2-M08: pending commit wait bounded at MAX_PENDING_COMMIT_WAITS");
+        capped.clear(null);
+        check(!capped.shouldWaitForPendingCommit(false), "R2-M08: cleared session stops waiting immediately");
+    }
+
+    private static void testR3JumpLandingDragAndLightboxUiOffload() throws Exception {
+        // R3-M02: 仅当未取消、未通知、无提交在途且目标 ViewHolder 真已挂载时才允许触发“已定位”提示
+        check(!ChatJumpHighlight.shouldFireLandedNotice(false, false, true, true),
+            "R3-M02: pending AsyncListDiffer commit blocks premature landed notice");
+        check(!ChatJumpHighlight.shouldFireLandedNotice(false, false, false, false),
+            "R3-M02: detached/unmounted ViewHolder blocks premature landed notice");
+        check(!ChatJumpHighlight.shouldFireLandedNotice(true, false, false, true),
+            "R3-M02: cleared/cancelled jump session never fires landed notice");
+        check(!ChatJumpHighlight.shouldFireLandedNotice(false, true, false, true),
+            "R3-M02: duplicate landed notice suppressed");
+        check(ChatJumpHighlight.shouldFireLandedNotice(false, false, false, true),
+            "R3-M02: settled commit + attached target fires landed notice once");
+
+        // R3-L02: blockWaitAttempts 与 attachWaitAttempts 独立计数，耗尽 8 次块等待后仍完整保留 8 次挂载重试额度
+        ChatJumpHighlight.HighlightSession split = new ChatJumpHighlight.HighlightSession();
+        for (int i = 0; i < ChatJumpHighlight.MAX_WAIT_ATTEMPTS; i++) {
+            check(split.shouldRetryBlockWait(5, 2, false), "R3-L02: block wait retry #" + (i + 1));
+        }
+        check(!split.shouldRetryBlockWait(5, 2, false), "R3-L02: block wait capped at MAX_WAIT_ATTEMPTS");
+        for (int i = 0; i < ChatJumpHighlight.MAX_WAIT_ATTEMPTS; i++) {
+            check(split.shouldRetryHighlightAttach(false),
+                "R3-L02: full attach retry budget preserved after block waits (#" + (i + 1) + ")");
+        }
+        check(!split.shouldRetryHighlightAttach(false), "R3-L02: attach retry capped independently at MAX_WAIT_ATTEMPTS");
+
+        // R3-M03: 更新页提交完成后该轮 onListCommitted 禁止触发自动补旧，且顶部向上轻拖回弹不触发 LOAD_OLDER
+        check(!ChatPaginationController.shouldScheduleAutoOlderOnCommit(false, true, false),
+            "R3-M03: commit immediately completing a newer page load must not trigger auto older check");
+        check(!ChatPaginationController.shouldScheduleAutoOlderOnCommit(false, false, true),
+            "R3-M03: in-flight newerLoadRequested blocks auto older check on commit");
+        check(!ChatPaginationController.shouldScheduleAutoOlderOnCommit(true, false, false),
+            "R3-M03: externalScrubbing blocks auto older check on commit");
+        check(ChatPaginationController.shouldScheduleAutoOlderOnCommit(false, false, false),
+            "R3-M03: normal settled commit allows unscrollable older check");
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, true, false, false, true, 1)
+                == ChatPaginationController.IdleEdgeAction.NONE,
+            "R3-M03: scrollable list at top with upward drag (+1) must not fall through to LOAD_OLDER");
+        check(ChatPaginationController.decideIdleDragEdgeAction(true, false, true, true, false, -1)
+                == ChatPaginationController.IdleEdgeAction.NONE,
+            "R3-M03: scrollable list at bottom with downward drag (-1) must not fall through to LOAD_NEWER");
+
+        // R3-M04: 灯箱本地绝对路径判断 + 主线程点击分享不得同步调用 File.isFile()/canRead()
+        check(ChatLightboxDialog.isDirectAbsoluteLocalPath("/data/user/0/ha.chi.neo/files/pic.png"),
+            "R3-M04: absolute local path accepted");
+        check(!ChatLightboxDialog.isDirectAbsoluteLocalPath("uploads/pic.png"),
+            "R3-M04: relative workspace path rejected from direct new File() probe");
+        check(!ChatLightboxDialog.isDirectAbsoluteLocalPath("http://127.0.0.1/img.png"),
+            "R3-M04: http url rejected from direct local file probe");
+        check(!ChatLightboxDialog.isDirectAbsoluteLocalPath(""),
+            "R3-M04: blank path rejected");
+
+        String root = System.getProperty("repo.root", ".");
+        String lbSrc = Files.readString(Path.of(root, "android/java/ha/chi/neo/ui/chat/core/ChatLightboxDialog.java"), StandardCharsets.UTF_8);
+        int clickPos = lbSrc.indexOf("shareBtn.setOnClickListener(");
+        int nextMethod = lbSrc.indexOf("private static void shareLocalOrFallbackAsync", clickPos);
+        check(clickPos > 0 && nextMethod > clickPos, "R3-M04: shareLocalOrFallbackAsync helper present");
+        String clickBlock = lbSrc.substring(clickPos, nextMethod);
+        check(!clickBlock.contains(".isFile()") && !clickBlock.contains(".canRead()"),
+            "R3-M04: shareBtn UI click listener performs zero synchronous File.isFile()/canRead() IPC on main thread");
+
+        String adapterSrc = Files.readString(Path.of(root, "android/java/ha/chi/neo/ui/chat/core/ChatAdapter.java"), StandardCharsets.UTF_8);
+        check(adapterSrc.contains("pendingSubmitSeq > completedSubmitSeq || pendingClearTask != null"),
+            "R3-M02: ChatAdapter.hasPendingCommit includes pendingClearTask");
+    }
+
+    private static void testLightboxStagingSymlinkAndUtf8Bounds() throws Exception {
+        Path root = Files.createTempDirectory("hachineo-lb-stage-test-");
+        try {
+            // L-02: LightboxShareStaging.ensureTargetExtension 遵守 200 字节 UTF-8 上限且保留目标扩展名、可真实落盘
+            String rawZh = "测".repeat(90) + ".jpeg";
+            String extFixed = LightboxShareStaging.ensureTargetExtension(rawZh, ".png");
+            check(extFixed.endsWith(".png")
+                    && extFixed.getBytes(StandardCharsets.UTF_8).length <= 200
+                    && !extFixed.contains("\uFFFD"),
+                "L-02: ensureTargetExtension enforces 200-byte UTF-8 budget preserving .png");
+            String emojiRaw = "a".repeat(193) + "🚀".repeat(5) + ".jpg";
+            String emojiFixed = LightboxShareStaging.ensureTargetExtension(emojiRaw, ".jpg");
+            check(emojiFixed.endsWith(".jpg")
+                    && emojiFixed.getBytes(StandardCharsets.UTF_8).length <= 200
+                    && !emojiFixed.contains("\uFFFD"),
+                "L-02: ensureTargetExtension never splits UTF-16 surrogate pairs on boundary");
+            Path written = Files.write(root.resolve(extFixed), new byte[] { 1, 2 });
+            check(Files.isRegularFile(written), "L-02: truncated lightbox staged filename creates real file on disk");
+
+            // M-11: pruneExpiredEntries / deleteQuiet 绝不跟随目录软链删除外部目标文件；ensureRealShareImgDir 拒绝软链目录
+            Path filesDir = root.resolve("files");
+            Path imgDir = LightboxShareStaging.ensureRealShareImgDir(filesDir.toFile());
+            Path victimDir = root.resolve("victim");
+            Files.createDirectories(victimDir);
+            Path victimFile = victimDir.resolve("keep-me.txt");
+            Files.writeString(victimFile, "do not delete", StandardCharsets.UTF_8);
+
+            Path expiredSub = imgDir.resolve("expired-sub");
+            Files.createDirectories(expiredSub);
+            Path expiredPic = expiredSub.resolve("old.png");
+            Files.write(expiredPic, new byte[] { 9 });
+            FileTime oldTime = FileTime.fromMillis(System.currentTimeMillis() - 48L * 3600L * 1000L);
+            Files.setLastModifiedTime(expiredSub, oldTime);
+
+            Path dirSymlink = imgDir.resolve("sym-to-victim");
+            boolean canSym = false;
+            try {
+                Files.createSymbolicLink(dirSymlink, victimDir);
+                canSym = true;
+            } catch (UnsupportedOperationException | IOException ignored) { /* 平台不支持软链时跳过软链断言 */ }
+
+            if (canSym) {
+                // 即使传入未来 cutoffMs 强制过期，pruneExpiredEntries 也只能删软链本身，绝不能进入 victimDir 删 keep-me.txt
+                LightboxShareStaging.pruneExpiredEntries(imgDir, System.currentTimeMillis() + 60_000L);
+                check(!Files.exists(dirSymlink, LinkOption.NOFOLLOW_LINKS), "M-11: expired directory symlink itself is removed");
+                check(!Files.exists(expiredSub, LinkOption.NOFOLLOW_LINKS), "M-11: normal expired subdir is removed");
+                check(Files.isDirectory(victimDir) && Files.isRegularFile(victimFile),
+                    "M-11: pruneExpiredEntries MUST NOT follow symlink to delete external victim files");
+
+                // 直接调用 deleteQuiet 指向目录软链同样不得删除目标内容
+                Path directSym = root.resolve("direct-sym");
+                Files.createSymbolicLink(directSym, victimDir);
+                LightboxShareStaging.deleteQuiet(directSym.toFile());
+                check(!Files.exists(directSym, LinkOption.NOFOLLOW_LINKS) && Files.isRegularFile(victimFile),
+                    "M-11: deleteQuiet removes symlink itself without touching target directory");
+
+                // cache/share/img 为软链时 ensureRealShareImgDir 必须拒绝抛出 IOException
+                Path symFiles = root.resolve("sym-files");
+                Files.createDirectories(symFiles.resolve("cache/share"));
+                Files.createSymbolicLink(symFiles.resolve("cache/share/img"), victimDir);
+                boolean threw = false;
+                try {
+                    LightboxShareStaging.ensureRealShareImgDir(symFiles.toFile());
+                } catch (IOException expected) {
+                    threw = true;
+                }
+                check(threw, "M-11: ensureRealShareImgDir refuses symlinked cache/share/img directory");
+            }
+        } finally {
+            try (var walk = Files.walk(root)) {
+                walk.sorted((a, b) -> b.compareTo(a)).forEach(p -> {
+                    try { Files.deleteIfExists(p); } catch (IOException ignored) { /* 清理测试临时目录 */ }
+                });
+            }
+        }
     }
 
     private static void check(boolean cond, String msg) {

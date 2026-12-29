@@ -19,6 +19,7 @@ import {
   bindCodexBillSink,
   canWriteCodexBill,
   classifyCodexProvider,
+  flushBoundCodexBill,
   hasRolloutWithUsage,
   readBillLastBatchId,
   resolveCodexUsageModel,
@@ -235,10 +236,12 @@ export { readCodexRateLimits as readRateLimits };
 export function flushCodexUsageState(force = false) {
   if (!stateLoaded && !force) return true;
   if (!force && !stateDirty) return true;
+  const okBill = flushBoundCodexBill(force);
   const okUsage = flushUsage(force);
+  if (!okBill || !okUsage) return false;
   const okState = saveState(USAGE_STATE_FILE, ensureStateLoaded(), { mode: 0o600, pretty: false });
   if (okState) stateDirty = false;
-  return okUsage && okState;
+  return okState;
 }
 
 export function registerCodexParent(childId, parentId) {
@@ -342,25 +345,61 @@ export function recordCodexRpcFallbackUsage({
   return true;
 }
 
-export async function scanCodexRollouts(opts = {}) {
-  const st = ensureCodexBootstrap(opts);
-  return runRolloutScanOrImport(st, { ...opts, mode: "scan" }, { markDirty, onRateLimits: noteCodexRateLimits });
+let scanChain = Promise.resolve();
+let eofEpoch = 0;
+function withCodexScanLock(fn) {
+  const next = scanChain.then(fn, fn);
+  scanChain = next.catch(() => { /* 单飞扫描锁错误已由调用方承接，保持串行链不断裂 */ });
+  return next;
 }
 
-export async function scanCodexConv(convId, opts = {}) {
+export function scanCodexRollouts(opts = {}) {
+  return withCodexScanLock(async () => {
+    const scanEpoch = eofEpoch;
+    const st = ensureCodexBootstrap(opts);
+    const isAborted = () => Boolean(opts.isAborted?.()) || eofEpoch !== scanEpoch;
+    const res = await runRolloutScanOrImport(st, { ...opts, isAborted, mode: "scan" }, { markDirty, onRateLimits: noteCodexRateLimits });
+    if (!res.aborted && stateDirty && (res.addedUsageSteps > 0 || res.addedBillSteps > 0)) flushCodexUsageState();
+    return res;
+  });
+}
+
+export function scanCodexConv(convId, opts = {}) {
   const id = String(convId || "").trim();
-  if (!id) return { ok: true, billRefused: false, convs: 0, files: 0, addedUsageSteps: 0, addedBillSteps: 0 };
-  const st = ensureCodexBootstrap(opts);
-  return runRolloutScanOrImport(st, { ...opts, onlyConvs: [id], focusConvs: [id], mode: "scan" }, { markDirty, onRateLimits: noteCodexRateLimits });
+  if (!id) return Promise.resolve({ ok: true, billRefused: false, convs: 0, files: 0, addedUsageSteps: 0, addedBillSteps: 0 });
+  return withCodexScanLock(async () => {
+    const scanEpoch = eofEpoch;
+    const st = ensureCodexBootstrap(opts);
+    const isAborted = () => Boolean(opts.isAborted?.()) || eofEpoch !== scanEpoch;
+    const res = await runRolloutScanOrImport(st, { ...opts, isAborted, onlyConvs: [id], focusConvs: [id], mode: "scan" }, { markDirty, onRateLimits: noteCodexRateLimits });
+    if (!res.aborted && stateDirty && (res.addedUsageSteps > 0 || res.addedBillSteps > 0)) flushCodexUsageState();
+    return res;
+  });
 }
 
 let followupTimer = null;
+let pendingFollowupConvs = new Set();
+let pendingFollowupProviders = Object.create(null);
+let pendingFollowupModels = Object.create(null);
+let pendingFollowupOpts = {};
 export function scheduleCodexFollowup(convs = [], opts = {}) {
+  for (const c of (Array.isArray(convs) ? convs : [])) if (c) pendingFollowupConvs.add(String(c));
+  if (opts?.activeProviderMap && typeof opts.activeProviderMap === "object") Object.assign(pendingFollowupProviders, opts.activeProviderMap);
+  if (opts?.activeModelMap && typeof opts.activeModelMap === "object") Object.assign(pendingFollowupModels, opts.activeModelMap);
+  pendingFollowupOpts = { ...pendingFollowupOpts, ...opts };
   if (followupTimer) return false;
-  const focusConvs = Array.isArray(convs) ? convs.filter(Boolean) : [];
   followupTimer = setTimeout(() => {
     followupTimer = null;
-    scanCodexRollouts({ ...opts, focusConvs }).catch((e) => log(`[codex-usage] 补扫失败: ${e?.message || e}`));
+    const focusConvs = [...pendingFollowupConvs];
+    const activeProviderMap = { ...pendingFollowupProviders };
+    const activeModelMap = { ...pendingFollowupModels };
+    const baseOpts = pendingFollowupOpts;
+    pendingFollowupConvs = new Set();
+    pendingFollowupProviders = Object.create(null);
+    pendingFollowupModels = Object.create(null);
+    pendingFollowupOpts = {};
+    scanCodexRollouts({ ...baseOpts, focusConvs, activeProviderMap, activeModelMap })
+      .catch((e) => log(`[codex-usage] 补扫失败: ${e?.message || e}`));
   }, FOLLOWUP_DELAY_MS);
   followupTimer.unref?.();
   return true;
@@ -368,6 +407,7 @@ export function scheduleCodexFollowup(convs = [], opts = {}) {
 
 /** 清空统计或冷启建基线：清空旧回执/轮次表、设置 ledgerCoveredUntilMs、并将全部 rollout 推至 EOF */
 export function advanceCodexToEof({ clearedAt = Date.now(), prevUsage = null, sessionsDir = null, billLastBatchId = "" } = {}) {
+  eofEpoch++;
   const st = ensureStateLoaded();
   const clearTs = Number.isFinite(Number(clearedAt)) ? Math.floor(Number(clearedAt)) : Date.now();
   const batchTs = Math.max(parseBrainBatchTsMs(getUsageLastBrainBatchId()), parseBrainBatchTsMs(billLastBatchId || readBillLastBatchId()));
@@ -413,9 +453,13 @@ export async function prepareCodexImport(opts = {}) {
   return { ok: true, wasCleared: st.clearedAt > 0, ledgerCoveredUntilMs: st.ledgerCoveredUntilMs };
 }
 
-export async function importCodexHistory(opts = {}) {
-  const st = ensureCodexBootstrap(opts);
-  return runRolloutScanOrImport(st, { ...opts, mode: "import" }, { markDirty, onRateLimits: noteCodexRateLimits });
+export function importCodexHistory(opts = {}) {
+  return withCodexScanLock(async () => {
+    const scanEpoch = eofEpoch;
+    const st = ensureCodexBootstrap(opts);
+    const isAborted = () => Boolean(opts.isAborted?.()) || eofEpoch !== scanEpoch;
+    return runRolloutScanOrImport(st, { ...opts, isAborted, mode: "import" }, { markDirty, onRateLimits: noteCodexRateLimits });
+  });
 }
 
 export function recoverPendingCodexJournal() {
@@ -449,11 +493,11 @@ export function notifyQuotaRefreshIfDue(now = Date.now()) {
 
 export function startCodexUsageSync({
   force = false, intervalMs = PERIODIC_SYNC_MS,
-  billSink = null, billAdd: sinkAdd = null, getLastBatchId = null, setLastBatchId = null,
+  billSink = null, billAdd: sinkAdd = null, getLastBatchId = null, setLastBatchId = null, flushBill = null,
   bindOnly = false,
 } = {}) {
   if (billSink !== null) bindCodexBillSink(billSink);
-  else if (typeof sinkAdd === "function") bindCodexBillSink({ billAdd: sinkAdd, getLastBatchId, setLastBatchId });
+  else if (typeof sinkAdd === "function") bindCodexBillSink({ billAdd: sinkAdd, getLastBatchId, setLastBatchId, flushBill });
   if (bindOnly) return true;
   if (syncStarted || (!force && !LIVE)) return false;
   syncStarted = true;
@@ -474,6 +518,10 @@ export function startCodexUsageSync({
 export function stopCodexUsageSync() {
   if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
   if (followupTimer) { clearTimeout(followupTimer); followupTimer = null; }
+  pendingFollowupConvs = new Set();
+  pendingFollowupProviders = Object.create(null);
+  pendingFollowupModels = Object.create(null);
+  pendingFollowupOpts = {};
   syncStarted = false;
   return true;
 }

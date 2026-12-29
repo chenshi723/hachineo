@@ -848,4 +848,63 @@ describe("Codex usage & billing transactional refusal (P1-06)", () => {
       fs.rmSync(box.root, { recursive: true, force: true });
     }
   });
+
+  it("serializes concurrent rollout scans (zero double-billing / receipt theft) and refuses advancing state file when flushBill fails", () => {
+    const box = makeSandbox("codex-concurrent-scan-");
+    try {
+      const t0 = Date.UTC(2026, 5, 2, 10, 0, 0);
+      const sid = "dddddddd-4444-4444-8444-444444444444";
+      writeRollout(box.codexHome, `2026/06/02/rollout-2026-06-02T10-00-00-${sid}.jsonl`, [
+        { timestamp: new Date(t0).toISOString(), type: "session_meta", payload: { id: sid, cwd: box.workspace, model_provider: "codex-openai" } },
+        { timestamp: new Date(t0 + 200).toISOString(), type: "turn_context", payload: { turn_id: "turn-conc-1", model: "gpt-5.4" } },
+        { timestamp: new Date(t0 + 1000).toISOString(), type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 800, cached_input_tokens: 200, output_tokens: 150 } } } },
+      ]);
+
+      const { data } = runSubprocess(box, `
+        import fs from "node:fs";
+        import path from "node:path";
+        const CFG_MOD = await import(${JSON.stringify(GW_URL + "config.mjs")});
+        const CU = await import(${JSON.stringify(GW_URL + "codex-usage.mjs")});
+        const UL = await import(${JSON.stringify(GW_URL + "usage-ledger.mjs")});
+        const stateFile = path.join(CFG_MOD.CFG.home, ".cache", "ccapp-codex-usage-state.json");
+
+        let allowFlushBill = false;
+        let flushCalls = 0;
+        const bills = [];
+        CU.bindCodexBillSink({
+          billAdd: (pid, delta) => { bills.push({ pid, delta }); return true; },
+          flushBill: () => { flushCalls++; return allowFlushBill; },
+        });
+
+        // Concurrent scans while flushBill returns false -> serialized, billed once, state file NOT persisted prematurely
+        const [s1, s2, s3] = await Promise.all([
+          CU.scanCodexRollouts(),
+          CU.scanCodexConv(${JSON.stringify(sid)}),
+          CU.scanCodexRollouts(),
+        ]);
+        const existsBeforeFlush = fs.existsSync(stateFile);
+
+        // Once flushBill succeeds, flushCodexUsageState persists state file cleanly
+        allowFlushBill = true;
+        const flushedOk = CU.flushCodexUsageState(false);
+        const existsAfterFlush = fs.existsSync(stateFile);
+        const snap = UL.getUsageSnapshot("quarter");
+        console.log(JSON.stringify({ s1, s2, s3, bills, flushCalls, existsBeforeFlush, flushedOk, existsAfterFlush, snap }));
+      `, { live: true });
+
+      assert.equal(data.bills.length, 1, "concurrent scans must be serialized and bill exactly once");
+      assert.deepEqual(data.bills[0].delta, { i: 800, o: 150, c: 200 });
+      assert.equal(data.s1.addedUsageSteps + data.s2.addedUsageSteps + data.s3.addedUsageSteps, 1);
+      assert.equal(data.existsBeforeFlush, false, "state file must NOT be written when flushBill fails");
+      assert.equal(data.flushedOk, true);
+      assert.equal(data.existsAfterFlush, true);
+      assert.ok(data.flushCalls >= 2);
+      const q = Object.values(data.snap.quarters)[0];
+      assert.equal(q.i, 800);
+      assert.equal(q.c, 200);
+      assert.equal(q.o, 150);
+    } finally {
+      fs.rmSync(box.root, { recursive: true, force: true });
+    }
+  });
 });

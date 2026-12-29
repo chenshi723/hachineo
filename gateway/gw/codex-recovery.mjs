@@ -10,6 +10,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { CFG, log } from "./config.mjs";
+import { publish } from "./bus.mjs";
+import { sealSession } from "./integrity.mjs";
+import { setSessionName } from "./session-meta.mjs";
+import { noteManaged } from "./sessmanaged.mjs";
 import { putHistorySyncNote } from "./pathnote.mjs";
 import { stringifyToolOutput } from "./codex-proxy-normalize.mjs";
 import { forEachLine } from "./bigfile.mjs";
@@ -284,7 +288,7 @@ export async function recoverOversizedCodexSession({
   if (newSessionId === sid) newSessionId = crypto.randomUUID();
 
   const summary = summaryFallback;
-  persistCodexTurn({
+  const saved = persistCodexTurn({
     cwd: effCwd,
     sessionId: newSessionId,
     userText: `[继承自原会话 ${sid.slice(0, 8)} 的上下文摘要]\n${summary}`,
@@ -292,6 +296,12 @@ export async function recoverOversizedCodexSession({
     model: effModel || "codex",
     engineThreadId: newSessionId,
   });
+  const recoveredTitle = `继承摘要 · ${sid.slice(0, 8)}`;
+  noteManaged(newSessionId);
+  if (saved?.file) {
+    try { sealSession(newSessionId, saved.file); } catch { /* 封签失败不阻断已落盘的新会话 */ }
+  }
+  setSessionName(newSessionId, recoveredTitle);
   putHistorySyncNote(newSessionId, `Inherited summary from oversized session ${sid} (original images preserved in ${sid}; do not ask for or expect omitted base64 images):\n${summary}`);
 
   const pinPatch = {
@@ -304,6 +314,7 @@ export async function recoverOversizedCodexSession({
     flushSessModel();
   }
   noteSessionCompactedVolume(newSessionId);
+  publish({ type: "sessions_changed", op: "recover", ids: [newSessionId] });
 
   return {
     ok: true,
@@ -312,7 +323,7 @@ export async function recoverOversizedCodexSession({
     newSessionId,
     cwd: effCwd,
     model: effModel,
-    title: `继承摘要 · ${sid.slice(0, 8)}`,
+    title: recoveredTitle,
     summary,
     imageCount: inspected.imageCount,
     rolloutInitialized,

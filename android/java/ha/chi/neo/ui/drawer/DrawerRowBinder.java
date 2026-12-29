@@ -16,6 +16,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.UiMotion;
+import ha.chi.neo.ui.theme.UiSessionTitles;
 
 /**
  * 左栏抽屉各行 ViewHolder 创建与绑定器（抽离自 DrawerListAdapter，零 NativeHostBridge 依赖）。
@@ -139,7 +140,8 @@ final class DrawerRowBinder {
     ) {
         SessionSummary s = r.summary();
         boolean pinned = s.pinned() > 0L;
-        h.title.setText(s.title());
+        String shownTitle = UiSessionTitles.displayTitle(s.title());
+        h.title.setText(shownTitle.isEmpty() ? NativeTheme.t("(无标题)") : shownTitle);
         h.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(14f));
         applySessionActive(h, active, theme);
 

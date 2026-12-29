@@ -34,7 +34,7 @@
 | `L0` | 纯叶子基础层 | 纯叶子常量、引擎抽象端口注册表、编码解码、路径/安全校验与无状态算法（`config.mjs`、`edition.mjs`、`engine-port.mjs`、`saferead.mjs`、`model-codec.mjs`、`openaicompat-codec.mjs`、`work-island-core.mjs`、`zipcore.mjs`、`gateway/guard/cc-guard.mjs` 等） | **严格 0 出向内部依赖**（仅 `node:` 内置；连 `L0 -> L0` 亦禁止） | 可被 `L1`–`L3`、`workers`、`entrypoints` 依赖 |
 | `L1` | 传输与状态所有者层 | 基础传输、鉴权、原子落盘、事件总线、崩溃兜底、ACP 底层通道与核心状态所有者（`access.mjs`、`http.mjs`、`pathguard.mjs`、`statefile.mjs`、`settings-store.mjs`、`session-meta.mjs`、`runs.mjs`、`bus.mjs`、`crashguard.mjs`、`acp-pool.mjs`、`usage-ledger.mjs` 等） | `L0`、`L1`（`maxOutRank = 1`，全局无环） | 可被 `L1`–`L3`、`workers`、`entrypoints` 依赖 |
 | `L2` | 领域能力与适配器层 | 领域运行时、引擎适配器、ACP 编排、CLI/厂商/模型/登录/终端/文件/用量/工作岛/对账等能力域（`engine-agy-adapter.mjs`、`engine-codex-adapter.mjs`、`claude.mjs`、`providers.mjs`、`models.mjs`、`acp.mjs`、`login.mjs`、`files.mjs`、`terminal.mjs`、`usage.mjs`、`agy-usage.mjs`、`devside.mjs`、`reconcile.mjs`、`work-island.mjs`、`caps.mjs`、`run-prepare.mjs` 等） | `L0`、`L1`、`L2`（`maxOutRank = 2`，全局无环） | 可被 `L2`–`L3`、`entrypoints` 依赖 |
-| `L3` | 顶层路由与编排层 | 顶层 HTTP 路由、业务聚合控制器与跨领域编排（`run.mjs`、`queue.mjs`、`sessions.mjs`、`sessionops.mjs`、`settings.mjs`、`native.mjs`、`git.mjs`、`sched.mjs`、`storage.mjs`、`extensions.mjs`、`projects.mjs`、`bookmarks.mjs`、`uistore.mjs`、`pdf-tools.mjs` 等） | `L0`、`L1`、`L2`、`L3`（`maxOutRank = 3`，全局无环） | 仅可被 `L3`、`entrypoints` 依赖 |
+| `L3` | 顶层路由与编排层 | 顶层 HTTP 路由、业务聚合控制器与跨领域编排（`run.mjs`、`queue.mjs`、`sessions.mjs`、`sessionops.mjs`、`settings.mjs`、`native.mjs`、`git.mjs`、`storage.mjs`、`extensions.mjs`、`projects.mjs`、`bookmarks.mjs`、`uistore.mjs`、`pdf-tools.mjs` 等） | `L0`、`L1`、`L2`、`L3`（`maxOutRank = 3`，全局无环） | 仅可被 `L3`、`entrypoints` 依赖 |
 | `workers` | 独立后台线程入口 | 独立 Worker 线程入口（`gateway/gw/zip-worker.mjs`） | `L0`、`L1`（`maxOutRank = 1`） | **`noIncoming`（严禁任何模块导入）** |
 | `entrypoints` | 进程引导与装配根 | 进程引导、封口与总装配根（`gateway/boot.mjs`、`gateway/guard/cc-seal.mjs`、`gateway/server.mjs`） | `L0`–`L3`（`maxOutRank = 3`） | **`noIncoming`（严禁任何入边，含入口间互引）** |
 
@@ -69,7 +69,7 @@
 2. **仅在主地址 `127.0.0.1:${CFG.port}` `listening` 回调内按序启动**：
    1. `markGatewayReady()`：拿到端口后才开启 `.run-active` 与退出写盘门控；
    2. 严格三步恢复：`recoverTrash({ hooks: false })` → `recoverRunMark()` → `recoverTrash()`（先修复半搬移回收站文件，再恢复运行标记与队列，最后重放回收通知；严禁放回 `queue.mjs` 顶层求值）；
-   3. 独立 `try/catch` 隔离启动全部后台子系统：`usagePort().startUsageSync()` → `if (APP_ENGINE === "codex") startCodexPoolMaintenance()` → `startAppFilesGuard()` → `startBusHeartbeat()` → `startTasksWatch()` → `startUsage()` → `if (LIVE) startEnergySampling()` → `startDevside()` → `startEnvFacts()` → `startNotices()` → `if (APP_ENGINE !== "codex") startCcVerified()` → `startSched()` → `startReconcile()` → `if (PREFIX) { syncJavaHomeEnv(PREFIX); applyComponentCompatPatches(PREFIX); }` → `startWorkIsland()` → `compRecover()`；
+   3. 独立 `try/catch` 隔离启动全部后台子系统：`usagePort().startUsageSync()` → `if (APP_ENGINE === "codex") startCodexPoolMaintenance()` → `startAppFilesGuard()` → `startBusHeartbeat()` → `startTasksWatch()` → `startUsage()` → `if (LIVE) startEnergySampling()` → `startDevside()` → `startEnvFacts()` → `startNotices()` → `if (APP_ENGINE !== "codex") startCcVerified()` → `startReconcile()` → `if (PREFIX) { syncJavaHomeEnv(PREFIX); applyComponentCompatPatches(PREFIX); }` → `startWorkIsland()` → `compRecover()`；
    4. 监听界面专用地址 `UI_HOST`（默认 `127.0.0.2`，放到恢复之后确保首请求到达时队列已就绪）；
    5. 立即登记 24h `trashTimer`（`expireTrash` 定时句柄，零 I/O 且 `.unref()`、留在 `deferBoot` 之外，避免 `listening` 后 150ms 内收到 `SIGTERM` 导致竞态漏登），再通过模块级 `deferBoot`（`bootTimers` 统一托管，`.unref()`）将重 I/O 巡检错峰延后至 1.5s–8s（避开首屏加载窗口：1.5s `listSessions`/`reapOrphans`/`agy` 下 `syncAgyToolSummary` + `syncHachineoRuntimeSkill`/`publishToolSnapshot`/`housekeepPort().cleanupLegacyGuards()` → 1.8s `sweepTemps`/`expireTrash`/`codex` 下 `reconcileCodexStartup` + `reconcileAllPendingHistoryTxs` → 2.1s `startAutoClean` → 2.5s 第三方厂商模型清单校验 → 8s `if (PREFIX) compPrefetch()`）；
    6. 退出收尾：`SIGTERM` / `SIGINT` 统一按 `stopWorkIslandSync()` → 清理 `trashTimer` 与 `bootTimers` → `killTree`（运行轮次及 `SIGTERM` 下活跃终端）→ `runShutdown()` 顺序收敛。
@@ -99,11 +99,10 @@
 | **会话、队列与调度** | `~/ccapp-session-names.json`、`~/ccapp-session-pins.json`、`~/ccapp-session-misc.json` | `session-meta.mjs` | |
 | | `~/ccapp-session-models.json`；`~/ccapp-managed-sessions.json` | `session-pins.mjs`；`sessmanaged.mjs` | |
 | | `~/ccapp-bookmarks.json`；`~/ccapp-incomplete.json` | `bookmarks.mjs`；`incomplete.mjs` | |
-| | `~/ccapp-session-orphans.json`、`~/.ccapp-trash/` | `sessionops.mjs` | |
+| | `~/ccapp-session-orphans.json`、`~/.ccapp-trash/` | `sessionops.mjs`（辅以 `sessionops-trash-fs.mjs` / `sessionops-edits.mjs`） | |
 | | `~/ccapp-history-tx.json` | `session-history-tx.mjs` | |
 | | `~/ccapp-run-mark.json`、`~/ccapp-interrupted.json` | `queue.mjs` | |
 | | `~/.run-active`（+ `.run-active.lock`）、`~/ccapp-last-session.json` | `runs.mjs` | |
-| | `~/ccapp-sched.json`、`~/ccapp-sched-runs.json`、`~/ccapp-sched-next` | `sched-store.mjs` | 由 `sched.mjs` 路由与调度编排调用 |
 | | `~/ccapp-leftover-kept.json`；`<cwd>/.cccodroid/agents/<sid8>/`（共享盘回落 `~/.cccodroid/agents/<hash12>/`） | `leftover.mjs`；`agents.mjs` | |
 | **登录、模型与用量** | `~/.cache/hachineo-auth.json`、`~/.cache/hachineo-tier.json`、`~/.cache/hachineo-quota.json`、`~/.cache/hachineo-login-method.json`（及 `~/.cache/hachineo-login/`） | `login.mjs`、`login-quota.mjs`（`hachineo-quota.json`）、`login-oauth.mjs`（登录会话临时目录） | |
 | | `~/.cache/hachineo-agy-models.json`、`~/ccapp-model-windows.json`；`~/.cache/hachineo-codex-models.json` | `models.mjs`；`codex-models.mjs` | |
@@ -126,12 +125,13 @@
 > **单一数值真源铁律**：本文档**严禁硬编码**易变债务数字（如大文件行数、空 `catch` 处数或顶层副作用点数）；全部逐文件精确上限以 `scripts/gw-lint-baseline.json` 为唯一真源，治理缩减后通过 `node --experimental-vm-modules scripts/gw-lint.mjs --dump-baseline` 收紧。
 
 1. **外部直改导出对象冻结（新增共享状态严禁跨文件裸改，须走所有者 setter/注册函数）**：
-   - `SETTINGS`（所有者 `settings-store.mjs`）：外部直改存于 `settings.mjs`、`modelcmd.mjs`、`providers.mjs`、`queue.mjs`、`server.mjs`；
-   - `NAMES`（所有者 `session-meta.mjs`）：外部直改存于 `autotitle.mjs`、`sched.mjs`；
-   - `CFG.upstream`（所有者 `config.mjs`）：外部直改存于 `providers.mjs`；
-   - `TRASH_HOOKS`（所有者 `runs.mjs`）：外部直改（`.push`）存于 `queue.mjs`、`sched.mjs`。
+   - 全部历史遗留跨文件裸改（`SETTINGS`、`NAMES`、`CFG.upstream`、`TRASH_HOOKS`、`SESSIONS`）已清零；新增或调整共享状态写操作一律经所有者导出函数落盘或修改。
 2. **已收口的内存唯一写者**：
-   - `SESSIONS`（唯一写所有者 `runs.mjs`，经 `upsertSessionRecord` / `deleteSessionRecord` 写改）：原来自 `run.mjs` 与 `queue.mjs` 的跨文件裸改已全部清零；`SESSIONS` 导出仅保留供调用方只读访问。
+   - `SETTINGS`（所有者 `settings-store.mjs`，经 `setPermissionModeSetting` / `pruneDisallowedModelSettings` / `updateGlobalModelSettings` / `setAutoCompactWindowSetting` / `clearProviderReferencesInSettings` / `resetRetiredProviderSettings` / `commitSettingsMutation` 写改）；
+   - `NAMES`（所有者 `session-meta.mjs`，经 `setSessionName` / `clearSessionName` 写改）；
+   - `CFG.upstream`（所有者 `config.mjs`，经 `setUpstream` 写改）；
+   - `TRASH_HOOKS`（所有者 `runs.mjs`，经 `registerTrashHook` 注册）；
+   - `SESSIONS`（所有者 `runs.mjs`，经 `upsertSessionRecord` / `deleteSessionRecord` 写改）；导出对象仅保留供调用方只读访问。
 
 ---
 
@@ -143,9 +143,9 @@
 2. **路径与隔离守卫（`pathguard.mjs`）**：
    - 凡接收外部路径、文件名或会话 ID 的接口，必须通过 `SID_RE` 与 `pathguard.mjs`（`zoneOf`、`isPrivate`、`holdsPrivate`、`isProtectedRoot`、`isBrainArtifact`、`isExportArtifact`）做规范化、真实路径解析与软链逃逸拦截；
    - 严禁读写应用私有凭据目录或越出授权工作区/附加目录；所有状态落盘走 `statefile.mjs` 原子写（`0600`）。
-3. **10 语种国际化（`i18n`）**：
+3. **双轨国际化（`i18n`，默认中英双语）**：
    - 面向用户的提示与报错统一使用 `config.mjs` 的 `tz("中文原句", { key })` 包裹，由 `sendJson` 按 `X-CC-Lang` 自动翻译；
-   - 同步补齐 `gateway/web/lang-en.js` 与 `i18n/lang-*.txt` 全 10 语种词条并通过 `node i18n/scan.mjs --all`；面向用户文案严守 `HachiNeo` 品牌。
+   - 同步补齐 `gateway/web/lang-en.js` 及仓库中全部已注册扩展语种词条并通过 `node i18n/scan.mjs --all`；面向用户文案严守 `HachiNeo` 品牌。
 4. **行为单测与跨端双向契约（`R-147` / `R-148`）**：
    - 在 `gateway/tests/` 新增按能力域命名的行为/契约单测（严禁波次命名、严禁源码文本切片脆弱断言），经 `node scripts/test.mjs` 在隔离 `CCAPP_HOME`（`CCAPP_TEST=1`）下通过；
    - 若路由被 Android 原生端调用或涉及跨端 DTO/事件/设置/项目结构，须同步更新客户端并通过 `R-147` 路由双向对账（`gateway/tests/gateway-route-contract.test.mjs`）与 `R-148` 统一契约清单（`gateway/tests/fixtures/contract-manifest.json`、`gateway/tests/shared-contract-manifest.test.mjs`、`android/tests/ha/chi/neo/SharedContractManifestTest.java`）。
@@ -161,8 +161,8 @@
 | **1. 文档链接与品牌门禁** | `node scripts/docs-link-check.mjs` | Markdown 断链、活跃脚本/Lean 引用与 HachiNeo 品牌/证书校验（纯 `.md` PR 被 `apk.yml` 跳过，改文档须本地必跑） |
 | **2. 工具脚本与规则引擎单测** | `node --test scripts/docs-link-check.test.mjs scripts/java-tests-registry.test.mjs scripts/native-host-lint.test.mjs scripts/gw-lint-rules.test.mjs` | 离线校验文档检查器、Java 测试注册表、宿主 lint 与 `scripts/gw-lint-rules.mjs` 词法/规则单测（无需 `--experimental-vm-modules`） |
 | **3. 后端静态架构红线** | `node --experimental-vm-modules scripts/gw-lint.mjs` | 全仓生产 ESM 模块分层单向无环（模块清单以 `scripts/gw-layers.json` 为唯一真源）、引擎隔离墙（规则 #5）、零外部依赖/禁 `createRequire`/路径围栏、大文件/空 `catch`（`emptyCatchBaseline` 与无注释异步 `.catch(() => {})` 的 `emptyPromiseCatchBaseline`）/顶层副作用收缩基线与测试卫生（排查用 `--explain-side-effects`，收紧用 `--dump-baseline`） |
-| **4. 网关原生边界与 10 语 i18n** | `node scripts/native-lint.mjs`<br>`node i18n/scan.mjs --all` | 禁 `gateway/gw/*.md`、`native.mjs`/`ui-blocks.js` 沙箱红线 + 全仓 10 语种缺译与孤儿键 |
+| **4. 网关原生边界与双轨 i18n** | `node scripts/native-lint.mjs`<br>`node i18n/scan.mjs --all` | 禁 `gateway/gw/*.md`、`native.mjs`/`ui-blocks.js` 沙箱红线 + 全部已注册语种（默认中英双语）缺译与孤儿键 |
 | **5. D 类工具安全契约** | `node scripts/test-native-tools-browser.mjs` | `.tools.hachineo.invalid` 虚拟源隔离、CSP、0 网关 Cookie 与无 `CCApp` 暴露 |
 | **6. 网关单元与全量回归** | 快检：`node scripts/test.mjs gw-lint`<br>合入全量：`node scripts/test.mjs` | `gw-lint` 集成测试、安全/ACP/沙箱排版、`R-147`/`R-148` 跨端双向契约与全量 `/api/*` 零退化 |
 | **7. 属性测试（PBT 严格模式）** | `sh verify/pbt/run.sh --strict` | 固定种子生产状态机属性测试（本地可用 `PBT_SCRATCH_DIR` 指定缓存目录，与 `apk.yml` / `verify.yml` 对齐） |
-| **8. 形式化与多轨核验（按改动）** | `sh formal/verify.sh`（详见 [.github/workflows/verify.yml](.github/workflows/verify.yml)） | 涉及 `gateway/guard/**`、总线/分页状态机或协议不变式时校验 Lean 4（7 模型、313 定理、0 `sorry`）及 `verify/` 五轨验证资产 |
+| **8. 形式化与多轨核验（按改动）** | `sh formal/verify.sh`（详见 [.github/workflows/verify.yml](.github/workflows/verify.yml)） | 涉及已建模核心安全/协议不变量时校验 Lean 4（9 模型、396 公开 / 共 421 定理、0 `sorry`；注：早期 7 模型封存于 `v0.2.16` 基线，与 `verify/` 历史反例档案区分，现役代码防回归以单测与 PBT 为准，详见 [formal/README.md](formal/README.md) 与 [verify/README.md](verify/README.md)） |

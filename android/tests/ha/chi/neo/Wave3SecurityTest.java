@@ -108,6 +108,29 @@ public final class Wave3SecurityTest {
             check("4.3 !wantsTruncate(rw)", !Docs.wantsTruncate("rw"));
             check("4.3 !wantsTruncate(r)", !Docs.wantsTruncate("r"));
             check("4.3 !wantsTruncate(null)", !Docs.wantsTruncate(null));
+
+            // openDocument 策略模型：写模式强制 O_NOFOLLOW + O_NONBLOCK 且绝不带 O_CREAT，读模式放行软链别名且带 O_NONBLOCK
+            Docs.OpenPlan pw = Docs.planOpen("w", android.os.ParcelFileDescriptor.MODE_WRITE_ONLY | android.os.ParcelFileDescriptor.MODE_CREATE);
+            check("4.3 openPlan(w) isWrite+noFollow+nonBlock+!trunc", pw.isWrite() && pw.noFollow() && pw.nonBlock() && !pw.trunc());
+            Docs.OpenPlan pwt = Docs.planOpen("wt", android.os.ParcelFileDescriptor.MODE_WRITE_ONLY | android.os.ParcelFileDescriptor.MODE_CREATE | android.os.ParcelFileDescriptor.MODE_TRUNCATE);
+            check("4.3 openPlan(wt) trunc+noFollow", pwt.isWrite() && pwt.trunc() && pwt.noFollow());
+            Docs.OpenPlan pr = Docs.planOpen("r", android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            check("4.3 openPlan(r) !isWrite+!noFollow+nonBlock", !pr.isWrite() && !pr.noFollow() && pr.nonBlock());
+
+            // createDocument 重名/悬空软链避让 + 工作区内合法软链子目录放通
+            File subReal = new File(ws, "proj-v2");
+            subReal.mkdirs();
+            File subLink = new File(ws, "current");
+            Files.createSymbolicLink(subLink.toPath(), subReal.toPath());
+            File createdInSym = Docs.pickUniqueTarget(ws, subLink, "text/plain", "note.txt");
+            check("4.3 pickUniqueTarget allows valid intra-workspace symlink subdir",
+                createdInSym.getCanonicalPath().equals(new File(subReal, "note.txt").getCanonicalPath()));
+
+            File dangling = new File(subReal, "dup.txt");
+            Files.createSymbolicLink(dangling.toPath(), new File(subReal, "missing-target.txt").toPath());
+            File deduped = Docs.pickUniqueTarget(ws, subReal, "text/plain", "dup.txt");
+            check("4.3 pickUniqueTarget avoids dangling symlink collision instead of following",
+                "dup (1).txt".equals(deduped.getName()));
         } finally {
             deleteTree(tmp);
         }
@@ -143,11 +166,6 @@ public final class Wave3SecurityTest {
         check("P2-08 Share.secret catches .gemini/settings.local.json", Share.secret(new File("/home/.gemini/settings.local.json")));
         check("P2-08 Share.secret catches google_accounts.json", Share.secret(new File("/home/.gemini/antigravity-cli/google_accounts.json")));
         check("P2-08 Share.secret catches accounts/", Share.secret(new File("/home/.gemini/antigravity-cli/accounts/u1.json")));
-        check("4.4 dev:share_file requires ask", Priv.devToolRequiresAsk("share_file"));
-        check("4.4 dev:open requires ask", Priv.devToolRequiresAsk("open"));
-        check("4.4 dev:clipboard_read requires ask", Priv.devToolRequiresAsk("clipboard_read"));
-        check("4.4 dev:clipboard_write requires ask", Priv.devToolRequiresAsk("clipboard_write"));
-        check("4.4 dev:notify does not require ask", !Priv.devToolRequiresAsk("notify"));
         check("4.4 exec not blocked by hostOpGateError", Priv.hostOpGateError("exec", false, false) == null);
     }
 

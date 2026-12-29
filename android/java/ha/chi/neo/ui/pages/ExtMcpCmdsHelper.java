@@ -15,6 +15,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.ExtManageModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -29,7 +30,10 @@ final class ExtMcpCmdsHelper {
     private static final int WC = ExtPageHelper.WC;
 
     record CmdFormFields(EditText nameEt, EditText descEt, EditText hintEt, EditText bodyEt, TextView errTv) {}
-    record McpFormFields(EditText nameEt, EditText targetEt, EditText envEt, TextView errTv) {}
+    record McpFormFields(
+        EditText nameEt, EditText targetEt, EditText envEt, TextView errTv,
+        FormControlsKit.SegmentedBar trBar, LinearLayout curSecretsBox, Runnable syncHints
+    ) {}
 
     interface McpRowActions {
         void onEnable(ExtManageModels.McpItem m);
@@ -90,7 +94,7 @@ final class ExtMcpCmdsHelper {
         if (c.editable()) {
             ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("修改"), "ghost", !disabled, onEdit);
         }
-        ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("删除"), "ghost", !disabled, onDelete);
+        ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.delete(), "ghost", !disabled, onDelete);
         row.addView(acts, ExtPageHelper.llp(MP, WC, 0, t.dp(6), 0, 0));
         return row;
     }
@@ -147,12 +151,12 @@ final class ExtMcpCmdsHelper {
                 NativeTheme.f("正在编辑 {0}：留空 = 保留原值，点 × 删掉，填新的替换", editing.name()), 0);
         }
         FormControlsKit.SegmentedBar trBar = new FormControlsKit.SegmentedBar(ctx, t);
-        trBar.setOptions(new String[] { "stdio", "http", "sse" }, new String[] { "stdio", "http", "sse" });
+        trBar.setOptions(new String[] { "stdio", "http" }, new String[] { "stdio", "http" });
         trBar.setSelected(curTr[0]);
         b.addView(trBar, ExtPageHelper.llp(MP, WC, 0, t.dp(isEdit ? 8 : 0), 0, 0));
 
         EditText nameEt = ExtPageHelper.styledEdit(ctx, t, NativeTheme.t("名字（字母、数字、- _ .）"), true, 1);
-        EditText targetEt = ExtPageHelper.styledEdit(ctx, t, NativeTheme.t("命令（stdio）或网址（http / sse）"), true, 1);
+        EditText targetEt = ExtPageHelper.styledEdit(ctx, t, NativeTheme.t("命令（stdio）或网址（http）"), true, 1);
         PageShellKit.BannerView ipBanner = new PageShellKit.BannerView(ctx, t, "info", "");
         ipBanner.setVisibility(View.GONE);
         EditText envEt = ExtPageHelper.styledEdit(ctx, t, "", true, 3);
@@ -175,8 +179,8 @@ final class ExtMcpCmdsHelper {
         Runnable syncHints = () -> {
             boolean stdio = "stdio".equals(curTr[0]);
             envEt.setHint(stdio
-                ? NativeTheme.t("环境变量，可选，用逗号分隔（KEY=值）")
-                : NativeTheme.t("请求头，可选，用逗号分隔（Header: 值），例如 Authorization: Bearer 你的令牌"));
+                ? NativeTheme.t("环境变量，可选，每行一条（KEY=值）")
+                : NativeTheme.t("请求头，可选，每行一条（Header: 值），例如 Authorization: Bearer 你的令牌"));
             if (stdio) { ipBanner.setVisibility(View.GONE); return; }
             boolean lan = ExtManageModels.isPrivateOrLanUrl(textOf(targetEt));
             ipBanner.setBanner(lan ? "warn" : "info", lan
@@ -192,20 +196,16 @@ final class ExtMcpCmdsHelper {
         });
         syncHints.run();
         if (isEdit) renderSecretChips(ctx, t, curSecretsBox, editing, dropEnv, dropHdr);
-        return new McpFormFields(nameEt, targetEt, envEt, errTv);
+        return new McpFormFields(nameEt, targetEt, envEt, errTv, trBar, curSecretsBox, syncHints);
     }
 
     static List<PageShellKit.FilterChipStrip.ChipSpec> buildMcpFilterSpecs(List<ExtManageModels.McpItem> mcpItems) {
-        int ok = 0;
-        int bad = 0;
-        int off = 0;
-        int cloud = 0;
-        int local = 0;
-        int remote = 0;
+        int ok = 0, cfg = 0, bad = 0, off = 0, cloud = 0, local = 0, remote = 0;
         for (ExtManageModels.McpItem m : mcpItems) {
             for (String tg : m.tags()) {
                 switch (tg) {
                     case "ok" -> ok++;
+                    case "cfg" -> cfg++;
                     case "bad" -> bad++;
                     case "off" -> off++;
                     case "cloud" -> cloud++;
@@ -218,6 +218,7 @@ final class ExtMcpCmdsHelper {
         List<PageShellKit.FilterChipStrip.ChipSpec> specs = new ArrayList<>();
         specs.add(new PageShellKit.FilterChipStrip.ChipSpec("", NativeTheme.t("全部"), mcpItems.size()));
         if (ok > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("ok", NativeTheme.t("已连接"), ok));
+        if (cfg > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("cfg", NativeTheme.t("已配置"), cfg));
         if (bad > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("bad", NativeTheme.t("连不上"), bad));
         if (off > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("off", NativeTheme.t("已停用"), off));
         if (cloud > 0) specs.add(new PageShellKit.FilterChipStrip.ChipSpec("cloud", NativeTheme.t("账户连接器"), cloud));
@@ -237,12 +238,14 @@ final class ExtMcpCmdsHelper {
         row.setPadding(0, t.dp(10), 0, t.dp(10));
         ExtPageHelper.WrapRow head = new ExtPageHelper.WrapRow(ctx, t.dp(6), t.dp(4));
         head.addView(ExtPageHelper.tv(ctx, t, 14.5f, true, t.fg, m.name()));
+        boolean cfgUnverified = m.isConfiguredUnverified();
         if (m.cloud()) {
             head.addView(new PageShellKit.StatusPill(ctx, t, "acc", NativeTheme.t("账户连接器"), false));
         } else if (m.disabled()) {
             head.addView(new PageShellKit.StatusPill(ctx, t, "warn", NativeTheme.t("已停用"), false));
         } else {
-            head.addView(new PageShellKit.StatusPill(ctx, t, m.ok() ? "ok" : "warn", NativeTheme.t(m.isRemote() ? "远程" : "本地"), true));
+            String pillKind = cfgUnverified ? "neutral" : (m.ok() ? "ok" : "warn");
+            head.addView(new PageShellKit.StatusPill(ctx, t, pillKind, NativeTheme.t(m.isRemote() ? "远程" : "本地"), true));
         }
         row.addView(head, new LinearLayout.LayoutParams(MP, WC));
 
@@ -259,19 +262,20 @@ final class ExtMcpCmdsHelper {
             ? (NativeTheme.isCodex()
                 ? NativeTheme.t("已停用：Codex 不会连它，定义存着，点启用就加回来。")
                 : NativeTheme.t("已停用：Antigravity 不会连它，定义存着，点启用就加回来。"))
-            : m.status();
+            : (cfgUnverified ? NativeTheme.t("已配置（下轮对话连接）") : m.status());
         if (!stText.isEmpty()) {
-            ExtPageHelper.addLine(row, t, 12f, m.disabled() ? t.tokens.fg3Decor : (m.ok() ? t.okColor : t.warnColor), stText, 3);
+            int stCol = (m.disabled() || cfgUnverified) ? t.tokens.fg3Decor : (m.ok() ? t.okColor : t.warnColor);
+            ExtPageHelper.addLine(row, t, 12f, stCol, stText, 3);
         }
         if (!m.cloud()) {
             ExtPageHelper.WrapRow acts = new ExtPageHelper.WrapRow(ctx, t.dp(6), t.dp(6));
             if (m.disabled()) {
-                ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("启用"), "primary", !disabled, () -> actions.onEnable(m));
+                ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.enable(), "primary", !disabled, () -> actions.onEnable(m));
                 ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("编辑"), "ghost", !disabled, () -> actions.onEdit(m));
                 ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("移除"), "ghost", !disabled, () -> actions.onForget(m));
             } else {
                 if (m.user()) {
-                    ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("停用"), "ghost", !disabled, () -> actions.onDisable(m));
+                    ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.disable(), "ghost", !disabled, () -> actions.onDisable(m));
                     ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("编辑"), "ghost", !disabled, () -> actions.onEdit(m));
                 }
                 ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("移除"), "ghost", !disabled, () -> actions.onRemove(m));
@@ -357,12 +361,50 @@ final class ExtMcpCmdsHelper {
         TextView msg = ExtPageHelper.tv(ctx, t, 14f, false, t.fgSub, message);
         msg.setLineSpacing(t.dpF(3f), 1f);
         cd.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        cd.addFooterButton(NativeTheme.t("取消"), "ghost", cd::dismiss);
+        cd.addFooterButton(UiCopy.cancel(), "ghost", cd::dismiss);
         cd.addFooterButton(okLabel, "danger", () -> {
             cd.dismiss();
             onOk.run();
         });
         return cd;
+    }
+
+    static void applyRefreshedMcpDetail(
+        Context ctx, NativeTheme t, McpFormFields f, ExtManageModels.McpDetail nd,
+        String[] curTr, Set<String> dropEnv, Set<String> dropHdr
+    ) {
+        curTr[0] = nd.transport();
+        dropEnv.clear(); dropHdr.clear();
+        f.trBar().setSelected(nd.transport());
+        f.nameEt().setText(nd.name());
+        f.targetEt().setText(nd.target());
+        f.envEt().setText("");
+        f.syncHints().run();
+        renderSecretChips(ctx, t, f.curSecretsBox(), nd, dropEnv, dropHdr);
+    }
+
+    static String buildTransportSwitchWarning(
+        String tr, ExtManageModels.McpDetail detail, Set<String> dropEnv, Set<String> dropHdr
+    ) {
+        if (detail == null) return "";
+        List<String> droppedHdr = ExtManageModels.droppedHeadersOnStdioSwitch(tr, detail.headerNames(), dropHdr);
+        if (!droppedHdr.isEmpty()) {
+            return NativeTheme.f("stdio 不保存请求头：{0} 会被丢掉，继续吗？", ExtPageHelper.joinList(droppedHdr));
+        }
+        List<String> droppedEnv = ExtManageModels.droppedEnvOnHttpSwitch(tr, detail.envNames(), dropEnv);
+        if (!droppedEnv.isEmpty()) {
+            return NativeTheme.f("http 不保存环境变量：{0} 会被丢掉，继续吗？", ExtPageHelper.joinList(droppedEnv));
+        }
+        return "";
+    }
+
+    static String formatMcpSubmitError(boolean isEdit, boolean conflict, String message) {
+        if (conflict) {
+            return isEdit
+                ? NativeTheme.t("配置已在别处修改，已刷新为最新内容，请核对后再次提交")
+                : NativeTheme.t("配置已在别处修改，已获取最新版本，请核对后再次点击提交");
+        }
+        return isEdit ? NativeTheme.f("编辑失败：{0}", message) : NativeTheme.f("添加失败：{0}", message);
     }
 
     static String textOf(EditText et) {

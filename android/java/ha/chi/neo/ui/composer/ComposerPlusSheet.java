@@ -4,15 +4,10 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -21,7 +16,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import ha.chi.neo.ui.model.ComposerModels;
-import ha.chi.neo.ui.model.LongPressTouchGuard;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 
@@ -72,8 +66,6 @@ final class ComposerPlusSheet {
             panel.setOrientation(LinearLayout.VERTICAL);
 
             final Runnable[] dismissRef = new Runnable[1];
-            final Runnable[] cleanupRef = new Runnable[1];
-            Runnable runCleanup = () -> { if (cleanupRef[0] != null) cleanupRef[0].run(); };
             if (asSheet) {
                 panel.setBackground(ComposerPopups.sheetTopPanelBg(theme));
                 panel.setPadding(theme.dp(12), theme.dp(8), theme.dp(12), theme.dp(14));
@@ -92,16 +84,15 @@ final class ComposerPlusSheet {
                 panel.setPadding(theme.dp(8), theme.dp(8), theme.dp(8), theme.dp(8));
                 PopupWindow pop = new PopupWindow(panel, popW, ViewGroup.LayoutParams.WRAP_CONTENT, true);
                 pop.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
-                dismissRef[0] = () -> { runCleanup.run(); pop.dismiss(); };
-                buildBody(ctx, theme, panel, anchor, cb, curInfo, quota, onInsertAt, onInsertCommand, dismissRef, cleanupRef);
-                ComposerPopups.showAnchoredPopup(pop, panel, ctx, theme, anchor, popW, popMaxH, 10, popBg, runCleanup);
+                dismissRef[0] = pop::dismiss;
+                buildBody(ctx, theme, panel, anchor, cb, curInfo, quota, onInsertAt, onInsertCommand, dismissRef);
+                ComposerPopups.showAnchoredPopup(pop, panel, ctx, theme, anchor, popW, popMaxH, 10, popBg, null);
                 return;
             }
 
-            buildBody(ctx, theme, panel, anchor, cb, curInfo, quota, onInsertAt, onInsertCommand, dismissRef, cleanupRef);
+            buildBody(ctx, theme, panel, anchor, cb, curInfo, quota, onInsertAt, onInsertCommand, dismissRef);
             Dialog dlg = ComposerPopups.showBottomSheetDialog(ctx, theme, panel);
-            dlg.setOnDismissListener(d -> runCleanup.run());
-            dismissRef[0] = () -> { runCleanup.run(); dlg.dismiss(); };
+            dismissRef[0] = dlg::dismiss;
         });
     }
 
@@ -115,8 +106,7 @@ final class ComposerPlusSheet {
         ComposerModels.QuotaBrief quota,
         Runnable onInsertAt,
         Consumer<String> onInsertCommand,
-        Runnable[] dismissRef,
-        Runnable[] cleanupRef
+        Runnable[] dismissRef
     ) {
         ScrollView scroll = new ScrollView(ctx);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -139,15 +129,6 @@ final class ComposerPlusSheet {
             dismiss(dismissRef);
             if (cb != null) cb.onTakePhoto();
         }), equalColLp());
-        View shotTile = makeTile(ctx, theme, "ic_shot", NativeTheme.t("截屏"), () -> {
-            dismiss(dismissRef);
-            if (cb != null) cb.onTakeScreenshot();
-        });
-        cleanupRef[0] = wireShotLongPress(shotTile, () -> {
-            dismiss(dismissRef);
-            if (cb != null) cb.onTakeScreenshotDelayed(5);
-        });
-        tiles.addView(shotTile, equalColLp());
         tiles.addView(makeTile(ctx, theme, "ic_folder", NativeTheme.t("浏览文件"), () -> {
             dismiss(dismissRef);
             if (cb == null || !cb.onBrowseFiles()) {
@@ -199,64 +180,10 @@ final class ComposerPlusSheet {
             dismiss(dismissRef);
             if (cb != null) cb.onOpenUsagePage();
         }));
-        body.addView(makeItem(ctx, theme, "ic_plug", NativeTheme.t("能力与工具"), null, () -> {
+        body.addView(makeItem(ctx, theme, "ic_plug", NativeTheme.t("扩展与工具"), null, () -> {
             dismiss(dismissRef);
-            if (cb != null) cb.onOpenCapabilities();
+            if (cb != null) cb.onOpenExtensionsTools();
         }));
-    }
-
-    private static Runnable wireShotLongPress(View tile, Runnable onLongPress) {
-        final Handler ui = new Handler(Looper.getMainLooper());
-        final int touchSlop = ViewConfiguration.get(tile.getContext()).getScaledTouchSlop();
-        final LongPressTouchGuard guard = new LongPressTouchGuard(touchSlop);
-        final Runnable[] activeHold = new Runnable[1];
-        final Runnable cancelHold = () -> {
-            if (activeHold[0] != null) {
-                ui.removeCallbacks(activeHold[0]);
-                activeHold[0] = null;
-            }
-        };
-        final Runnable detachCleanup = () -> {
-            guard.onDetach();
-            cancelHold.run();
-            tile.setPressed(false);
-        };
-        tile.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) {}
-            @Override public void onViewDetachedFromWindow(View v) { detachCleanup.run(); }
-        });
-        tile.setOnTouchListener((v, ev) -> {
-            int action = ev.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                cancelHold.run();
-                LongPressTouchGuard.DownResult down = guard.onDown(ev.getX(), ev.getY());
-                final long gen = down.generation();
-                Runnable task = () -> {
-                    activeHold[0] = null;
-                    if (guard.onTimeout(gen).fireLongPress()) {
-                        tile.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                        onLongPress.run();
-                    }
-                };
-                activeHold[0] = task;
-                ui.postDelayed(task, LongPressTouchGuard.DEFAULT_HOLD_DELAY_MS);
-            } else if (action == MotionEvent.ACTION_MOVE) {
-                LongPressTouchGuard.MoveResult move = guard.onMove(ev.getX(), ev.getY(), v.getWidth(), v.getHeight());
-                if (move.cancelHold()) cancelHold.run();
-                if (move.clearPressed()) v.setPressed(false);
-            } else if (action == MotionEvent.ACTION_UP) {
-                LongPressTouchGuard.UpResult up = guard.onUp();
-                if (up.cancelHold()) cancelHold.run();
-                if (up.clearPressed()) v.setPressed(false);
-                if (up.consumeClick()) return true;
-            } else if (action == MotionEvent.ACTION_CANCEL) {
-                LongPressTouchGuard.CancelResult cancel = guard.onCancel();
-                if (cancel.cancelHold()) cancelHold.run();
-                if (cancel.clearPressed()) v.setPressed(false);
-            }
-            return false;
-        });
-        return detachCleanup;
     }
 
     private static void addCmdItem(

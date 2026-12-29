@@ -24,6 +24,7 @@ export const codexVersionManifestPath = (opts = {}, genId = "") => path.join(cod
 export const codexVersionReceiptPath = (opts = {}, genId = "") => path.join(codexVersionDir(opts, genId), "receipt.json");
 export const codexVersionNoticesDir = (opts = {}, genId = "") => path.join(codexVersionDir(opts, genId), "notices");
 export const codexStagingDir = (opts = {}) => path.join(codexInstallDir(opts), "staging");
+export const codexDlCacheDir = (opts = {}) => path.join(codexInstallDir(opts), "dl-cache");
 export const codexStateDir = (opts = {}) => path.join(codexInstallDir(opts), "state");
 export const codexLockFile = (opts = {}) => path.join(codexStateDir(opts), "install.lock");
 export const codexTxPath = (opts = {}) => path.join(codexStateDir(opts), "install-tx.json");

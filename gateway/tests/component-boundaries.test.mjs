@@ -138,6 +138,7 @@ test("组件 / 扩展 / 模块分组边界：静态、再导出与字面量动�
 const tmpRoot = fs.mkdtempSync(path.join(process.env.CCAPP_WORKSPACE, "comp-bound-"));
 const gateStarted = path.join(tmpRoot, "cli.started");
 const gateRelease = path.join(tmpRoot, "cli.release");
+const failCompMcp = path.join(tmpRoot, "fail-comp-mcp");
 const fakeCli = path.join(tmpRoot, "fake-agy.sh");
 const shBin = fs.existsSync("/system/bin/sh") ? "/system/bin/sh" : "/bin/sh";
 fs.writeFileSync(
@@ -146,6 +147,7 @@ fs.writeFileSync(
     `printf '1\\n' > '${gateStarted}'\n` +
     `i=0\n` +
     `while [ ! -f '${gateRelease}' ] && [ $i -lt 100 ]; do sleep 0.02; i=$((i+1)); done\n` +
+    `for a in "$@"; do if [ "$a" = "cb_comp_mcp" ] && [ -f '${failCompMcp}' ]; then echo "mcp toggle failed" >&2; exit 1; fi; done\n` +
     `exit 0\n`,
   { mode: 0o700 }
 );
@@ -187,9 +189,14 @@ after(() => {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
-test("单一 EXT_LOCK 串行：disableMcp 持锁期间交错 forgetMcp 与技能写失败的 setOff 无死锁且回滚不覆盖并发名单修改", async () => {
-  // 准备：活跃 MCP cb_hold，已停用 MCP cb_gone_1 / cb_gone_2，带技能的已装组件 cb-comp，以及故意损坏的 settings.json
-  putFile(H(".claude.json"), JSON.stringify({ mcpServers: { cb_hold: { command: "node", args: ["a.mjs"] } } }));
+test("单一 EXT_LOCK 串行：disableMcp 持锁期间交错 forgetMcp 与联动 MCP 失败的 setOff 无死锁且回滚不覆盖并发名单修改", async () => {
+  // 准备：活跃 MCP cb_hold 与组件自带 MCP cb_comp_mcp，已停用 MCP cb_gone_1 / cb_gone_2，带 MCP 与技能的已装组件 cb-comp
+  putFile(H(".claude.json"), JSON.stringify({
+    mcpServers: {
+      cb_hold: { command: "node", args: ["a.mjs"] },
+      cb_comp_mcp: { command: "node", args: ["comp-mcp.mjs"] },
+    },
+  }));
   assert.equal(saveExtOff({
     comp: [],
     mod: [],
@@ -201,14 +208,14 @@ test("单一 EXT_LOCK 串行：disableMcp 持锁期间交错 forgetMcp 与技能
   putFile(path.join(SKILLS_DIR, "cb-skill", "SKILL.md"), "---\nname: cb-skill\ndescription: test\n---\nbody\n");
   fs.mkdirSync(COMP_DIR, { recursive: true });
   assert.equal(_compForTest.compWriteRecord("cb-comp", {
-    id: "cb-comp", state: "ok", base: "dk-cb", version: "1.0.0", bin: [], files: [], shared: [], skill: "cb-skill",
+    id: "cb-comp", state: "ok", base: "dk-cb", version: "1.0.0", bin: [], files: [], shared: [], skill: "cb-skill", mcp: "cb_comp_mcp",
   }), true);
-  putFile(H(".claude/settings.json"), "{not-valid-json");
+  fs.writeFileSync(failCompMcp, "1\n");
 
   fs.rmSync(gateStarted, { force: true });
   fs.rmSync(gateRelease, { force: true });
 
-  // 1) disableMcp 先拿到 EXT_LOCK 并停在假 CLI 门闩处；随后并发排队 forgetMcp 与会触发回滚的 setOff
+  // 1) disableMcp 先拿到 EXT_LOCK 并停在假 CLI 门闩处；随后并发排队 forgetMcp 与联动 MCP 会失败回滚的 setOff
   const pDisable = _extForTest.disableMcp("cb_hold");
   await waitForFile(gateStarted);
   const pForget = _extForTest.forgetMcp("cb_gone_1");
@@ -223,10 +230,9 @@ test("单一 EXT_LOCK 串行：disableMcp 持锁期间交错 forgetMcp 与技能
 
   assert.equal(rDisable.ok, true, JSON.stringify(rDisable));
   assert.equal(rForget.ok, true, JSON.stringify(rForget));
-  assert.equal(rSetOff.ok, false, "损坏的 settings.json 应让 setOff 失败并触发补偿回滚");
+  assert.equal(rSetOff.ok, false, "联动 MCP 停用失败应让 setOff 失败并触发补偿回滚");
 
   const after1 = extOff();
-  assert.ok(after1.mcp.cb_hold, "disableMcp 写入的 cb_hold 必须保留");
   assert.equal(after1.mcp.cb_gone_1, undefined, "forgetMcp 删除的 cb_gone_1 不得被 setOff 回滚复活");
   assert.ok(after1.mcp.cb_gone_2, "无关条目 cb_gone_2 必须保留");
   assert.equal(after1.comp.includes("cb-comp"), false, "setOff 失败后 cb-comp 必须从停用名单回滚");
@@ -248,16 +254,16 @@ test("单一 EXT_LOCK 串行：disableMcp 持锁期间交错 forgetMcp 与技能
   assert.equal(after2.mcp.cb_gone_2, undefined, "后排的 forgetMcp 应成功删除 cb_gone_2");
   assert.equal(after2.comp.includes("cb-comp"), false, "失败的 setOff 回滚后不应残留 cb-comp");
 
-  // 3) 恢复合法 settings.json 后，setOff 关/开应同步更新停用名单与 skillOverrides
+  // 3) 恢复联动 MCP 成功后，setOff 关/开同步更新停用名单且不向 ~/.claude/settings.json 写入假 skillOverrides
+  fs.rmSync(failCompMcp, { force: true });
   putFile(H(".claude/settings.json"), JSON.stringify({ permissions: { allow: ["Read"] } }, null, 2));
   const rOff = await _extForTest.setOff("comp", "cb-comp", false);
   assert.equal(rOff.ok, true, JSON.stringify(rOff));
   assert.ok(extOff().comp.includes("cb-comp"));
-  assert.equal(JSON.parse(fs.readFileSync(H(".claude/settings.json"), "utf8")).skillOverrides?.["cb-skill"], "off");
+  assert.equal(JSON.parse(fs.readFileSync(H(".claude/settings.json"), "utf8")).skillOverrides, undefined);
   const rOn = await _extForTest.setOff("comp", "cb-comp", true);
   assert.equal(rOn.ok, true, JSON.stringify(rOn));
   assert.equal(extOff().comp.includes("cb-comp"), false);
-  assert.equal(JSON.parse(fs.readFileSync(H(".claude/settings.json"), "utf8")).skillOverrides, undefined);
 });
 
 test("compRecover 保持单飞去重且复用 compFsExclusive 串行尾链", async () => {

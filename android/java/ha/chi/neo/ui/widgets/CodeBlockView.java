@@ -24,6 +24,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.CodeBlock;
 import ha.chi.neo.ui.model.CodeToken;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -166,7 +167,7 @@ public final class CodeBlockView extends FrameLayout {
         copyBtn.setGravity(Gravity.CENTER);
         copyBtn.setPadding(theme.dp(8), theme.dp(3), theme.dp(8), theme.dp(3));
         copyBtn.setBackground(copyBtnBg); copyBtn.setAlpha(0.85f);
-        copyBtn.setText(NativeTheme.t("复制")); copyBtn.setContentDescription(NativeTheme.t("复制"));
+        copyBtn.setText(UiCopy.copy()); copyBtn.setContentDescription(UiCopy.copy());
         copyBtn.setClickable(true); copyBtn.setFocusable(true); copyBtn.setStateListAnimator(null);
         copyBtn.setOnClickListener(copyClickListener);
         setOnLongClickListener(longPressListener); codeView.setOnLongClickListener(longPressListener);
@@ -198,7 +199,7 @@ public final class CodeBlockView extends FrameLayout {
         if (boundTheme == null) return;
         String txt = copyFailed
             ? NativeTheme.t("复制失败")
-            : NativeTheme.t(copyShowingCheck ? "已复制" : "复制");
+            : (copyShowingCheck ? UiCopy.copied() : UiCopy.copy());
         copyBtn.setText(txt);
         copyBtn.setTypeface(boundTheme.uiTypeface);
         copyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, boundTheme.uiSp(10.5f));

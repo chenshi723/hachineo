@@ -16,6 +16,7 @@ import {
   parseCodexMcpFromToml,
   parseCodexSkillOverridesFromToml,
   readTomlStrict,
+  restoreCodexSkillOverrideTomlText,
   sha256Text,
   validateTomlSyntax,
 } from "./toml-codec.mjs";
@@ -339,5 +340,50 @@ export function mutateCodexSkillOverrideToml(codexHome, target, enabled, {
   }
   const edited = editCodexSkillOverrideTomlText(rd.text, target, enabled);
   if (!edited.ok) return edited;
+  const wr = atomicWriteVerifiedToml(dir, file, edited.text, { expectedRevision: rd.revision, markUserConf });
+  if (!wr.ok) return wr;
+  return { ...wr, prevBlocks: edited.prevBlocks || [], prevRevision: rd.revision };
+}
+
+/** 按快照与期望修订号精确恢复 [[skills.config]] 原状（用于组件联动失败回滚） */
+export function restoreCodexSkillOverrideToml(codexHome, target, prevBlocks = [], {
+  expectedRevision = undefined,
+  markUserConf = true,
+} = {}) {
+  const dir = String(codexHome || "").trim();
+  if (!dir) return { ok: false, reason: "missing_codex_home", message: "CODEX_HOME unavailable" };
+  const file = path.join(dir, "config.toml");
+  const rd = readTomlStrict(file, MAX_CONFIG_TOML_BYTES);
+  if (!rd.ok) return { ok: false, reason: rd.reason, message: `refused to restore config.toml: ${rd.reason}` };
+  if (expectedRevision !== undefined && expectedRevision !== rd.revision) {
+    return { ok: false, status: 409, code: "REVISION_CONFLICT", reason: "revision_conflict", currentRevision: rd.revision, message: "config.toml changed before rollback" };
+  }
+  const edited = restoreCodexSkillOverrideTomlText(rd.text, target, prevBlocks);
+  if (!edited.ok) return edited;
   return atomicWriteVerifiedToml(dir, file, edited.text, { expectedRevision: rd.revision, markUserConf });
+}
+
+/** 计算包含遗留 extOff.mcp 的 Codex MCP 修订号（无遗留停用项时严格等于 config.toml 修订号，兼容存量契约） */
+export function computeCodexMcpRevision(codexHome, offMcp = null) {
+  const snap = readCodexExtensionsSnapshot(codexHome);
+  if (!snap.ok) return { ok: false, reason: snap.reason || "read_failed", revision: "", tomlRevision: "", snap };
+  const entries = offMcp && typeof offMcp === "object" && !Array.isArray(offMcp)
+    ? Object.entries(offMcp).sort((a, b) => (a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0)))
+    : [];
+  if (!entries.length) return { ok: true, revision: snap.revision, tomlRevision: snap.revision, snap };
+  const offHash = sha256Text(JSON.stringify(entries)).slice(0, 16);
+  return { ok: true, revision: `${snap.revision}+off:${offHash}`, tomlRevision: snap.revision, snap };
+}
+
+/** 校验包含遗留 extOff.mcp 的 MCP 修订号，并拆出底层 TOML 修订号供 mutateCodexMcpToml 使用 */
+export function verifyCodexMcpRevision(codexHome, offMcp, expectedRevision, requireExpectedRevision = false) {
+  const cur = computeCodexMcpRevision(codexHome, offMcp);
+  if (!cur.ok) return { ok: false, reason: cur.reason, currentRevision: "", tomlRevision: "", snap: cur.snap };
+  if (requireExpectedRevision && (typeof expectedRevision !== "string" || !expectedRevision.trim())) {
+    return { ok: false, status: 409, code: "REVISION_CONFLICT", reason: "revision_required", currentRevision: cur.revision, tomlRevision: cur.tomlRevision, snap: cur.snap };
+  }
+  if (expectedRevision !== undefined && expectedRevision !== cur.revision) {
+    return { ok: false, status: 409, code: "REVISION_CONFLICT", reason: "revision_conflict", currentRevision: cur.revision, tomlRevision: cur.tomlRevision, snap: cur.snap };
+  }
+  return { ok: true, currentRevision: cur.revision, tomlRevision: cur.tomlRevision, snap: cur.snap };
 }

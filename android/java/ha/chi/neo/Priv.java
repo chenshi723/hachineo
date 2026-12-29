@@ -316,7 +316,7 @@ final class Priv {
                 break;
             }
             case "apk_install": resp = handleApkInstall(req, peerPid); break;
-            case "dev", "open_url", "clip_set", "clip_get", "dev_status", "device_status", "dev_set", "a11y_settings":
+            case "dev", "open_url", "clip_set", "clip_get", "dev_status", "dev_set", "a11y_settings":
                 resp = PrivCommandExec.handleDeviceBridgeOp(ctx, op, req, peerPid); break;
             default: resp = fail(Tr.t("未知操作 ") + op);
         }
@@ -365,7 +365,6 @@ final class Priv {
     @FunctionalInterface
     interface WitnessMacVerifier { boolean verify(String nonce, int anc, int top, String tok, String mac); }
 
-    static String armShot(int delaySec) { return PrivAuthGate.armShot(delaySec); }
     static boolean asking() { return PrivAuthGate.asking(); }
     static boolean isValidSessionToken(String tok) { return PrivAuthGate.isValidSessionToken(tok); }
     static boolean isSessionAllowed(Set<String> set, String sess) { return PrivAuthGate.isSessionAllowed(set, sess); }
@@ -381,7 +380,6 @@ final class Priv {
     static boolean isGatewayPeerWith(int pid, int myPid, IntPredicate liveGwCheck, IntUnaryOperator ppidFn, BiFunction<Integer, String, String> procFn) {
         return PrivAuthGate.isGatewayPeerWith(pid, myPid, liveGwCheck, ppidFn, procFn);
     }
-    static boolean devToolRequiresAsk(String tool) { return PrivAuthGate.devToolRequiresAsk(tool); }
     static boolean requiresGatewayPeer(String op) { return PrivAuthGate.requiresGatewayPeer(op); }
     static boolean requiresForegroundOp(String op) { return PrivAuthGate.requiresForegroundOp(op); }
     static String hostOpGateError(String op, boolean gatewayPeer, boolean inForeground) { return PrivAuthGate.hostOpGateError(op, gatewayPeer, inForeground); }

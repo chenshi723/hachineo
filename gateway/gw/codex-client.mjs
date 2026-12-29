@@ -550,7 +550,6 @@ export function createCodexClient({
     request, notify, reply, initialize, close,
     threadStart: (params = {}, t) => request("thread/start", params, t),
     threadResume: (params = {}, t) => request("thread/resume", params, t),
-    threadFork: (params = {}, t) => request("thread/fork", params, t),
     threadList: (params = {}, t) => request("thread/list", params, t),
     threadRevert,
     threadTurnsList: (params = {}, t) => request("thread/turns/list", params, t),

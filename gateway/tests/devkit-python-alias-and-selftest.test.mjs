@@ -15,7 +15,7 @@ const BASH = ["/system/bin/bash", "/bin/bash", "/usr/bin/bash", process.env.PREF
 const { CFG } = await import("../gw/config.mjs");
 const { _modForTest } = await import("../gw/modules.mjs");
 const { prependPathEntry, applyLoaderBinEnv, resetLoaderBinCache } = await import("../gw/loader-bin.mjs");
-const { clipKeepTail, envFacts, compactDevkitFacts, ENV_FACTS } = await import("../gw/envfacts.mjs");
+const { clipKeepTail, envFactsStatus, ENV_FACTS } = await import("../gw/envfacts.mjs");
 
 const TMP_DIRS = [];
 after(() => {
@@ -146,7 +146,7 @@ describe("cccodroid-selftest 与 envfacts.mjs 失败尾部保留及 which 别名
     assert.equal(wr.status, 0, "不同路径别名但指向同一 inode 的 which 应判通过");
   });
 
-  it("envfacts.clipKeepTail 保留测试名前缀、首尾异常原因并压平控制符，envFacts 与 compactDevkitFacts 透传尾部异常", () => {
+  it("envfacts.clipKeepTail 保留测试名前缀、首尾异常原因并压平控制符，envFactsStatus 透传失败记录", () => {
     const raw = "subprocess shell (rc=1) :: Traceback (most recent call last):\n"
       + "  File \"subprocess.py\", line 1950\n"
       + "  " + "A".repeat(400) + "\n"
@@ -166,13 +166,12 @@ describe("cccodroid-selftest 与 envfacts.mjs 失败尾部保留及 which 别名
           key: "test-key",
           at: Date.now(),
           pass: 10,
-          fail: [raw],
+          fail: [clipped],
           info: [],
         }));
-        const fullFacts = envFacts();
-        const compactFacts = compactDevkitFacts();
-        assert.ok(fullFacts.includes("FileNotFoundError"), fullFacts);
-        assert.ok(compactFacts.includes("FileNotFoundError"), compactFacts);
+        const st = envFactsStatus();
+        assert.equal(st.pass, 10);
+        assert.ok(st.fail.some((x) => x.includes("FileNotFoundError")), JSON.stringify(st.fail));
       } finally {
         if (prevExists) fs.writeFileSync(ENV_FACTS, prevRaw);
         else fs.rmSync(ENV_FACTS, { force: true });

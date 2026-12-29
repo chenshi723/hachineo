@@ -12,6 +12,7 @@ import ha.chi.neo.ui.chat.contract.BlockBinder;
 import ha.chi.neo.ui.chat.contract.BlockHostCallbacks;
 import ha.chi.neo.ui.model.AgMarkBlock;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 
@@ -41,9 +42,9 @@ public final class AgMarkBinder implements BlockBinder<AgMarkBlock, LinearLayout
         String st = block.status();
         String name = block.name();
         if ("done".equals(st)) {
-            return name.isEmpty() ? NativeTheme.t("完成") : NativeTheme.f("← {0} 完成", name);
+            return name.isEmpty() ? UiCopy.done() : NativeTheme.f("← {0} 完成", name);
         }
-        String suffix = "stopped".equals(st) ? NativeTheme.t("已停止") : NativeTheme.t("失败");
+        String suffix = "stopped".equals(st) ? NativeTheme.t("已停止") : UiCopy.failed();
         return name.isEmpty() ? suffix : ("← " + name + " " + suffix);
     }
 

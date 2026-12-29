@@ -147,7 +147,7 @@ export function createTurnHandlers(ctx) {
         const isHumanTool = isAcpHumanTool(toolTitle, toolRaw, rawTitle);
         const isDeviceTool = isAcpDeviceTool(toolTitle, toolRaw, rawTitle) || Boolean(guardHit && /^device:/.test(String(guardHit.cat || "")));
         const isNoGuardInteractive = noGuardBypass() && typeof ctx.askPermission === "function"
-          && !ctx.run?.unattended && !ctx.run?.sched && !(ctx.run?.auto && ctx.run.auto !== "bg");
+          && !ctx.run?.unattended && !(ctx.run?.auto && ctx.run.auto !== "bg");
         if (!ctx.restrictedRun && !safeMode()
           && (ctx.state.permMode === "bypassPermissions" || ctx.permMode === "bypassPermissions")
           && !isHumanTool && (!isDeviceTool || isNoGuardInteractive) && allowOpt && (!guardHit || isNoGuardInteractive)) {
@@ -348,7 +348,7 @@ export function attachRunControls(ctx) {
     ctx.permMode = mode;
     ctx.state.permMode = mode;
     run.permMode = mode;
-    if ((ctx.reused ? !!ctx.poolEntry?.spawnedSkipPerms : ctx.useSkipPermsFlag) && mode !== "bypassPermissions") {
+    if ((ctx.reused ? !!ctx.poolEntry?.spawnedSkipPerms : (Boolean(ctx.client) && ctx.useSkipPermsFlag)) && mode !== "bypassPermissions") {
       ctx.skipPermsDowngraded = true;
       ctx.lease.disallowKeep();
       if (safeMode()) {

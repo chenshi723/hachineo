@@ -10,10 +10,12 @@ import { spawn } from "node:child_process";
 import { CFG, PATHS, log, tz } from "./config.mjs";
 import { dec, fileKind, NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { PEEK_CACHE, findSessionFile, listSessions, peekSession } from "./sessions.mjs";
-import { trashSession } from "./sessionops.mjs";
+import { SESSION_MUTATING, trashSession } from "./sessionops.mjs";
 import { termEnv } from "./terminal.mjs";
 import { killTree } from "./claude.mjs";
-import { runOfSession } from "./runs.mjs";
+import { RUNS, runOfSession } from "./runs.mjs";
+import { isHistoryTxLocked } from "./session-history-tx.mjs";
+import { revokePeerConversationBySessionId } from "./peer-sessions.mjs";
 import { checkSession, resealAfterEdit } from "./integrity.mjs";
 import { rewriteLines } from "./bigfile.mjs";
 import { pathBlocked } from "./files.mjs";
@@ -300,7 +302,7 @@ function topFiles(p, max = 40) {
     // 带上大小和类型：查看器按它们决定怎么打开、过不过 16 MB 的上限（以前不带，上限在项目页失效，11-04 报告 三）
     .slice(0, max).map((e) => {
       const dir = e.isDirectory();
-      let size = 0; if (!dir) try { size = fs.statSync(path.join(p.path, e.name)).size; } catch {}
+      let size = 0; if (!dir) try { size = fs.statSync(path.join(p.path, e.name)).size; } catch { /* 文件在枚举瞬间被移除或无权 stat，大小回退 0 */ }
       return { name: e.name, dir, size, kind: fileKind(e.name, dir) };
     });
 }
@@ -327,7 +329,9 @@ export function moveSession(sid, projectId) {
   const found = findSessionFile(sid);
   if (!found) throw new Error(tz("找不到这个会话"));
   // 正在生成或空闲推送（idleBurst）的会话不能搬：还开着原文件往里追加，搬完删掉原文件，这一轮的记录就没了
-  if (runOfSession(sid) || poolPort().hasIdleBurst(sid)) throw new Error(tz("这个会话正在生成中。"));
+  if (runOfSession(sid) || poolPort().hasIdleBurst(sid) || SESSION_MUTATING.has(sid) || isHistoryTxLocked(sid)) {
+    throw Object.assign(new Error(tz("这个会话正在生成中。")), { status: 409 });
+  }
   const p = projectId ? projectById(projectId) : null;
   if (projectId && !p) throw new Error(tz("项目不存在"));
   const cwd = p ? real(p.path) : real(CFG.workspace);
@@ -336,8 +340,9 @@ export function moveSession(sid, projectId) {
   // 记录里的 cwd 不一样就照样改写（原地换），只是附件目录不用搬（#98 03-004）
   const inPlace = path.dirname(found.file) === dir;
   if (inPlace && peekSession(found.file).cwd === cwd) return { ok: true, same: true, cwd };
-  // 搬移或改写 cwd 前关闭常驻 ACP 进程，避免后台 agy 按旧路径继续写入或用旧上下文续聊（C-03）
+  // 搬移或改写 cwd 前关闭常驻 ACP 进程，并撤销 Peer 联动句柄（避免后台按旧路径续写或对端保留已移出会话控制权）
   poolPort().closeSession(sid);
+  revokePeerConversationBySessionId(sid, "moved");
   fs.mkdirSync(dir, { recursive: true });
   const dirty = checkSession(sid, found.file);   // 改写 cwd 前先核对，搬完重新封签：网关自己改的不算外部改动，原本不干净的也不洗白
   const dst = path.join(dir, sid + ".jsonl");
@@ -351,7 +356,7 @@ export function moveSession(sid, projectId) {
       try { const ev = JSON.parse(l); if (ev.cwd) ev.cwd = cwd; return JSON.stringify(ev); } catch { return l; }
     });
   } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
-  try { fs.utimesSync(tmp, st.atime, st.mtime); } catch {}
+  try { fs.utimesSync(tmp, st.atime, st.mtime); } catch (e) { log(`[projects] 保留移动会话时间戳失败：${e?.message || e}`); }
   if (inPlace) {
     fs.renameSync(tmp, found.file);
     resealAfterEdit(sid, found.file, dirty);
@@ -410,10 +415,13 @@ export async function routeProjects(req, res, u, p) {
         try {
           const { publish } = await import("./bus.mjs");
           publish({ type: "sessions_changed", op: "move", ids: [sid], cwd: r.cwd });
-        } catch {}
+        } catch (e) { log(`[projects] 广播会话移动事件失败：${e?.message || e}`); }
       }
       return sendJson(res, 200, r);
-    } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    } catch (e) {
+      const st = Number.isInteger(e?.status) && e.status >= 400 && e.status < 600 ? e.status : 400;
+      return sendJson(res, st, { error: e.message });
+    }
   }
 
   if (p === "/api/projects" && req.method === "GET") {
@@ -511,8 +519,11 @@ export async function routeProjects(req, res, u, p) {
         if (isProtectedRoot(r))
           return sendJson(res, 400, { error: tz("这个目录不能删") });
         const inDir = (s) => s.cwd && (real(s.cwd) === r || real(s.cwd).startsWith(r + "/"));
-        // 有会话正在这个目录里跑：先别删（目录删了它还在往里写，对话也收不进回收站）
-        if (listSessions(5000).some((s) => inDir(s) && (runOfSession(s.id) || poolPort().hasIdleBurst(s.id)))) return sendJson(res, 409, { error: "busy", message: tz("这个项目里有会话正在生成，等它结束再删。") });
+        // 有会话正在这个目录里跑：先别删（检查全部运行中轮次 + 全部项目会话，避免 >5000 条会话漏检）
+        const activeInDir = [...RUNS.values()].some((run) => run && !run.ended && (run.req?.projectId === proj.id || (run.cwd && (real(run.cwd) === r || real(run.cwd).startsWith(r + "/")))));
+        if (activeInDir || listSessions(1e6).some((s) => inDir(s) && (runOfSession(s.id) || poolPort().hasIdleBurst(s.id) || SESSION_MUTATING.has(s.id) || isHistoryTxLocked(s.id)))) {
+          return sendJson(res, 409, { error: "busy", message: tz("这个项目里有会话正在生成，等它结束再删。") });
+        }
         // 删目录前先把对话收进回收站（可恢复）。有一条没收进去就不删目录：以前吞掉错误照删（0.6.9 审计 195 第二批 R2/R5）。
         // 会话不只看最近 5000 条（更早的也在这个目录里）
         const failed = [];

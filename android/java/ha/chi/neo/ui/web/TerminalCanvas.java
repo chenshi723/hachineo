@@ -13,6 +13,7 @@ import ha.chi.neo.ui.net.TerminalGatewayClient.Session;
 import ha.chi.neo.ui.net.TerminalGatewayClient.StreamScope;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -171,13 +172,14 @@ final class TerminalCanvas {
         payload.put("fg", hex(theme.fg));
         payload.put("accent", hex(theme.accent));
         payload.put("onAccent", hex(theme.tokens.onAccent));
+        payload.put("selectionBg", hexAlpha(theme.selectionBg));
         payload.put("muted", hex(theme.fgSub));
         payload.put("dark", theme.dark);
         payload.put("radius", 9);
         payload.put("btnRadius", 7);
-        payload.put("copy", NativeTheme.t("复制"));
+        payload.put("copy", UiCopy.copy());
         payload.put("paste", NativeTheme.t("粘贴"));
-        payload.put("close", NativeTheme.t("关闭"));
+        payload.put("close", UiCopy.close());
         payload.put("selectHint", NativeTheme.t("长按选择文字"));
         payload.put("cut", NativeTheme.t("…（已截断）"));
         payload.put("exited", NativeTheme.t("终端进程已退出"));

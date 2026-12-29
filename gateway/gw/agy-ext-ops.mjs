@@ -10,13 +10,23 @@ import { CFG, HERE, PATHS, PREFIX, log, tz } from "./config.mjs";
 import { readSmallFile } from "./saferead.mjs";
 import { writeAtomic } from "./statefile.mjs";
 import { extIdOk, extOff, saveExtOff } from "./extoff.mjs";
+import { matchesComponentMcpDef, syncCompMcpRecordsOnEdit } from "./comp-store.mjs";
 import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
 import { mcpAddArgs, parseStdioTarget, quoteStdioArg, withExtLock } from "./extension-store.mjs";
-import { activeSkillsDir } from "./skill-meta.mjs";
-import { PROVIDER, keyOf } from "./providers.mjs";
-import { agyCmd, agyEnv, claudeBlocked, isGeminiApiKey, killTree, ledger, stripAgyGlog } from "./claude.mjs";
+import { skillMeta } from "./skill-meta.mjs";
+import { evictAcpPoolForExtChange } from "./acp-pool.mjs";
+import { agyCmd, agyEnv, claudeBlocked, killTree, stripAgyGlog } from "./claude.mjs";
 import { fetchAgyCliVersions } from "./devside-versions.mjs";
-import { termEnv } from "./terminal.mjs";
+export {
+  agyEngineExtraSessionSizes,
+  agyEngineJunkRoots,
+  agyEngineJunkUnits,
+  agyEngineProgramEntries,
+  agyRecheckCliIntegrity,
+  agyReconcileCli,
+  agyTermKeyMaterial,
+  formatAgyLoginCommand,
+} from "./agy-ext-housekeep.mjs";
 
 const INSTALL_AGY_SCRIPT = path.join(HERE, "..", "android", "assets", "scripts", "install-agy.mjs");
 const badArg = (...xs) => xs.some((x) => x != null && (!x || x.length > 1024 || x.startsWith("-") || /[\x00-\x1f\x7f]/.test(x)));
@@ -35,7 +45,7 @@ function agyExtCmd(args) {
   if (group === "plugin") {
     if (sub === "marketplace") return { error: tz("当前引擎 (Antigravity CLI) 暂不支持插件市场管理") };
     if (sub === "list") return { args: ["plugin", "list", ...rest.filter((a) => a !== "--available")] };
-    if (sub === "install" || sub === "uninstall") return { args: ["plugin", sub, ...(rest[0] ? [rest[0]] : [])] };
+    if (sub === "uninstall") return { args: ["plugin", sub, ...(rest[0] ? [rest[0]] : [])] };
     return { args };
   }
   if (group !== "mcp") return { args };
@@ -102,14 +112,27 @@ function extExecRaw(args, timeoutMs = 180000) {
       cwd: fs.existsSync(CFG.workspace) ? CFG.workspace : CFG.home,
       env: agyEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true,
     });
-    let out = "", err = "";
+    const MAX_OUT = 8 << 20, MAX_ERR = 1 << 20;
+    let out = "", err = "", outBytes = 0, errBytes = 0, overflow = false;
     child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (err += d));
+    child.stdout.on("data", (d) => {
+      if (overflow) return;
+      outBytes += Buffer.byteLength(d, "utf8");
+      if (outBytes > MAX_OUT) { overflow = true; killTree(child); return; }
+      out += d;
+    });
+    child.stderr.on("data", (d) => {
+      if (overflow) return;
+      errBytes += Buffer.byteLength(d, "utf8");
+      if (errBytes > MAX_ERR) { overflow = true; killTree(child); return; }
+      err += d;
+    });
     const t = setTimeout(() => killTree(child), timeoutMs);
+    t.unref?.();
     child.on("close", (code) => {
       clearTimeout(t);
-      appWrote(code === 0 ? ucb : null);
-      resolve({ code, out: stripAgyGlog(out), err: stripAgyGlog(err) });
+      appWrote(!overflow && code === 0 ? ucb : null);
+      resolve({ code: overflow ? -1 : code, out: stripAgyGlog(out), err: overflow ? "output exceeded limit" : stripAgyGlog(err) });
     });
     child.on("error", (e) => {
       clearTimeout(t);
@@ -154,11 +177,52 @@ export async function agyListPlugins() {
   }
 }
 
-export async function agyPluginOp(op, id) {
-  if (badArg(id)) return { ok: false, message: tz("名字格式不对") };
-  const r = await extRun(op === "uninstall" ? ["plugin", "uninstall", id, "--json"] : ["plugin", op, id], 120000);
-  const j = lastJson(r.out) || {};
-  return r.code === 0 ? { ok: true } : { ok: false, message: j.error || j.message || cliMsg(r) };
+function evictAgyPoolSafe(reason) {
+  try { evictAcpPoolForExtChange({ reason }); }
+  catch (e) { log(`[ext] 扩展变更回收 AGY 空闲进程失败 (${reason})：${e?.message || e}`); }
+}
+
+const isSymlinkNoThrow = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+const mcpConfigPath = () => path.join(CFG.home, ".gemini", "config", "mcp_config.json");
+
+function readMcpConfigDoc() {
+  const file = mcpConfigPath();
+  const gDir = path.join(CFG.home, ".gemini"), cfgDir = path.join(gDir, "config");
+  if (isSymlinkNoThrow(gDir) || isSymlinkNoThrow(cfgDir) || isSymlinkNoThrow(file)) return { ok: false, symlink: true, readError: true, reason: "symlink" };
+  let st;
+  try { st = fs.lstatSync(file); }
+  catch (err) {
+    if (err?.code === "ENOENT") return { ok: false, exists: false, readError: false, reason: "enoent" };
+    return { ok: false, exists: true, readError: true, reason: String(err?.code || "stat_failed") };
+  }
+  if (!st.isFile() || st.size > (32 << 20)) return { ok: false, exists: true, readError: true, reason: st.isFile() ? "oversized" : "not_file" };
+  const raw = readSmallFile(file, 32 << 20);
+  if (raw == null) return { ok: false, exists: true, readError: true, reason: "read_failed" };
+  try {
+    const doc = JSON.parse(raw || "{}");
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { ok: false, exists: true, readError: true, reason: "invalid_json_shape" };
+    const servers = doc.mcpServers && typeof doc.mcpServers === "object" && !Array.isArray(doc.mcpServers) ? doc.mcpServers : {};
+    return { ok: true, exists: true, readError: false, file, doc, servers };
+  } catch { /* mcp_config.json 损坏时回退或报读取异常 */ return { ok: false, exists: true, readError: true, reason: "invalid_json" }; }
+}
+
+function writeMcpConfigDoc(file, doc) {
+  const gDir = path.join(CFG.home, ".gemini"), cfgDir = path.join(gDir, "config");
+  if (isSymlinkNoThrow(gDir) || isSymlinkNoThrow(cfgDir) || isSymlinkNoThrow(file)) return false;
+  const ucb = ucAppBegin();
+  fs.mkdirSync(cfgDir, { recursive: true });
+  if (!writeAtomic(file, JSON.stringify(doc, null, 2) + "\n", { mode: 0o600 })) return false;
+  ucAppWrote([".gemini/config/mcp_config.json"], ucb);
+  return true;
+}
+
+export function agyPluginOp(op, id) {
+  if (badArg(id)) return Promise.resolve({ ok: false, message: tz("名字格式不对") });
+  return extRun(op === "uninstall" ? ["plugin", "uninstall", id, "--json"] : ["plugin", op, id], 120000).then((r) => {
+    const j = lastJson(r.out) || {};
+    if (r.code === 0) { evictAgyPoolSafe(`plugin-${op}`); return { ok: true }; }
+    return { ok: false, message: j.error || j.message || cliMsg(r) };
+  });
 }
 
 function userMcpDef(name) {
@@ -179,61 +243,88 @@ const headerNames = (d) => {
 const mcpTarget = (d) => {
   const keys = (o) => (o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).slice(0, 12).join(", ") : "");
   const env = keys(d.env), hdr = keys(d.headers);
-  return (String(d.url || [d.command, ...(Array.isArray(d.args) ? d.args : [])].filter((x) => x != null).join(" ")).slice(0, 300)
+  return (String(d.url || d.serverUrl || [d.command, ...(Array.isArray(d.args) ? d.args : [])].filter((x) => x != null).join(" ")).slice(0, 300)
     + (env ? ` [env: ${env}]` : "") + (hdr ? ` [headers: ${hdr}]` : "")).slice(0, 500);
 };
 
 export async function agyListMcp() {
   const r = await extRun(["mcp", "list"], 90000);
+  if (r.code !== 0) return { ok: false, message: cliMsg(r) || tz("读取 MCP 列表失败（退出码 {n}）", { n: r.code }) };
   const out = [];
   for (const rawLine of r.out.replace(/\x1b\[[0-9;]*m/g, "").split("\n")) {
     const line = rawLine.trim();
     if (!line || /^NAME\s+TYPE\s+STATUS\b/i.test(line) || /^[-─=\s]+$/.test(line)) continue;
-    const tbl = line.match(/^(\S+)\s+(stdio|http|sse)\s+(enabled|disabled)\s+(.+)$/i);
+    const tbl = line.match(/^(\S+)\s+(stdio|http|sse|streamable-http)\s+(enabled|disabled)(?:\s+(.*))?$/i);
     if (tbl) {
-      const name = tbl[1].trim(), st = tbl[3].toLowerCase(), target = tbl[4].trim();
-      const def = userMcpDef(name);
-      out.push({ name, target, ok: st === "enabled", status: st, cloud: false, user: !!def, hdr: headerNames(def) });
+      const name = tbl[1].trim(), st = tbl[3].toLowerCase(), def = userMcpDef(name);
+      const target = (tbl[4] || "").trim() || (def ? mcpTarget(def) : "");
+      out.push({ name, target, ok: st === "enabled", status: st, disabled: st === "disabled", cloud: false, user: !!def, hdr: headerNames(def) });
       continue;
     }
     const m = line.match(/^(.+?): (.+) - ([✔✓✗⚠!]|[^\s]+)\s*(.*)$/u);
     if (!m) continue;
-    const name = m[1].trim();
-    const def = userMcpDef(name);
+    const name = m[1].trim(), def = userMcpDef(name);
     out.push({ name, target: m[2].trim(), ok: m[3] === "✔" || m[3] === "✓", status: (m[3] + " " + m[4]).trim().slice(0, 200), cloud: name.startsWith("claude.ai "), user: !!def, hdr: headerNames(def) });
   }
-  for (const [name, d] of Object.entries(extOff().mcp)) if (!out.some((x) => x.name === name)) out.push({ name, target: mcpTarget(d), ok: false, status: "", disabled: true });
+  for (const [name, d] of Object.entries(extOff().mcp)) if (!out.some((x) => x.name === name)) out.push({ name, target: mcpTarget(d), ok: false, status: "disabled", disabled: true });
   return out;
 }
 
 export async function agyAddMcp(b) {
   const name = String(b.name || "").trim();
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || badArg(name)) return { ok: false, message: tz("名字只能用字母、数字、点、下划线、横线") };
-  const transport = ["stdio", "http", "sse"].includes(b.transport) ? b.transport : "stdio";
+  const rawTr = String(b.transport || "stdio").trim().toLowerCase();
+  if (rawTr === "sse") return { ok: false, message: tz("当前引擎不支持 SSE 传输，请改用 http 或 stdio") };
+  const transport = rawTr === "http" ? "http" : "stdio";
   const target = String(b.target || "").trim();
   if (!target) return { ok: false, message: tz("缺少命令或地址") };
   if (transport !== "stdio" && (badArg(target) || !/^https?:\/\/[^\s]+$/i.test(target))) return { ok: false, message: tz("地址要以 http:// 或 https:// 开头") };
   const envs = [].concat(b.env || []);
   if (transport !== "stdio" && envs.length) return { ok: false, message: tz("远程 MCP 不支持环境变量：请求头要写成 Header: 值，例如 Authorization: Bearer 你的令牌") };
   const r = await extRun(mcpAddArgs(transport, name, target, envs, [].concat(b.headers || [])), 60000);
-  return r.code === 0 ? { ok: true } : { ok: false, message: cliMsg(r) };
+  if (r.code !== 0) return { ok: false, message: cliMsg(r) };
+  evictAgyPoolSafe("mcp-add");
+  return { ok: true };
 }
 
-export async function agyRemoveMcp(name) {
+export async function agyRemoveMcp(name, opts = {}) {
   const nm = typeof name === "object" && name !== null ? String(name.name ?? "") : String(name ?? "");
   if (badArg(nm)) return { ok: false, message: tz("名字格式不对") };
-  const r = await extRun(["mcp", "remove", nm], 60000);
-  return r.code === 0 ? { ok: true } : { ok: false, message: cliMsg(r) };
+  return withExtLock(async () => {
+    if (opts?.verifyComponentOwner) {
+      const cfgDoc = readMcpConfigDoc();
+      const def = userMcpDef(nm) || (extIdOk(nm) ? extOff().mcp[nm] : null);
+      if (!def) {
+        if (cfgDoc.readError) {
+          return { ok: false, notFound: false, transientError: true, reason: cfgDoc.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+        }
+        return { ok: false, notFound: true, reason: "not_found", message: tz("找不到这条 MCP 配置") };
+      }
+      if (!matchesComponentMcpDef(opts.verifyComponentOwner, def, PREFIX)) {
+        return { ok: true, skipped: "owner_mismatch", ownerMismatch: true };
+      }
+    }
+    const r = await extExecRaw(["mcp", "remove", nm], 60000);
+    if (r.code !== 0) return { ok: false, message: cliMsg(r) };
+    evictAgyPoolSafe("mcp-remove");
+    return { ok: true };
+  });
 }
 
 export async function agyGetMcp(b) {
   const name = String(b.name || "").trim(), off = extOff();
-  const def = (extIdOk(name) && off.mcp[name]) || userMcpDef(name);
-  if (!def) return { ok: false, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
-  const stdio = def.type !== "http" && def.type !== "sse";
+  const cfgDoc = readMcpConfigDoc();
+  const def = userMcpDef(name) || (extIdOk(name) && off.mcp[name]);
+  if (!def) {
+    if (cfgDoc.readError) {
+      return { ok: false, notFound: false, transientError: true, reason: cfgDoc.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    }
+    return { ok: false, notFound: true, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
+  }
+  const stdio = def.type !== "http" && def.type !== "sse" && !def.url && !def.serverUrl;
   return {
-    ok: true, name, transport: stdio ? "stdio" : (def.type || "http"),
-    target: stdio ? [def.command, ...(Array.isArray(def.args) ? def.args : [])].filter((x) => x != null).map(quoteStdioArg).join(" ") : String(def.url || ""),
+    ok: true, name, transport: stdio ? "stdio" : "http",
+    target: stdio ? [def.command, ...(Array.isArray(def.args) ? def.args : [])].filter((x) => x != null).map(quoteStdioArg).join(" ") : String(def.url || def.serverUrl || ""),
     envNames: Object.keys(def.env || {}), headerNames: Object.keys(def.headers || {}),
   };
 }
@@ -255,13 +346,20 @@ async function execAgyEdit(name, newName, nd, oldDef) {
 export function agyEditMcp(b) {
   return withExtLock(async () => {
     const name = String(b.name || "").trim(), off = extOff();
-    const disabled = !!(extIdOk(name) && off.mcp[name]);
-    const def = disabled ? off.mcp[name] : userMcpDef(name);
-    if (!def) return { ok: false, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
+    const cfgDoc = readMcpConfigDoc();
+    if (cfgDoc.readError) {
+      return { ok: false, notFound: false, transientError: true, reason: cfgDoc.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    }
+    const userDef = userMcpDef(name);
+    const disabledLegacy = !userDef && !!(extIdOk(name) && off.mcp[name]);
+    const def = userDef || (disabledLegacy ? off.mcp[name] : null);
+    if (!def) return { ok: false, notFound: true, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
     const newName = String(b.newName || name).trim();
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(newName) || badArg(newName)) return { ok: false, message: tz("名字只能用字母、数字、点、下划线、横线") };
     if (newName !== name && (!!off.mcp[newName] || !!userMcpDef(newName))) return { ok: false, message: tz("已经有叫这个名字的 MCP 服务器了") };
-    const transport = ["stdio", "http", "sse"].includes(b.transport) ? b.transport : (def.type === "http" || def.type === "sse" ? def.type : "stdio");
+    const rawTr = b.transport != null ? String(b.transport).trim().toLowerCase() : "";
+    if (rawTr === "sse") return { ok: false, message: tz("当前引擎不支持 SSE 传输，请改用 http 或 stdio") };
+    const transport = rawTr === "stdio" || rawTr === "http" ? rawTr : ((def.type === "http" || def.type === "sse" || def.url || def.serverUrl) ? "http" : "stdio");
     const target = String(b.target || "").trim();
     if (!target) return { ok: false, message: tz("缺少命令或地址") };
     if (transport !== "stdio" && (badArg(target) || !/^https?:\/\/[^\s]+$/i.test(target))) return { ok: false, message: tz("地址要以 http:// 或 https:// 开头") };
@@ -278,7 +376,7 @@ export function agyEditMcp(b) {
     const dropHdr = new Set([].concat(b.dropHeaders || []).map((x) => String(x).trim()).filter(Boolean));
     let nd;
     if (transport !== "stdio") {
-      nd = { ...def, type: transport, url: target, headers: merged(def.headers, dropHdr, hdrs, ":") };
+      nd = { ...def, type: "http", url: target, headers: merged(def.headers, dropHdr, hdrs, ":") };
       delete nd.serverUrl; delete nd.command; delete nd.args; delete nd.env;
       if (!Object.keys(nd.headers).length) delete nd.headers;
     } else {
@@ -288,107 +386,164 @@ export function agyEditMcp(b) {
       delete nd.url; delete nd.serverUrl; delete nd.headers;
       if (!Object.keys(nd.env).length) delete nd.env;
     }
-    if (disabled) {
+    if (disabledLegacy) {
       if (newName !== name) delete off.mcp[name];
       off.mcp[newName] = nd;
-      return saveExtOff(off) ? { ok: true } : { ok: false, message: tz("停用名单写不进去") };
+      if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") };
+      syncCompMcpRecordsOnEdit(name, newName, nd, def, PREFIX);
+      return { ok: true };
     }
-    return execAgyEdit(name, newName, nd, def);
+    if (cfgDoc.ok && Object.prototype.hasOwnProperty.call(cfgDoc.servers, name)) {
+      const orig = cfgDoc.servers[name] || {};
+      const nextEntry = { ...orig, ...nd };
+      if (!Object.prototype.hasOwnProperty.call(orig, "type")) delete nextEntry.type;
+      if (transport !== "stdio") {
+        delete nextEntry.command; delete nextEntry.args; delete nextEntry.env;
+        // M01：原生 AGY 1.6.4 HTTP 使用 serverUrl；仅当原条目已是 url 键的同协议更新时保留 url
+        const keepLegacyUrl = Object.prototype.hasOwnProperty.call(orig, "url") && !Object.prototype.hasOwnProperty.call(orig, "serverUrl");
+        if (keepLegacyUrl) { nextEntry.url = target; delete nextEntry.serverUrl; }
+        else { nextEntry.serverUrl = target; delete nextEntry.url; }
+        if (!nextEntry.headers || !Object.keys(nextEntry.headers).length) delete nextEntry.headers;
+      } else {
+        delete nextEntry.url; delete nextEntry.serverUrl; delete nextEntry.headers;
+        if (!nextEntry.env || !Object.keys(nextEntry.env).length) delete nextEntry.env;
+      }
+      const nextServers = { ...cfgDoc.servers };
+      if (newName !== name) delete nextServers[name];
+      nextServers[newName] = nextEntry;
+      if (!writeMcpConfigDoc(cfgDoc.file, { ...cfgDoc.doc, mcpServers: nextServers })) {
+        return { ok: false, message: tz("写入 ~/.gemini/config/mcp_config.json 失败") };
+      }
+      syncCompMcpRecordsOnEdit(name, newName, nextEntry, orig, PREFIX);
+      evictAgyPoolSafe("mcp-edit");
+      return { ok: true };
+    }
+    const res = await execAgyEdit(name, newName, nd, def);
+    if (res.ok) {
+      syncCompMcpRecordsOnEdit(name, newName, nd, def, PREFIX);
+      evictAgyPoolSafe("mcp-edit");
+    }
+    return res;
   });
 }
 
-export function agyDisableMcp(name) {
+export function agyDisableMcp(name, opts = {}) {
   if (!extIdOk(name) || badArg(name)) return Promise.resolve({ ok: false, message: tz("名字格式不对") });
   return withExtLock(async () => {
+    const cfgDoc = readMcpConfigDoc();
     const def = userMcpDef(name);
-    if (!def) return { ok: false, message: tz("只能停用你自己加的（用户级）MCP 服务器") };
+    if (!def) {
+      if (cfgDoc.readError) {
+        return { ok: false, notFound: false, transientError: true, reason: cfgDoc.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+      }
+      return { ok: false, notFound: true, reason: "not_found", message: tz("只能停用你自己加的（用户级）MCP 服务器") };
+    }
+    if (opts?.verifyComponentOwner && !matchesComponentMcpDef(opts.verifyComponentOwner, def, PREFIX)) {
+      return { ok: true, skipped: "owner_mismatch", ownerMismatch: true };
+    }
+    if (opts?.precheckOnly) return { ok: true };
+    const r = await extExecRaw(["mcp", "disable", name], 60000);
+    if (r.code !== 0) return { ok: false, message: cliMsg(r) };
     const off = extOff();
-    off.mcp[name] = def;
-    if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") };
-    const r = await extExecRaw(["mcp", "remove", "-s", "user", name], 60000);
-    if (r.code !== 0) { const o2 = extOff(); delete o2.mcp[name]; saveExtOff(o2); return { ok: false, message: cliMsg(r) }; }
+    if (off.mcp[name]) { delete off.mcp[name]; saveExtOff(off); }
+    evictAgyPoolSafe("mcp-disable");
     log(`MCP ${name} 已停用`);
     return { ok: true };
   });
 }
 
-export function agyEnableMcp(name) {
+export function agyEnableMcp(name, opts = {}) {
+  if (!extIdOk(name) || badArg(name)) return Promise.resolve({ ok: false, message: tz("名字格式不对") });
   return withExtLock(async () => {
-    const off = extOff(), def = extIdOk(name) ? off.mcp[name] : null;
-    if (!def) return { ok: false, message: tz("停用名单里没有它") };
+    const cfgDoc = readMcpConfigDoc();
+    const off = extOff(), userDef = userMcpDef(name), hasUser = !!userDef;
+    const def = userDef || off.mcp[name];
+    if (!def) {
+      if (cfgDoc.readError) {
+        return { ok: false, notFound: false, transientError: true, reason: cfgDoc.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+      }
+      return { ok: false, notFound: true, reason: "not_found", message: tz("停用名单里没有它") };
+    }
+    if (opts?.verifyComponentOwner && !matchesComponentMcpDef(opts.verifyComponentOwner, def, PREFIX)) {
+      return { ok: true, skipped: "owner_mismatch", ownerMismatch: true };
+    }
+    if (opts?.precheckOnly) return { ok: true };
+    if (hasUser) {
+      const r = await extExecRaw(["mcp", "enable", name], 60000);
+      if (r.code !== 0) return { ok: false, message: cliMsg(r) };
+      if (off.mcp[name]) { delete off.mcp[name]; saveExtOff(off); }
+      evictAgyPoolSafe("mcp-enable");
+      log(`MCP ${name} 已启用`);
+      return { ok: true };
+    }
     const r = await extExecRaw(["mcp", "add-json", "-s", "user", name, JSON.stringify(def)], 60000);
     if (r.code !== 0) return { ok: false, message: cliMsg(r) };
     const o2 = extOff(); delete o2.mcp[name]; saveExtOff(o2);
+    evictAgyPoolSafe("mcp-enable");
     log(`MCP ${name} 已启用`);
     return { ok: true };
   });
 }
 
 export function agyForgetMcp(name) {
+  if (!extIdOk(name) || badArg(name)) return Promise.resolve({ ok: false, message: tz("名字格式不对") });
   return withExtLock(async () => {
-    const off = extOff();
-    if (!extIdOk(name) || !off.mcp[name]) return { ok: false, message: tz("停用名单里没有它") };
-    delete off.mcp[name];
-    return saveExtOff(off) ? { ok: true } : { ok: false, message: tz("停用名单写不进去") };
+    const off = extOff(), hasUser = !!userMcpDef(name), hasOff = !!off.mcp[name];
+    if (!hasUser && !hasOff) return { ok: false, notFound: true, message: tz("停用名单里没有它") };
+    if (hasUser) {
+      const r = await extExecRaw(["mcp", "remove", name], 60000);
+      if (r.code !== 0) return { ok: false, message: cliMsg(r) };
+    }
+    if (hasOff) {
+      delete off.mcp[name];
+      if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") };
+    }
+    evictAgyPoolSafe("mcp-forget");
+    return { ok: true };
   });
 }
 
-const USER_SETTINGS = () => path.join(CFG.home, ".claude", "settings.json");
-function readSettingsFile(file) {
-  const txt = readSmallFile(file, 1 << 20);
-  if (txt == null) { try { fs.lstatSync(file); return { error: "unreadable or not a regular file", exists: true }; } catch { return { j: {}, exists: false }; } }
-  if (!txt.trim()) return { j: {}, exists: true };
+export const agySkillOverrides = () => ({});
+export const agySetSkillMode = async () => ({ ok: false, message: tz("Antigravity 不支持切换技能模式，请通过导入或删除管理技能") });
+export const agyToggleComponentSkill = () => ({ ok: true, skipped: "agy-no-skill-overrides" });
+export const agyListToggleableSkillDirs = () => [];
+
+/** 扫描 ~/.gemini/config/plugins/<plugin>/skills/<skill>/SKILL.md 中已启用插件自带的真实技能（只读，拒绝软链） */
+export function agyListExtraDiscoveredSkills({ userHome = CFG.home, seen = new Set() } = {}) {
+  const items = [], gDir = path.join(userHome, ".gemini"), cfgDir = path.join(gDir, "config"), plugRoot = path.join(cfgDir, "plugins");
+  if (isSymlinkNoThrow(gDir) || isSymlinkNoThrow(cfgDir) || isSymlinkNoThrow(plugRoot)) return items;
+  let cfgPlugins = {};
   try {
-    const j = JSON.parse(txt);
-    if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("not an object");
-    return { j, exists: true };
-  } catch (e) { return { error: e.message, badJson: true, exists: true }; }
-}
-
-export function agySkillOverrides() {
-  const r = readSettingsFile(USER_SETTINGS());
-  const o = r.j && r.j.skillOverrides;
-  return o && typeof o === "object" && !Array.isArray(o) ? o : {};
-}
-
-function writeUserSettingRaw(key, edit) {
-  const file = USER_SETTINGS(), r = readSettingsFile(file);
-  if (r.error) throw new Error(r.badJson ? tz("~/.claude/settings.json 不是合法的 JSON，先修好它") : r.error);
-  const j = r.j;
-  if (edit(j) === false) return { ok: true, changed: false };
-  const ucb = ucAppBegin();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (r.exists) { try { writeAtomic(file + ".bak", fs.readFileSync(file)); } catch { /* 备份写失败不阻断主配置落盘 */ } }
-  if (!writeAtomic(file, JSON.stringify(j, null, 2) + "\n")) throw new Error(tz("写入 ~/.claude/settings.json 失败"));
-  ucAppWrote([".claude/settings.json"], ucb, { ".claude/settings.json": [key] });
-  return { ok: true, changed: true };
-}
-
-function writeSkillOverridesRaw(edit) {
-  return writeUserSettingRaw("skillOverrides", (j) => {
-    const cur = j.skillOverrides && typeof j.skillOverrides === "object" && !Array.isArray(j.skillOverrides) ? { ...j.skillOverrides } : {};
-    edit(cur);
-    if (Object.keys(cur).length) j.skillOverrides = cur; else delete j.skillOverrides;
-  });
-}
-
-export async function agySetSkillMode(dir, mode) {
-  await withExtLock(() => writeSkillOverridesRaw((o) => { if (mode === "on") delete o[dir]; else o[dir] = mode; }));
-  log(`技能 ${dir} → ${mode}`);
-  return { ok: true };
-}
-
-export function agyToggleComponentSkill(skill, on) {
-  writeSkillOverridesRaw((o) => { if (on) { if (o[skill] === "off") delete o[skill]; } else o[skill] = "off"; });
-  return { ok: true };
-}
-
-export function agyListToggleableSkillDirs() {
-  try {
-    return fs.readdirSync(activeSkillsDir(), { withFileTypes: true })
-      .filter((d) => !d.name.startsWith(".") && (d.isDirectory() || d.isSymbolicLink()))
-      .map((d) => d.name);
-  } catch { /* 技能目录不存在或不可读时返回空列表 */ return []; }
+    const parsed = JSON.parse(readSmallFile(path.join(cfgDir, "config.json"), 256 << 10) || "{}");
+    if (parsed?.plugins && typeof parsed.plugins === "object" && !Array.isArray(parsed.plugins)) cfgPlugins = parsed.plugins;
+  } catch { /* config.json 不存在或损坏时按默认启用处理 */ }
+  let plugEnts = [];
+  try { plugEnts = fs.readdirSync(plugRoot, { withFileTypes: true }); } catch { return items; }
+  for (const pe of plugEnts) {
+    if (pe.name.startsWith(".") || pe.isSymbolicLink() || !pe.isDirectory()) continue;
+    const pDir = path.join(plugRoot, pe.name);
+    let plugName = pe.name, plugDisabled = false;
+    try {
+      const pj = JSON.parse(readSmallFile(path.join(pDir, "plugin.json"), 64 << 10) || "null");
+      if (pj && typeof pj === "object" && !Array.isArray(pj)) {
+        if (typeof pj.name === "string" && pj.name.trim()) plugName = pj.name.trim();
+        if (pj.disabled === true || pj.enabled === false) plugDisabled = true;
+      }
+    } catch { /* 无 plugin.json 或损坏时沿用目录名 */ }
+    if (plugDisabled || cfgPlugins[pe.name]?.enabled === false || cfgPlugins[plugName]?.enabled === false) continue;
+    const skillsDir = path.join(pDir, "skills");
+    if (isSymlinkNoThrow(skillsDir)) continue;
+    let skillEnts = [];
+    try { skillEnts = fs.readdirSync(skillsDir, { withFileTypes: true }); } catch { continue; }
+    for (const se of skillEnts) {
+      if (se.name.startsWith(".") || se.isSymbolicLink() || !se.isDirectory() || seen.has(se.name)) continue;
+      const m = skillMeta(path.join(skillsDir, se.name));
+      if (!m) continue;
+      seen.add(se.name);
+      items.push({ dir: se.name, name: m.name || se.name, description: m.description, descEn: "", component: "", official: false, source: `plugin:${plugName}`, readonly: true, deletable: false, toggleable: false, mode: "on" });
+    }
+  }
+  return items;
 }
 
 function agyVersionOf() {
@@ -407,14 +562,8 @@ function agyVersionOf() {
   });
 }
 
-export async function agyGetInstalledCliInfo() {
-  const version = await agyVersionOf();
-  return { version, ready: agyIsCliReady() };
-}
-
-export function agyIsCliReady() {
-  return Boolean(PATHS.agy && fs.existsSync(PATHS.agy));
-}
+export const agyGetInstalledCliInfo = async () => ({ version: await agyVersionOf(), ready: agyIsCliReady() });
+export const agyIsCliReady = () => Boolean(PATHS.agy && fs.existsSync(PATHS.agy));
 
 export async function agyInstallCliUpdate({ want, item = "", home = CFG.home } = {}) {
   const target = String(item || "").trim().toLowerCase();
@@ -437,94 +586,6 @@ export async function agyInstallCliUpdate({ want, item = "", home = CFG.home } =
     throw new Error(tz("新版试跑失败（--version 得到「{v}」）", { v: v || "?" }));
   }
   return { ok: true, version: v || want, out };
-}
-
-export function agyRecheckCliIntegrity({ home = CFG.home, prefix = PREFIX } = {}) {
-  const agyDest = path.join(home, ".local", "share", "hachineo", "agy");
-  const agyScript = process.env.CCAPP_BIN ? path.join(process.env.CCAPP_BIN, "..", "scripts", "install-agy.mjs") : "";
-  let pending = false;
-  try { pending = fs.readdirSync(agyDest).some((d) => /^\d/.test(d) && fs.existsSync(path.join(agyDest, d, "agy")) && (fs.existsSync(path.join(agyDest, d, ".mismatch")) || !fs.existsSync(path.join(agyDest, d, "manifest.json")))); } catch { /* 目录未就绪或不可读时跳过本轮补核 */ }
-  if (!pending || !agyScript || !prefix || !fs.existsSync(agyScript)) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    execFile(path.join(prefix, "bin", "node"), [agyScript, "--recheck"], { env: termEnv(), timeout: 600000 }, (e, out) => {
-      const msg = String(out || "").trim();
-      if (msg) log("[agy 补核] " + msg.replace(/\n/g, "；"));
-      if (e && e.code === 3) ledger("verify", false, "Antigravity CLI 与本地清单 sha256 不符", msg);
-      else if (/^✓/m.test(msg)) ledger("verify", true, "Antigravity CLI 已完成 sha256 校验", msg);
-      resolve({ ok: !e, msg });
-    });
-  });
-}
-
-export function agyReconcileCli({ prefix = PREFIX } = {}) {
-  const exists = (f) => { try { fs.lstatSync(f); return true; } catch { /* 路径不存在时返回 false */ return false; } };
-  const agyUninstalled = prefix && (exists(path.join(path.dirname(prefix), ".agy-uninstalled")) || exists(path.join(path.dirname(prefix), ".claude-uninstalled")));
-  if (PATHS.agy && !fs.existsSync(PATHS.agy) && !agyUninstalled) {
-    return [{ key: "agy", level: "error", k: tz("找不到 Antigravity CLI (agy) 程序"), v: null, fix: tz("设置 → 更新：重装 Antigravity CLI (agy)"), samples: [PATHS.agy], act: { t: "agy" } }];
-  }
-  return [];
-}
-
-export function agyEngineJunkRoots({ home = CFG.home } = {}) {
-  const h = (...r) => path.join(home, ...r);
-  return [h(".claude", "debug"), h(".claude", "shell-snapshots"), h(".claude", "backups"), h(".cache", "claude-cli-nodejs")];
-}
-
-export function agyEngineJunkUnits({ home = CFG.home, open, live, now, junkDays = 30, keepBackups = 5, inUse }) {
-  const h = (...r) => path.join(home, ...r), units = [], DAY = 86400e3;
-  const old = (st) => now - st.mtimeMs > junkDays * DAY;
-  const busy = (p) => (typeof inUse === "function" ? inUse(open, p) : false);
-  const fileUnit = (p, kind, st, auto) => units.push({ path: p, kind, bytes: st.size, newest: st.mtimeMs, inUse: busy(p), auto: auto && !busy(p) });
-  const each = (dir, fn) => { let ns = []; try { ns = fs.readdirSync(dir); } catch { /* 目录不可读时跳过 */ } for (const n of ns) { const p = path.join(dir, n); let st; try { st = fs.lstatSync(p); } catch { /* 条目并发消失跳过 */ continue; } fn(p, n, st); } };
-  each(h(".claude", "debug"), (p, n, st) => { if (!st.isFile()) return; fileUnit(p, "debug", st, old(st) && !live.has(n.replace(/\.txt$/, ""))); });
-  each(h(".claude", "shell-snapshots"), (p, _n, st) => { if (st.isFile()) fileUnit(p, "snapshot", st, old(st)); });
-  const backs = [];
-  each(h(".claude", "backups"), (p, n, st) => { if (st.isFile() && n.startsWith(".claude.json.backup")) backs.push({ p, st }); });
-  backs.sort((a, b) => b.st.mtimeMs - a.st.mtimeMs).forEach((b, i) => fileUnit(b.p, "backup", b.st, i >= keepBackups));
-  each(h(".cache", "claude-cli-nodejs"), (pp, _n, st) => {
-    if (!st.isDirectory()) return;
-    each(pp, (lp, ln, lst) => { if (lst.isDirectory() && ln.startsWith("mcp-logs-")) each(lp, (f, _fn2, fst) => { if (fst.isFile()) fileUnit(f, "mcp-log", fst, old(fst)); }); });
-  });
-  return units;
-}
-
-export async function agyEngineExtraSessionSizes({ home = CFG.home, out, treeInfo }) {
-  for (const entry of out) {
-    entry.bytes += (await treeInfo(path.join(home, ".claude", "file-history", entry.id))).bytes;
-  }
-}
-
-export async function agyEngineProgramEntries({ home = CFG.home, agyPath = PATHS.agy, du }) {
-  const h = (...r) => path.join(home, ...r);
-  const agyDir = agyPath && path.basename(path.dirname(agyPath)) === "current" ? path.dirname(path.dirname(agyPath)) : h(".local", "share", "hachineo", "agy");
-  const claudeDir = h(".local", "share", "cccodroid", "claude");
-  const scanCliDir = async (dir, engine) => {
-    const list = [];
-    let cur = ""; try { cur = path.basename(fs.realpathSync(path.join(dir, "current"))); } catch { /* 无 current 软链 */ }
-    try {
-      for (const v of fs.readdirSync(dir)) if (v !== "current" && fs.lstatSync(path.join(dir, v)).isDirectory()) list.push({ version: v, current: v === cur, bytes: await du(path.join(dir, v)), engine });
-    } catch { /* CLI 目录尚未初始化 */ }
-    return list;
-  };
-  const agy = await scanCliDir(agyDir, "agy");
-  const claude = path.resolve(claudeDir) === path.resolve(agyDir) ? [] : await scanCliDir(claudeDir, "claude");
-  return { agy, claude: [...agy, ...claude] };
-}
-
-export function formatAgyLoginCommand(login, hasAgy) {
-  const enterprise = login === "enterprise" || login === "console" || login === "business";
-  if (!hasAgy) return { cmd: null, hint: tz("Antigravity CLI (agy) 未安装。请先到 设置 → 更新 安装，再回来登录。") };
-  return {
-    cmd: "SSH_CONNECTION=1 agy\r",
-    hint: enterprise
-      ? tz("企业账号登录：在 agy 登录界面选择「Use a Google Cloud project」→「Continue with Google Cloud」，用企业账号完成授权。")
-      : tz("个人账号登录：在 agy 登录界面选择「Google OAuth」，用个人 Google 账号完成授权。"),
-  };
-}
-
-export function agyTermKeyMaterial(p = PROVIDER) {
-  const rawKey = keyOf(p) || (typeof p?.apiKey === "string" ? p.apiKey.trim() : "");
-  return isGeminiApiKey(p, rawKey) ? rawKey : "";
 }
 
 export { fetchAgyCliVersions };

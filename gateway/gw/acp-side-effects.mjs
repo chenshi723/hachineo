@@ -37,7 +37,8 @@ export function trackAcpToolSideEffects(phase, tool, state, emit) {
   // F-1：子代理结束记入联络簿（agents.mjs，与 CLI 的 agentBook 同格式），无 cwd/会话号时跳过；返回 report.md 路径供实时 ag 事件携带 file
   const bookDone = (toolId, status, why, report) => {
     if (!state.cwd || !state.sessionId) return null;
-    try { return acpAgentDone(state.cwd, state.sessionId, { id: toolId, dir: state.acpAgentDirs?.get(toolId) || null, name: agents.get(toolId)?.name || "agent", status, why, report }); }
+    const rec = agents.get(toolId);
+    try { return acpAgentDone(state.cwd, state.sessionId, { id: toolId, dir: state.acpAgentDirs?.get(toolId) || null, name: rec?.name || "agent", status, why, report, convId: rec?.convId || null, logPath: rec?.logPath || null }); }
     catch (e) { logAgentBookErr("done", e); return null; }
   };
 
@@ -462,7 +463,7 @@ export function emitToolResult(tool, emit, state = null) {
       rec.status = "stopped";
       let rf = null;
       if (state.cwd && state.sessionId) {
-        try { rf = acpAgentDone(state.cwd, state.sessionId, { id: rec.id, dir: state.acpAgentDirs?.get(rec.id) || null, name: rec.name || "agent", status: "stopped", why: "已中断", report: "" }); }
+        try { rf = acpAgentDone(state.cwd, state.sessionId, { id: rec.id, dir: state.acpAgentDirs?.get(rec.id) || null, name: rec.name || "agent", status: "stopped", why: "已中断", report: "", convId: rec.convId || null, logPath: rec.logPath || null }); }
         catch (e) { logAgentBookErr("done_cancel", e); }
       }
       const agEv = { type: "ag", k: "done", id: rec.id, name: rec.name || "agent", by: rec.by || "main", status: "stopped", why: "已中断", ...(rf ? { file: rf } : {}), at: Date.now() };

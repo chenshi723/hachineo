@@ -39,7 +39,7 @@ async function fetchOne(url) {
 export function autoUpdateOff() {
   if (SETTINGS.autoUpdate === false) return true;
   if (CFG.runtime) {
-    try { return fs.statSync(path.join(CFG.runtime, ".upd-auto-off")).isFile(); } catch {}
+    try { return fs.statSync(path.join(CFG.runtime, ".upd-auto-off")).isFile(); } catch { /* 自动更新关闭标记文件不存在时按未关闭处理 */ }
   }
   return false;
 }
@@ -72,7 +72,7 @@ export function refreshVerified(force = false) {
 /** 给版本选单：{ verified: {版本: [{device, android, at, app}]}, bad: {版本: {text, fixed}} } —— 最多等 5 秒，取不到就用手上的 */
 export async function verifiedInfo(lang = "zh") {
   if (!hasCcVerified()) return { verified: {}, bad: {}, verifiedError: "" };
-  await Promise.race([refreshVerified().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+  await Promise.race([refreshVerified().catch((e) => log(`[claude-verified] 刷新异常：${e?.message || e}`)), new Promise((r) => setTimeout(r, 5000))]);
   const verified = {}, bad = {};
   for (const [v, recs] of Object.entries(data?.versions || {})) if (Array.isArray(recs) && recs.length)
     verified[v] = recs.map((r) => ({ device: String(r.device || ""), android: String(r.android || ""), at: String(r.at || ""), app: String(r.app || ""), targetSdk: +r.targetSdk || 0 }));
@@ -90,9 +90,9 @@ export function stopCcVerified() {
 export function startCcVerified({ force = false } = {}) {
   if (!hasCcVerified() || ccVerifiedStarted || (!force && !LIVE)) return false;
   ccVerifiedStarted = true;
-  ccVerifiedBootTimer = setTimeout(() => { ccVerifiedBootTimer = null; refreshVerified().catch(() => {}); }, 15000);
+  ccVerifiedBootTimer = setTimeout(() => { ccVerifiedBootTimer = null; refreshVerified().catch((e) => log(`[claude-verified] 启动刷新异常：${e?.message || e}`)); }, 15000);
   ccVerifiedBootTimer.unref?.();
-  ccVerifiedPollTimer = setInterval(() => refreshVerified().catch(() => {}), EVERY);
+  ccVerifiedPollTimer = setInterval(() => refreshVerified().catch((e) => log(`[claude-verified] 定时刷新异常：${e?.message || e}`)), EVERY);
   ccVerifiedPollTimer.unref?.();
   return true;
 }

@@ -102,7 +102,7 @@ if (cmd.includes("dumpsys activity lru")) {
   assert.doesNotMatch(logged, /cc\.codroid/);
 });
 
-test("1.1: fnsafe.mjs 拦截引号/模板混淆 RCE 载荷并放行全仓现有 i18n/lang-*.txt @ 行", () => {
+test("1.1: fnsafe.mjs 拦截引号/模板混淆 RCE 载荷并放行合法复数箭头函数与 i18n/lang-*.txt @ 行", () => {
   const i18nDir = path.join(REPO, "i18n");
   let checked = 0;
   for (const f of fs.readdirSync(i18nDir).filter((n) => /^lang-.*\.txt$/.test(n))) {
@@ -117,7 +117,12 @@ test("1.1: fnsafe.mjs 拦截引号/模板混淆 RCE 载荷并放行全仓现有 
       }
     }
   }
-  assert.ok(checked >= 20, `应至少核验 20 条 @ 行，实际 ${checked}`);
+  const enJs = fs.readFileSync(path.join(REPO, "gateway/web/lang-en.js"), "utf8");
+  for (const m of enJs.matchAll(/:\s*(\(\s*v\s*\)\s*=>[^\n,]+),/g)) {
+    checked++;
+    assert.equal(i18nFnProblem(m[1].trim()), "", `lang-en.js 合法复数函数应放行: ${m[1]}`);
+  }
+  assert.ok(checked >= 10, `应至少核验 10 条合法复数函数，实际 ${checked}`);
 
   const exploits = [
     '(v) => `a"${alert(1)}"b`',

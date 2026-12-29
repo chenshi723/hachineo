@@ -16,6 +16,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import ha.chi.neo.NativeHostBridge;
+import ha.chi.neo.ui.model.SettingsGeneralModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.SkinVisuals;
@@ -24,6 +25,8 @@ import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemePalettes;
 import ha.chi.neo.ui.theme.ThemePrefs;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
+import ha.chi.neo.ui.theme.UiDialogDimAnim;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,37 +36,34 @@ import java.util.function.Consumer;
  * 原生外观与排版实时选择器（4 套皮肤 + 明暗 + 字体 + 字号，R3 零动画即点即现，<= 450 行）。
  */
 public final class NativeThemeDialog {
-    private static final String[][] SKIN_OPTIONS = {
-        { ThemePrefs.SKIN_SHISE, "拾色" },
-        { ThemePrefs.SKIN_NATIVE, "原生" },
-        { ThemePrefs.SKIN_QIUSUO, "求索" },
-        { ThemePrefs.SKIN_ZHUYUE, "逐月" }
-    };
-
-    private static final String[][] MODE_OPTIONS = {
-        { "auto", "跟随系统" },
-        { "light", "浅" },
-        { "dark", "深" }
-    };
-
-    private static final String[][] FONT_OPTIONS = {
-        { "serif", "衬线" },
-        { "sans", "无衬线" }
-    };
-
-    private static final String[][] SIZE_OPTIONS = {
-        { "s", "小" },
-        { "m", "中" },
-        { "l", "大" },
-        { "xl", "特大" }
-    };
+    private static final String[][] SKIN_OPTIONS = buildSkinOptions();
+    private static final String[][] MODE_OPTIONS = toPairs(SettingsGeneralModels.MODE_OPTIONS);
+    private static final String[][] FONT_OPTIONS = toPairs(SettingsGeneralModels.READ_FONT_OPTIONS);
+    private static final String[][] SIZE_OPTIONS = toPairs(SettingsGeneralModels.FONT_SIZE_OPTIONS);
 
     private NativeThemeDialog() {}
 
-    static String[] skinKeys() {
-        String[] out = new String[SKIN_OPTIONS.length];
-        for (int i = 0; i < SKIN_OPTIONS.length; i++) out[i] = SKIN_OPTIONS[i][0];
+    private static String[][] buildSkinOptions() {
+        String[][] out = new String[ThemePalettes.WEB_SKINS.length][2];
+        for (int i = 0; i < ThemePalettes.WEB_SKINS.length; i++) {
+            String key = ThemePalettes.WEB_SKINS[i];
+            out[i][0] = key;
+            out[i][1] = SkinRules.forSkin(key).displayNameKey();
+        }
         return out;
+    }
+
+    private static String[][] toPairs(List<SettingsGeneralModels.ChoiceOption> src) {
+        String[][] out = new String[src.size()][2];
+        for (int i = 0; i < src.size(); i++) {
+            out[i][0] = src.get(i).value();
+            out[i][1] = src.get(i).label();
+        }
+        return out;
+    }
+
+    static String[] skinKeys() {
+        return ThemePalettes.WEB_SKINS.clone();
     }
 
     public static void show(Activity act, NativeTheme current, Consumer<NativeTheme> onThemeSelected) {
@@ -97,7 +97,7 @@ public final class NativeThemeDialog {
         int cp = init.dp(7);
         closeBtn.setPadding(cp, cp, cp, cp);
         closeBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        closeBtn.setContentDescription(NativeHostBridge.t("关闭"));
+        closeBtn.setContentDescription(UiCopy.close());
         closeBtn.setClickable(true);
         closeBtn.setFocusable(true);
         closeBtn.setStateListAnimator(null);
@@ -124,7 +124,8 @@ public final class NativeThemeDialog {
         final List<SkinRow> skinRows = new ArrayList<>();
         final List<NativeThemeSegHelper.SegmentGroup> segmentGroups = new ArrayList<>();
         final List<NativeThemeSegHelper.AccentDot> accentDots = new ArrayList<>();
-        final Dialog dialog = new Dialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, init.dark));
+        final NativeThemeToneHelper.Section[] toneRef = new NativeThemeToneHelper.Section[1];
+        final Dialog dialog = ThemeDialogHelper.createDialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, init.dark));
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         closeBtn.setOnClickListener(v -> dialog.dismiss());
 
@@ -182,6 +183,7 @@ public final class NativeThemeDialog {
 
             NativeThemeSegHelper.styleSegmentGroups(act, t, p, segmentGroups);
             NativeThemeSegHelper.styleAccentRow(act, t, p, wallHex, accentDots);
+            if (toneRef[0] != null) toneRef[0].style(t, effectiveDark);
 
             previewBg.setColor(t.tokens.bg2);
             previewBg.setCornerRadius(cardRadius);
@@ -206,6 +208,7 @@ public final class NativeThemeDialog {
             themeRef[0] = next;
             onThemeSelected.accept(next);
             restyle.run();
+            UiDialogDimAnim.syncSystemBarAppearance(dialog);
         };
 
         sectionTitles.add(NativeThemeSegHelper.addSectionTitle(act, init, body, NativeHostBridge.t("皮肤"), false));
@@ -233,9 +236,11 @@ public final class NativeThemeDialog {
         sectionTitles.add(NativeThemeSegHelper.addSectionTitle(act, init, body, NativeHostBridge.t("强调色"), true));
         accentDots.addAll(NativeThemeSegHelper.buildAccentRow(act, init, body, hex -> {
             ThemePrefs.saveAccent(act, hex);
-            NativeUiSyncHelper.syncAccentAsync(act, hex);
+            NativeThemeSegHelper.syncAccentAsync(act, hex);
             applyPrefs.accept(prefsRef[0]);
         }));
+
+        toneRef[0] = NativeThemeToneHelper.build(act, init, body, () -> applyPrefs.accept(prefsRef[0]));
 
         sectionTitles.add(NativeThemeSegHelper.addSectionTitle(act, init, body, NativeHostBridge.t("字体"), true));
         segmentGroups.add(NativeThemeSegHelper.buildSegmentGroup(act, init, body, FONT_OPTIONS, true, p -> p.readfont, key -> {

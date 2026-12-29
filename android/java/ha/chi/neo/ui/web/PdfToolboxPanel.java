@@ -20,6 +20,7 @@ import ha.chi.neo.ui.model.PdfToolRequest.Operation;
 import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.net.ToolGatewayClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -69,7 +70,7 @@ public final class PdfToolboxPanel extends ToolPanel {
         folder = PdfToolRequest.file(file) ? WorkspaceFiles.parent(file) : PdfToolRequest.absolute(directory) ? directory : "";
         if (PdfToolRequest.file(file)) files.add(file);
         api = new ToolGatewayClient(context);
-        retry = action(NativeTheme.t("重试"), NativeTheme.t("重试"), () -> { if (running) poll(); else probe(); });
+        retry = action(UiCopy.retry(), UiCopy.retry(), () -> { if (running) poll(); else probe(); });
         retry.setVisibility(GONE);
         var scroll = new ScrollView(context);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -156,7 +157,7 @@ public final class PdfToolboxPanel extends ToolPanel {
         Object missing = available.get(op.id());
         boolean installed = missing instanceof List<?> list && list.isEmpty();
         start.setEnabled(editable && installed && (op == Operation.MERGE ? files.size() >= 2 : files.size() == 1));
-        String needs = probing ? NativeTheme.t("加载中…") : missing instanceof List<?> list && !list.isEmpty()
+        String needs = probing ? UiCopy.loading() : missing instanceof List<?> list && !list.isEmpty()
             ? NativeTheme.t("主力网关未安装此操作所需的 PDF 工具") : "";
         requirements.setText(needs);
         requirements.setVisibility(needs.isEmpty() ? GONE : VISIBLE);
@@ -168,7 +169,7 @@ public final class PdfToolboxPanel extends ToolPanel {
             probing = false;
             available = reply != null && reply.ok() ? MiniJson.asObj(reply.object().get("operations")) : Map.of();
             if (!running && !busy) {
-                status(available.isEmpty() ? NativeTheme.t("读取失败") : "");
+                status(available.isEmpty() ? UiCopy.readFailed() : "");
                 if (available.isEmpty()) retry.setVisibility(VISIBLE);
             }
             refreshControls();
@@ -230,7 +231,7 @@ public final class PdfToolboxPanel extends ToolPanel {
         status(switch (state) {
             case "running" -> NativeTheme.t("正在处理 PDF…");
             case "done" -> NativeTheme.t("处理完成");
-            case "cancelled" -> NativeTheme.t("已取消");
+            case "cancelled" -> UiCopy.cancelled();
             default -> error(MiniJson.str(reply, "code", ""));
         });
         output.removeAllViews();

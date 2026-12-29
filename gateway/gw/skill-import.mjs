@@ -138,6 +138,7 @@ export async function importSkill(buf, opts = {}) {
       fs.writeFileSync(path.join(tmp, "SKILL.md"), buf);
       fs.mkdirSync(targetSkillsDir, { recursive: true });
       fs.renameSync(tmp, dst);
+      opts?.onCommitted?.(dir);
       ucAppWrote([`${rootsCfg.primaryRel}/${dir}/`], ucb);
     } catch (e) {
       try {
@@ -165,52 +166,80 @@ export async function importSkill(buf, opts = {}) {
     if (roots.some((r) => root.startsWith(r.root))) continue;
     roots.push({ root, md });
   }
-  const dirs = [], skipped = [];
-  for (const { root, md } of roots) {
-    if (signal?.aborted) throw makeAbortError(signal);
-    const dir = skillDirName(md.data.toString("utf8"), root.replace(/\/$/, "").split("/").pop());
-    if (!dir || !SKILL_NAME_RE.test(dir)) { skipped.push({ name: root || md.name, why: tz("技能名不合法") }); continue; }
-    const dst = path.join(targetSkillsDir, dir);
-    if (fs.existsSync(dst) && !fs.existsSync(path.join(dst, "SKILL.md"))) {
-      skipped.push({
-        name: dir,
-        why: codex
-          ? tz("已有同名目录，但里面没有 SKILL.md（多半是以前导入到一半失败留下的）。到文件里删掉 ~/.codex/skills/{d} 再导入", { d: dir })
-          : tz("已有同名目录，但里面没有 SKILL.md（多半是以前导入到一半失败留下的）。到文件里删掉 ~/.gemini/config/skills/{d} 再导入", { d: dir }),
-      });
-      continue;
-    }
-    if (fs.existsSync(dst) || dirs.includes(dir)) { skipped.push({ name: dir, why: tz("已有同名技能") }); continue; }
-    // 先写进临时目录，整个写完再改名过去：写到一半失败（满盘）不留下没有 SKILL.md 的半截目录占着名字（#151-2）。
-    // 临时目录在 .claude 下、不在用户配置的监控范围里，和技能目录同一个文件系统，改名是原子的
-    const tmp = path.join(path.dirname(targetSkillsDir), ".ccapp-skill-import-" + crypto.randomBytes(4).toString("hex"));
-    const ucb = ucAppBegin();
-    try {
+  // 两阶段导入（M03）：先把全部有效根暂存到临时目录，全部写完且未断连再统一原子换名提交，
+  // 避免中途断连留下半安装；一旦进入提交阶段，逐个上报 onCommitted 且绝不盲删已提交成果。
+  const staged = [], skipped = [], planned = new Set(), dirs = [];
+  let curTmp = "";
+  try {
+    for (const { root, md } of roots) {
+      if (signal?.aborted) throw makeAbortError(signal);
+      const dir = skillDirName(md.data.toString("utf8"), root.replace(/\/$/, "").split("/").pop());
+      if (!dir || !SKILL_NAME_RE.test(dir)) { skipped.push({ name: root || md.name, why: tz("技能名不合法") }); continue; }
+      const dst = path.join(targetSkillsDir, dir);
+      if (fs.existsSync(dst) && !fs.existsSync(path.join(dst, "SKILL.md"))) {
+        skipped.push({
+          name: dir,
+          why: codex
+            ? tz("已有同名目录，但里面没有 SKILL.md（多半是以前导入到一半失败留下的）。到文件里删掉 ~/.codex/skills/{d} 再导入", { d: dir })
+            : tz("已有同名目录，但里面没有 SKILL.md（多半是以前导入到一半失败留下的）。到文件里删掉 ~/.gemini/config/skills/{d} 再导入", { d: dir }),
+        });
+        continue;
+      }
+      if (fs.existsSync(dst) || planned.has(dir)) { skipped.push({ name: dir, why: tz("已有同名技能") }); continue; }
+      planned.add(dir);
+      const tmp = path.join(path.dirname(targetSkillsDir), ".ccapp-skill-import-" + crypto.randomBytes(4).toString("hex"));
+      curTmp = tmp;
       for (const f of files) {
         if (signal?.aborted) throw makeAbortError(signal);
         if (!f.name.startsWith(root)) continue;
         let rel = f.name.slice(root.length);
-        if (f === md) rel = "SKILL.md";       // 统一成 Claude 认的大写文件名
+        if (f === md) rel = "SKILL.md";       // 统一成大写文件名
         if (!rel || rel.split("/").some((x) => !x || x === "." || x === "..")) continue;
-        if (rel === ".cc-source.json") continue;   // 来源记录只由官方目录安装时写：导入的包自带一份就能冒充「官方」（11-03 审查 I-13）
+        if (rel === ".cc-source.json") continue;   // 来源记录只由官方目录安装时写（11-03 审查 I-13）
         const out = path.join(tmp, rel);
         await fs.promises.mkdir(path.dirname(out), { recursive: true });
         await fs.promises.writeFile(out, f.data);
       }
-      if (signal?.aborted) throw makeAbortError(signal);
-      fs.mkdirSync(targetSkillsDir, { recursive: true });
-      fs.renameSync(tmp, dst);
-      ucAppWrote([`${rootsCfg.primaryRel}/${dir}/`], ucb);
-    } catch (e) {
-      try {
-        fs.rmSync(tmp, { recursive: true, force: true });
-      } catch {
-        /* 清理技能包导入临时目录失败，不覆盖原始异常 */
-      }
-      throw e;
+      curTmp = "";
+      staged.push({ dir, tmp, dst, committed: false });
+      opts?.onStaged?.(dir, tmp);
     }
-    dirs.push(dir);
+    if (!staged.length) throw new Error(skipped.map((x) => `${x.name}：${x.why}`).join("；"));
+    if (signal?.aborted) throw makeAbortError(signal);
+    const ucb = ucAppBegin();
+    let ucRecorded = false;
+    fs.mkdirSync(targetSkillsDir, { recursive: true });
+    try {
+      for (const item of staged) {
+        if (fs.existsSync(item.dst)) {
+          skipped.push({ name: item.dir, why: tz("已有同名技能") });
+          continue;
+        }
+        fs.renameSync(item.tmp, item.dst);
+        item.committed = true;
+        dirs.push(item.dir);
+        opts?.onCommitted?.(item.dir);
+      }
+    } finally {
+      if (dirs.length && !ucRecorded) {
+        ucRecorded = true;
+        ucAppWrote(dirs.map((d) => `${rootsCfg.primaryRel}/${d}/`), ucb);
+      }
+    }
+    if (!dirs.length) throw new Error(skipped.map((x) => `${x.name}：${x.why}`).join("；"));
+    return { ok: true, dir: dirs.join("、"), dirs, skipped };
+  } catch (e) {
+    if (dirs.length && e && typeof e === "object") e.committedDirs = [...dirs];
+    throw e;
+  } finally {
+    if (curTmp) {
+      try { fs.rmSync(curTmp, { recursive: true, force: true }); }
+      catch { /* 清理进行中的临时目录失败，不覆盖原始异常 */ }
+    }
+    for (const item of staged) {
+      if (item.committed) continue;
+      try { fs.rmSync(item.tmp, { recursive: true, force: true }); }
+      catch { /* 清理未提交或跳过项的暂存目录失败，不覆盖原始异常 */ }
+    }
   }
-  if (!dirs.length) throw new Error(skipped.map((x) => `${x.name}：${x.why}`).join("；"));
-  return { ok: true, dir: dirs.join("、"), dirs, skipped };
 }

@@ -7,17 +7,30 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { CFG, HERE, PREFIX, log, tz } from "./config.mjs";
-import { readSmallFile } from "./saferead.mjs";
 import { extIdOk, extOff, saveExtOff } from "./extoff.mjs";
-import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
-import { mutateCodexMcpToml, parseStdioTarget, quoteStdioArg, readCodexExtensionsSnapshot, withExtLock } from "./extension-store.mjs";
+import { matchesComponentMcpDef, syncCompMcpRecordsOnEdit } from "./comp-store.mjs";
+import {
+  computeCodexMcpRevision,
+  mutateCodexMcpToml,
+  parseStdioTarget,
+  quoteStdioArg,
+  readCodexExtensionsSnapshot,
+  verifyCodexMcpRevision,
+  withExtLock,
+} from "./extension-store.mjs";
 import { isEnginePortsBound, poolPort, proxyPort } from "./engine-port.mjs";
-import { parseCodexMcpFromToml, readCodexLocalMeta, readCodexSkillOverrides, writeCodexSkillOverride } from "./engine-catalog.mjs";
-import { activeSkillsDir } from "./skill-meta.mjs";
+import { readCodexLocalMeta } from "./engine-catalog.mjs";
 import { fetchCodexManifest, reconcileCodexStartup, resolveCodexGeneration, verifyCodexGeneration } from "./install-codex.mjs";
 import { ensureCodexArchivedBeforePurge } from "./session-rollout.mjs";
-import { discoverCodexSkills } from "./codex-ext.mjs";
 import { getSharedMcpManager, reloadCodexMcpServers } from "./codex-adapter-ops.mjs";
+export {
+  codexListExtraDiscoveredSkills,
+  codexListToggleableSkillDirs,
+  codexSetSkillMode,
+  codexSkillOverrides,
+  codexToggleComponentSkill,
+  resolveCodexSkillIdentity,
+} from "./codex-ext-skills.mjs";
 import { PROVIDER, keyOf } from "./providers.mjs";
 import { isCodexApiKey } from "./claude.mjs";
 import { fetchModels } from "./models.mjs";
@@ -46,23 +59,17 @@ const parseKvList = (items, sep) => {
 };
 const normSha256 = (s) => (/^[0-9a-f]{64}$/i.test(String(s || "").trim()) ? String(s).trim().toLowerCase() : "");
 
-export function codexCurrentExtRevision() {
-  return readCodexExtensionsSnapshot(path.dirname(codexCfgPath())).revision || "";
-}
+export const codexCurrentExtRevision = (scope = "mcp") => {
+  const codexHome = path.dirname(codexCfgPath());
+  if (scope === "skills") return readCodexExtensionsSnapshot(codexHome).revision || "";
+  return computeCodexMcpRevision(codexHome, extOff().mcp).revision || "";
+};
 
-function updateCodexMcpToml(op, spec = {}, opts = {}) {
-  const codexHome = path.dirname(codexCfgPath()), name = String(spec.name || "").trim();
-  if (!codexHome || !name) return { ok: false, message: tz("名字格式不对") };
-  const expectedRevision = opts.expectedRevision !== undefined ? opts.expectedRevision : spec.expectedRevision;
-  const res = mutateCodexMcpToml(codexHome, op, spec, {
-    rejectDuplicate: op === "add",
-    ...(expectedRevision !== undefined ? { expectedRevision } : {}),
-    requireExpectedRevision: Boolean(opts.requireExpectedRevision === true),
-  });
-  if (res.ok) return res;
+function mapMcpErr(res) {
   const msgMap = {
     not_found: tz("找不到这条 MCP 配置"), duplicate: tz("已经有叫这个名字的 MCP 服务器了"),
     missing_target: tz("缺少命令或地址"), invalid_name: tz("名字格式不对"),
+    unsupported_tools_subtable: tz("该 MCP 包含逐工具策略子表，暂不支持自动启停"),
     revision_conflict: tz("配置已被其他地方修改，请刷新后重试"), revision_required: tz("配置已被其他地方修改，请刷新后重试"),
   };
   const isConflict = res.reason === "revision_conflict" || res.reason === "revision_required" || res.code === "REVISION_CONFLICT";
@@ -76,9 +83,27 @@ function updateCodexMcpToml(op, spec = {}, opts = {}) {
   };
 }
 
-function readCodexMcpDef(name) {
-  const hit = parseCodexMcpFromToml(readSmallFile(codexCfgPath(), 1 << 20) || "").find((m) => m.name === name);
-  return hit ? { ...hit, type: hit.url ? "http" : "stdio" } : null;
+function updateCodexMcpToml(op, spec = {}, opts = {}) {
+  const codexHome = path.dirname(codexCfgPath()), name = String(spec.name || "").trim();
+  if (!codexHome || !name) return { ok: false, message: tz("名字格式不对") };
+  const expectedRevision = opts.expectedRevision !== undefined ? opts.expectedRevision : spec.expectedRevision;
+  const revChk = verifyCodexMcpRevision(codexHome, extOff().mcp, expectedRevision, Boolean(opts.requireExpectedRevision === true));
+  if (!revChk.ok) return mapMcpErr(revChk);
+  const res = mutateCodexMcpToml(codexHome, op, spec, {
+    rejectDuplicate: op === "add",
+    expectedRevision: revChk.tomlRevision,
+    requireExpectedRevision: false,
+  });
+  if (!res.ok) return mapMcpErr(res);
+  const nextRev = computeCodexMcpRevision(codexHome, extOff().mcp).revision || res.revision;
+  return { ...res, revision: nextRev };
+}
+
+function readCodexMcpStrict(name) {
+  const snap = readCodexExtensionsSnapshot(path.dirname(codexCfgPath()));
+  if (!snap.ok) return { ok: false, reason: snap.reason || "read_failed", def: null, snap };
+  const hit = snap.mcp.find((m) => m.name === name);
+  return { ok: true, def: hit ? { ...hit, type: hit.url ? "http" : "stdio" } : null, snap };
 }
 
 async function reloadMcpSafe() {
@@ -88,19 +113,18 @@ async function reloadMcpSafe() {
   } catch (e) { log(`[ext] Codex MCP 热重载失败: ${e?.message || e}`); }
 }
 
-export async function codexListPlugins() {
-  return { installed: [] };
-}
-
-export async function codexPluginOp() {
-  return { ok: false, message: tz("当前引擎 (Codex) 不使用 Antigravity 插件系统，请改用 .agents/skills 或 MCP") };
-}
+export async function codexListPlugins() { return { installed: [] }; }
+export async function codexPluginOp() { return { ok: false, message: tz("当前引擎 (Codex) 不使用 Antigravity 插件系统，请改用 .agents/skills 或 MCP") }; }
 
 export async function codexListMcp() {
-  const raw = readSmallFile(codexCfgPath(), 1 << 20) || "";
+  const codexHome = path.dirname(codexCfgPath()), off = extOff();
+  const revInfo = computeCodexMcpRevision(codexHome, off.mcp);
+  if (!revInfo.ok) {
+    return { ok: false, reason: revInfo.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+  }
   const mgr = (isEnginePortsBound() ? poolPort().mcpManager?.() : null) || getSharedMcpManager();
   const live = new Map(((mgr?.getCachedStatus?.()?.servers) || []).filter((s) => s?.name).map((s) => [s.name, s]));
-  const out = parseCodexMcpFromToml(raw).filter((m) => m.url || m.command).map((m) => {
+  const out = revInfo.snap.mcp.filter((m) => m.url || m.command).map((m) => {
     const st = live.get(m.name);
     const rawStatus = st ? String(st.status || "unknown").trim().toLowerCase() : "";
     const normLive = rawStatus === "connected" || rawStatus === "running" || rawStatus === "ready" ? "ready"
@@ -120,28 +144,37 @@ export async function codexListMcp() {
       ...(st?.error ? { error: st.error } : {}),
     };
   });
-  for (const [name, d] of Object.entries(extOff().mcp)) {
+  for (const [name, d] of Object.entries(off.mcp)) {
     if (!out.some((x) => x.name === name)) out.push({ name, target: mcpTarget(d), ok: false, status: "disabled", disabled: true, cloud: false, user: true, hdr: headerNames(d) });
   }
+  Object.defineProperty(out, "__revision", { value: revInfo.revision, enumerable: false });
   return out;
 }
 
 export async function codexGetMcp(b) {
   const name = String(b.name || "").trim(), off = extOff();
-  const def = readCodexMcpDef(name) || (extIdOk(name) ? off.mcp[name] : null);
-  if (!def) return { ok: false, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
+  const codexHome = path.dirname(codexCfgPath());
+  const revInfo = computeCodexMcpRevision(codexHome, off.mcp);
+  if (!revInfo.ok) {
+    return { ok: false, notFound: false, transientError: true, reason: revInfo.reason || "read_failed", message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+  }
+  const hit = revInfo.snap.mcp.find((m) => m.name === name);
+  const def = (hit ? { ...hit, type: hit.url ? "http" : "stdio" } : null) || (extIdOk(name) ? off.mcp[name] : null);
+  if (!def) return { ok: false, notFound: true, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
   const stdio = def.type !== "http" && def.type !== "sse" && !def.url;
   return {
-    ok: true, name, transport: stdio ? "stdio" : (def.type || "http"),
+    ok: true, name, transport: stdio ? "stdio" : "http",
     target: stdio ? [def.command, ...(Array.isArray(def.args) ? def.args : [])].filter((x) => x != null && x !== "").map(quoteStdioArg).join(" ") : String(def.url || ""),
-    envNames: Object.keys(def.env || {}), headerNames: Object.keys(def.headers || {}), revision: codexCurrentExtRevision(),
+    envNames: Object.keys(def.env || {}), headerNames: Object.keys(def.headers || {}), revision: revInfo.revision,
   };
 }
 
 export async function codexAddMcp(b, opts = {}) {
   const name = String(b.name || "").trim();
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || badArg(name)) return { ok: false, message: tz("名字只能用字母、数字、点、下划线、横线") };
-  const transport = ["stdio", "http", "sse"].includes(b.transport) ? b.transport : "stdio";
+  const rawTr = String(b.transport || "stdio").trim().toLowerCase();
+  if (rawTr === "sse") return { ok: false, message: tz("当前引擎不支持 SSE 传输，请改用 http 或 stdio") };
+  const transport = rawTr === "http" ? "http" : "stdio";
   const target = String(b.target || "").trim();
   if (!target) return { ok: false, message: tz("缺少命令或地址") };
   if (transport !== "stdio" && (badArg(target) || !/^https?:\/\/[^\s]+$/i.test(target))) return { ok: false, message: tz("地址要以 http:// 或 https:// 开头") };
@@ -160,14 +193,19 @@ export async function codexAddMcp(b, opts = {}) {
 export function codexEditMcp(b, opts = {}) {
   return withExtLock(async () => {
     const name = String(b.name || "").trim(), off = extOff();
-    const codexDef = readCodexMcpDef(name);
+    const codexHome = path.dirname(codexCfgPath());
+    const rd = readCodexMcpStrict(name);
+    if (!rd.ok) return { ok: false, reason: rd.reason, message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    const codexDef = rd.def;
     const disabled = !codexDef && !!(extIdOk(name) && off.mcp[name]);
     const def = codexDef || (disabled ? off.mcp[name] : null);
     if (!def) return { ok: false, message: tz("找不到这条 MCP 配置（账户连接器不能编辑）") };
     const newName = String(b.newName || name).trim();
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(newName) || badArg(newName)) return { ok: false, message: tz("名字只能用字母、数字、点、下划线、横线") };
-    if (newName !== name && (!!readCodexMcpDef(newName) || !!off.mcp[newName])) return { ok: false, message: tz("已经有叫这个名字的 MCP 服务器了") };
-    const transport = ["stdio", "http", "sse"].includes(b.transport) ? b.transport : (def.type === "http" || def.type === "sse" ? def.type : "stdio");
+    if (newName !== name && (rd.snap.mcp.some((m) => m.name === newName) || !!off.mcp[newName])) return { ok: false, message: tz("已经有叫这个名字的 MCP 服务器了") };
+    const rawTr = b.transport != null ? String(b.transport).trim().toLowerCase() : "";
+    if (rawTr === "sse") return { ok: false, message: tz("当前引擎不支持 SSE 传输，请改用 http 或 stdio") };
+    const transport = rawTr === "stdio" || rawTr === "http" ? rawTr : (def.type === "http" || def.type === "sse" || def.url ? "http" : "stdio");
     const target = String(b.target || "").trim();
     if (!target) return { ok: false, message: tz("缺少命令或地址") };
     if (transport !== "stdio" && (badArg(target) || !/^https?:\/\/[^\s]+$/i.test(target))) return { ok: false, message: tz("地址要以 http:// 或 https:// 开头") };
@@ -194,12 +232,16 @@ export function codexEditMcp(b, opts = {}) {
       delete nd.url; delete nd.serverUrl; delete nd.headers;
       if (!Object.keys(nd.env).length) delete nd.env;
     }
+    const expectedRevision = typeof b.expectedRevision === "string" ? b.expectedRevision : undefined;
     if (disabled) {
+      const revChk = verifyCodexMcpRevision(codexHome, off.mcp, expectedRevision, Boolean(opts?.requireExpectedRevision));
+      if (!revChk.ok) return mapMcpErr(revChk);
       if (newName !== name) delete off.mcp[name];
       off.mcp[newName] = nd;
-      return saveExtOff(off) ? { ok: true } : { ok: false, message: tz("停用名单写不进去") };
+      if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") };
+      syncCompMcpRecordsOnEdit(name, newName, nd, def, PREFIX);
+      return { ok: true, revision: computeCodexMcpRevision(codexHome, off.mcp).revision };
     }
-    const expectedRevision = typeof b.expectedRevision === "string" ? b.expectedRevision : undefined;
     const r = updateCodexMcpToml("edit", {
       oldName: name, name: newName, transport, target,
       command: nd.command || "", args: nd.args || [], url: nd.url || "",
@@ -207,7 +249,10 @@ export function codexEditMcp(b, opts = {}) {
       ...(b.bearerTokenEnvVar !== undefined ? { bearerTokenEnvVar: String(b.bearerTokenEnvVar || "").trim() } : {}),
       env: nd.env || {}, headers: nd.headers || {}, enabled: def.enabled !== false,
     }, { expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision) });
-    if (r.ok) await reloadMcpSafe();
+    if (r.ok) {
+      syncCompMcpRecordsOnEdit(name, newName, nd, def, PREFIX);
+      await reloadMcpSafe();
+    }
     return r;
   });
 }
@@ -217,13 +262,22 @@ export async function codexRemoveMcp(name, opts = {}) {
   const expectedRevision = typeof opts?.expectedRevision === "string" ? opts.expectedRevision : (typeof name === "object" && typeof name?.expectedRevision === "string" ? name.expectedRevision : undefined);
   if (badArg(nm)) return { ok: false, message: tz("名字格式不对") };
   const r = await withExtLock(() => {
+    const off = extOff(), rd = readCodexMcpStrict(nm);
+    if (!rd.ok) return { ok: false, reason: rd.reason, message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    if (opts?.verifyComponentOwner) {
+      const curDef = rd.def || (extIdOk(nm) ? off.mcp[nm] : null);
+      if (!curDef) return { ok: false, notFound: true, reason: "not_found", message: tz("找不到这条 MCP 配置") };
+      if (!matchesComponentMcpDef(opts.verifyComponentOwner, curDef, PREFIX)) {
+        return { ok: true, skipped: "owner_mismatch", ownerMismatch: true };
+      }
+    }
     const res = updateCodexMcpToml("remove", { name: nm }, { expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision) });
     if (!res.ok) return res;
-    const off = extOff();
     if (extIdOk(nm) && off.mcp[nm]) { delete off.mcp[nm]; saveExtOff(off); }
-    return { ok: true, ...(res.revision ? { revision: res.revision } : {}) };
+    const nextRev = computeCodexMcpRevision(path.dirname(codexCfgPath()), off.mcp).revision || res.revision;
+    return { ok: true, ...(nextRev ? { revision: nextRev } : {}) };
   });
-  if (r.ok) await reloadMcpSafe();
+  if (r.ok && !r.ownerMismatch) await reloadMcpSafe();
   return r;
 }
 
@@ -231,6 +285,19 @@ export function codexDisableMcp(name, opts = {}) {
   if (!extIdOk(name) || badArg(name)) return Promise.resolve({ ok: false, message: tz("名字格式不对") });
   const expectedRevision = typeof opts?.expectedRevision === "string" ? opts.expectedRevision : undefined;
   return withExtLock(async () => {
+    const rd = readCodexMcpStrict(name);
+    if (!rd.ok) return { ok: false, reason: rd.reason, message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    if (opts?.verifyComponentOwner) {
+      if (!rd.def) return { ok: false, notFound: true, reason: "not_found", message: tz("找不到这条 MCP 配置") };
+      if (!matchesComponentMcpDef(opts.verifyComponentOwner, rd.def, PREFIX)) {
+        return { ok: true, skipped: "owner_mismatch", ownerMismatch: true };
+      }
+    }
+    if (opts?.precheckOnly) {
+      if (!rd.def) return { ok: false, notFound: true, reason: "not_found", message: tz("找不到这条 MCP 配置") };
+      if (rd.def.hasUnsupportedToolsSubtable) return mapMcpErr({ reason: "unsupported_tools_subtable" });
+      return { ok: true };
+    }
     const r = updateCodexMcpToml("disable", { name }, { expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision) });
     if (r.ok) { log(`MCP ${name} 已停用`); await reloadMcpSafe(); }
     return r;
@@ -241,14 +308,26 @@ export function codexEnableMcp(name, opts = {}) {
   const expectedRevision = typeof opts?.expectedRevision === "string" ? opts.expectedRevision : undefined;
   return withExtLock(async () => {
     if (!extIdOk(name) || badArg(name)) return { ok: false, message: tz("名字格式不对") };
+    const rd = readCodexMcpStrict(name), off = extOff();
+    if (!rd.ok) return { ok: false, reason: rd.reason, message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    const curDef = rd.def, def = curDef || off.mcp[name];
+    if (opts?.verifyComponentOwner) {
+      if (!def) return { ok: false, notFound: true, reason: "not_found", message: tz("停用名单里没有它") };
+      if (!matchesComponentMcpDef(opts.verifyComponentOwner, def, PREFIX)) {
+        return { ok: true, skipped: "owner_mismatch", ownerMismatch: true };
+      }
+    }
+    if (opts?.precheckOnly) {
+      if (!def) return { ok: false, notFound: true, reason: "not_found", message: tz("停用名单里没有它") };
+      if (curDef?.hasUnsupportedToolsSubtable) return mapMcpErr({ reason: "unsupported_tools_subtable" });
+      return { ok: true };
+    }
     let r;
-    const curDef = readCodexMcpDef(name);
     const revOpts = { expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision) };
     if (curDef && (curDef.url || curDef.command)) {
       r = updateCodexMcpToml("enable", { name }, revOpts);
     } else {
-      const off = extOff(), def = off.mcp[name];
-      if (!def) return { ok: false, message: curDef ? tz("缺少命令或地址") : tz("停用名单里没有它") };
+      if (!def) return { ok: false, notFound: !curDef, message: curDef ? tz("缺少命令或地址") : tz("停用名单里没有它") };
       const isRemote = !!(def.url || def.type === "http" || def.type === "sse");
       const url = isRemote ? String(def.url || "").trim() : "";
       const command = isRemote ? "" : String(def.command || "").trim();
@@ -259,7 +338,7 @@ export function codexEnableMcp(name, opts = {}) {
         url, cwd: isRemote ? "" : (def.cwd || ""), bearerTokenEnvVar: isRemote ? (def.bearerTokenEnvVar || "") : "",
         env: isRemote ? {} : (def.env || {}), headers: isRemote ? (def.headers || {}) : {}, enabled: true,
       }, revOpts);
-      if (r.ok) { const o2 = extOff(); delete o2.mcp[name]; saveExtOff(o2); }
+      if (r.ok) { const o2 = extOff(); delete o2.mcp[name]; saveExtOff(o2); r.revision = computeCodexMcpRevision(path.dirname(codexCfgPath()), o2.mcp).revision || r.revision; }
     }
     if (r.ok) { log(`MCP ${name} 已启用`); await reloadMcpSafe(); }
     return r;
@@ -270,87 +349,28 @@ export function codexForgetMcp(name, opts = {}) {
   const expectedRevision = typeof opts?.expectedRevision === "string" ? opts.expectedRevision : undefined;
   return withExtLock(async () => {
     if (!extIdOk(name) || badArg(name)) return { ok: false, message: tz("名字格式不对") };
-    const hadToml = !!readCodexMcpDef(name), off = extOff(), hadOff = !!off.mcp[name];
+    const codexHome = path.dirname(codexCfgPath()), off = extOff();
+    const rd = readCodexMcpStrict(name);
+    if (!rd.ok) return { ok: false, reason: rd.reason, message: tz("配置文件暂时无法读取或格式异常，请稍后重试") };
+    const hadToml = !!rd.def, hadOff = !!off.mcp[name];
     if (!hadToml && !hadOff) return { ok: false, message: tz("停用名单里没有它") };
-    if (hadToml) { const r = updateCodexMcpToml("remove", { name }, { expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision) }); if (!r.ok) return r; }
+    const revChk = verifyCodexMcpRevision(codexHome, off.mcp, expectedRevision, Boolean(opts?.requireExpectedRevision));
+    if (!revChk.ok) return mapMcpErr(revChk);
+    if (hadToml) {
+      const r = updateCodexMcpToml("remove", { name }, { expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision) });
+      if (!r.ok) return r;
+    }
     if (hadOff) { delete off.mcp[name]; if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") }; }
     await reloadMcpSafe();
-    return { ok: true };
+    return { ok: true, revision: computeCodexMcpRevision(codexHome, off.mcp).revision };
   });
-}
-
-export function codexSkillOverrides() {
-  const raw = readCodexSkillOverrides(CFG.home);
-  const out = {};
-  for (const [k, en] of Object.entries(raw)) if (en === false) out[k] = "off";
-  return out;
-}
-
-export async function codexSetSkillMode(dir, mode, opts = {}) {
-  const r = await withExtLock(() => {
-    const ucb = ucAppBegin();
-    const res = writeCodexSkillOverride(CFG.home, dir, mode !== "off", {
-      expectedRevision: opts?.expectedRevision, requireExpectedRevision: Boolean(opts?.requireExpectedRevision),
-    });
-    if (res.ok) ucAppWrote([".codex/config.toml"], ucb);
-    return res;
-  });
-  if (!r.ok) {
-    if (r.reason === "revision_conflict" || r.reason === "revision_required" || r.code === "REVISION_CONFLICT") {
-      return { ok: false, status: 409, code: "REVISION_CONFLICT", reason: r.reason || "revision_conflict", currentRevision: r.currentRevision || "", message: r.message || tz("配置文件已被其他操作修改，请刷新后重试") };
-    }
-    return r;
-  }
-  log(`Codex 技能 ${dir} → ${mode === "off" ? "off" : "on"}`);
-  return { ok: true, ...(r.revision ? { revision: r.revision } : {}) };
-}
-
-export function codexToggleComponentSkill(skill, on) {
-  const ucb = ucAppBegin();
-  const r = writeCodexSkillOverride(CFG.home, skill, on);
-  if (!r.ok) throw new Error(r.message || tz("技能开关没写进去"));
-  ucAppWrote([".codex/config.toml"], ucb);
-  return { ok: true };
-}
-
-export function codexListExtraDiscoveredSkills({ userHome = CFG.home, codexHome = "", seen = new Set(), overrides = {}, modes = ["on", "name-only", "user-invocable-only", "off"] } = {}) {
-  const items = [];
-  const resolvedCodexHome = codexHome || process.env.CODEX_HOME || path.join(userHome, ".codex");
-  let discovered = [];
-  try {
-    const discoverFn = isEnginePortsBound() && typeof poolPort().discoverSkills === "function" ? poolPort().discoverSkills : discoverCodexSkills;
-    discovered = discoverFn({ userHome, codexHome: resolvedCodexHome });
-  } catch (e) { log(`[ext] discoverSkills 失败: ${e?.message || e}`); return items; }
-  for (const s of discovered || []) {
-    const dirName = path.basename(String(s?.dir || s?.name || "")).trim();
-    if (!dirName || dirName.startsWith(".") || seen.has(dirName)) continue;
-    seen.add(dirName);
-    const isSystem = s.scope === "system" || String(s.dir || "").includes(`${path.sep}.system${path.sep}`);
-    const src = isSystem ? "system" : (s.scope === "user" ? "agents" : (s.scope || "system"));
-    const toggleable = !isSystem && src === "agents";
-    const mode = toggleable && modes.includes(overrides[dirName]) ? overrides[dirName] : "on";
-    items.push({
-      dir: dirName, name: String(s.name || dirName), description: String(s.description || ""),
-      descEn: "", component: "", official: isSystem, source: src, readonly: true, deletable: false,
-      ...(toggleable ? { toggleable: true } : {}), mode,
-    });
-  }
-  return items;
-}
-
-export function codexListToggleableSkillDirs() {
-  const readNames = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith(".") && (e.isDirectory() || e.isSymbolicLink())).map((e) => e.name); } catch { /* 技能目录不存在时返回空 */ return []; } };
-  return [...new Set([...readNames(activeSkillsDir()), ...readNames(path.join(CFG.home, ".agents", "skills"))])];
 }
 
 export function codexGetInstalledCliInfo({ home = CFG.home } = {}) {
   const cm = readCodexLocalMeta(home);
   return { version: cm.version || "", ready: Boolean(cm.ready), binPath: cm.binPath || "" };
 }
-
-export function codexIsCliReady({ home = CFG.home } = {}) {
-  return Boolean(readCodexLocalMeta(home).ready);
-}
+export const codexIsCliReady = ({ home = CFG.home } = {}) => Boolean(readCodexLocalMeta(home).ready);
 
 export async function codexInstallCliUpdate({ item = "", home = CFG.home } = {}) {
   const target = String(item || "").trim().toLowerCase();
@@ -440,10 +460,7 @@ export async function codexReconcileCli({ home = CFG.home, prefix = PREFIX } = {
   return out;
 }
 
-export function codexEngineJunkRoots({ home = CFG.home } = {}) {
-  const h = (...r) => path.join(home, ...r);
-  return [h(".codex", "log"), h(".codnexture", "shards"), h(".cache", "hachineo-codex-shards")];
-}
+export const codexEngineJunkRoots = ({ home = CFG.home } = {}) => [path.join(home, ".codex", "log"), path.join(home, ".codnexture", "shards"), path.join(home, ".cache", "hachineo-codex-shards")];
 
 export async function codexEngineJunkUnits({ home = CFG.home, open, now, junkDays = 30, treeInfo, inUse }) {
   const h = (...r) => path.join(home, ...r), units = [], DAY = 86400e3;
@@ -522,14 +539,10 @@ export function codexEngineExtraSessionCleanupPaths({ id, home = CFG.home } = {}
   return [path.join(process.env.CODEX_HOME || path.join(home, ".codex"), "tasks", id), ...(safeId ? [path.join(home, ".cache", "codex-artifacts", safeId)] : [])];
 }
 
-export function codexArchiveBeforePurge({ sessionId, cwd }) {
-  return ensureCodexArchivedBeforePurge({ sessionId, cwd });
-}
-
-export function formatCodexLoginCommand(_login, hasCli) {
-  if (!hasCli) return { cmd: null, hint: tz("Codex CLI 未安装。请先到 设置 → 更新 安装，再回来登录。") };
-  return { cmd: "codex login\r", hint: tz("在终端中运行 codex login 完成 ChatGPT / OpenAI 账户授权。") };
-}
+export const codexArchiveBeforePurge = ({ sessionId, cwd }) => ensureCodexArchivedBeforePurge({ sessionId, cwd });
+export const formatCodexLoginCommand = (_login, hasCli) => (!hasCli
+  ? { cmd: null, hint: tz("Codex CLI 未安装。请先到 设置 → 更新 安装，再回来登录。") }
+  : { cmd: "codex login\r", hint: tz("在终端中运行 codex login 完成 ChatGPT / OpenAI 账户授权。") });
 
 function readCodexApiProviderKey(providerId) {
   if (!providerId) return "";

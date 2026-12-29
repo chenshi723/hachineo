@@ -16,9 +16,9 @@ public final class SkinRules {
     ) {}
 
     private static final SkinRules SHISE = new SkinRules("shise");
-    private static final SkinRules NATIVE = new SkinRules("native");
     private static final SkinRules QIUSUO = new SkinRules("qiusuo");
     private static final SkinRules ZHUYUE = new SkinRules("zhuyue");
+    private static final SkinRules SUJIAN = new SkinRules("sujian");
 
     private final String skin;
     private final DrawerStyle drawer;
@@ -41,9 +41,9 @@ public final class SkinRules {
     public static SkinRules forSkin(String skin) {
         if (skin == null) return SHISE;
         return switch (skin) {
-            case "native", "PAPER" -> NATIVE;
             case "qiusuo", "MINIMAL" -> QIUSUO;
             case "zhuyue" -> ZHUYUE;
+            case "sujian" -> SUJIAN;
             default -> SHISE;
         };
     }
@@ -56,11 +56,16 @@ public final class SkinRules {
     public boolean isSoftTonal() { return this == SHISE; }
     public boolean isMinimal() { return this == QIUSUO; }
     public boolean isCrispMono() { return this == ZHUYUE; }
-    public boolean isPaper() { return this == NATIVE; }
+    public boolean isWarmPaper() { return this == SUJIAN; }
+    public String displayNameKey() {
+        if (isSoftTonal()) return "拾色";
+        if (isMinimal()) return "求索";
+        if (isCrispMono()) return "逐月";
+        return "素笺";
+    }
 
-    public boolean showComposerTopBorder() { return isPaper(); }
     public boolean usePlainTopbarBg() { return isMinimal(); }
-    public int topbarBorderDp() { return (isSoftTonal() || isCrispMono()) ? 0 : 1; }
+    public int topbarBorderDp() { return (isSoftTonal() || isCrispMono() || isWarmPaper()) ? 0 : 1; }
     public boolean useSingleLayerPermStrip() { return isMinimal(); }
     public boolean hideDockedDrawerDivider() { return isSoftTonal(); }
     public int dockedDrawerDividerDp() { return isSoftTonal() ? 0 : 1; }
@@ -87,12 +92,13 @@ public final class SkinRules {
 
     public int panelBgColor(ThemeTokens t, boolean dark) {
         if (isSoftTonal()) return t.bg2;
+        if (isWarmPaper()) return dark ? t.bg3 : t.liftedBg;
         if (dark) return isCrispMono() ? t.bg3 : t.bg2;
-        return 0xFFFFFFFF;
+        return t.liftedBg;
     }
 
     public int pageBgColor(ThemeTokens t, boolean dark) {
-        return (isCrispMono() && !dark) ? t.bg2 : t.bg;
+        return ((isCrispMono() || isWarmPaper()) && !dark) ? t.bg2 : t.bg;
     }
 
     public int userBubbleTextColor(ThemeTokens t) { return isSoftTonal() ? t.onPc : t.fg; }
@@ -106,7 +112,35 @@ public final class SkinRules {
     public boolean blockquoteHasCard() { return !isMinimal(); }
 
     public int toolCardBorderColor(ThemeTokens t, boolean dark) {
-        return (isMinimal() && !dark) ? 0xFFEBEEF2 : toolCardOutlineColor(t);
+        return (isMinimal() && !dark) ? t.bg4 : toolCardOutlineColor(t);
+    }
+
+    /** 卡片内浮起白/深层底色（供 Mermaid 节点/复制胶囊、工具浮起项共享，避免跨文件硬编码 0xFFFFFFFF）。 */
+    public int elevatedCardBg(ThemeTokens t, boolean dark) {
+        if (dark) return t.bg3;
+        return (isCrispMono() || isMinimal()) ? t.liftedBg : t.bg;
+    }
+
+    /** 轻浮层主卡片底色（选字/引用与 Mermaid 全屏弹窗共享）。 */
+    public int dialogCardBg(ThemeTokens t, boolean dark) {
+        if (dark) return t.bg2;
+        return (isCrispMono() || isMinimal()) ? t.liftedBg : t.bg;
+    }
+
+    /** 选项卡片未选中态底色（供提问/表单选择项共享）。 */
+    public int optionTileBg(ThemeTokens t, boolean dark) {
+        if (isCrispMono() || isMinimal()) return dark ? t.bg3 : t.liftedBg;
+        return isWarmPaper() ? panelBgColor(t, dark) : t.bg;
+    }
+
+    /** 主强调色填充/前景/文字（逐月单色皮肤自动映射至 zyBlue 并按实测填充色动态选高对比墨色，其余跟随主题 accent）。 */
+    public int emphasisFill(ThemeTokens t) { return isCrispMono() ? t.zyBlue : t.accentBtn; }
+    public int onEmphasisFill(ThemeTokens t) { return isCrispMono() ? AccentAdjuster.contrastInk(t.zyBlue) : t.onAccent; }
+    public int emphasisInk(ThemeTokens t) { return isCrispMono() ? t.zyBlue : t.accent; }
+
+    /** 标题与加粗正文高对比墨色（深色纯白、浅色纯黑）。 */
+    public int strongTextInk(boolean dark) {
+        return dark ? UiColorTokens.INK_WHITE : UiColorTokens.INK_PURE_BLACK;
     }
 
     public static String toggleTriGlyph(boolean expanded) {
@@ -142,9 +176,10 @@ public final class SkinRules {
         boolean shise = isSoftTonal();
         boolean qiusuo = isMinimal();
         boolean zhuyue = isCrispMono();
+        boolean sujian = isWarmPaper();
         boolean qiusuoLight = qiusuo && !dark;
-        int fill = shise ? t.bg4 : (dark ? t.bg2 : 0xFFFFFFFF);
-        float cornerDp = (shise || zhuyue) ? 28f : (qiusuo ? 24f : 18f);
+        int fill = shise ? t.bg4 : (dark ? t.bg2 : t.liftedBg);
+        float cornerDp = (shise || zhuyue || sujian) ? 28f : (qiusuo ? 24f : 18f);
         float strokeDp = shise ? 0f : 1f;
         int strokeCol = shise ? 0 : (qiusuoLight ? ThemeTokens.withAlpha(t.fg, 0x0F) : t.border);
         int minH = shise ? 52 : 48;
@@ -161,6 +196,16 @@ public final class SkinRules {
     }
 
     public DrawerStyle drawerStyle() { return drawer; }
+    /** 侧栏顶部品牌双色后半段强调色：逐月极简黑白皮肤取 zyBlue，其余皮肤跟随当前主题 accent。 */
+    public int brandAccentColor(ThemeTokens t) { return isCrispMono() ? t.zyBlue : t.accent; }
+    /** 计算侧栏顶部品牌双色高亮区间 [start, end)：HachiNeo 高亮 Neo，Codnexture 高亮 nexture。 */
+    public static int[] brandAccentSpanRange(String rawTitle) {
+        if (rawTitle == null || rawTitle.isEmpty()) return new int[] { -1, -1 };
+        String lower = rawTitle.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("hachineo")) return new int[] { 5, 8 };
+        if (lower.startsWith("codnexture")) return new int[] { 3, 10 };
+        return new int[] { -1, -1 };
+    }
     public int newChatBgColor(ThemeTokens t) { return isSoftTonal() ? t.pc : t.bg; }
     public int newChatStrokeColor(ThemeTokens t) { return isSoftTonal() ? 0 : t.border; }
     public int newChatIconColor(ThemeTokens t) { return isSoftTonal() ? t.onPc : t.accent; }

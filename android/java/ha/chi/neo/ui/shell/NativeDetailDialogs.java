@@ -22,7 +22,9 @@ import ha.chi.neo.ui.model.ContextUsageState;
 import ha.chi.neo.ui.model.DrawerModels;
 import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -73,9 +75,9 @@ final class NativeDetailDialogs {
         ComposerModels.QuotaBrief quota
     ) {
         NativeTheme t = resolveTheme(ctx, theme);
-        FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, NativeTheme.t("用量"), 460);
+        FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, UiCopy.navUsage(), 460);
         gd.body().addView(buildMonoText(ctx, t, formatContextUsageDialogBody(usage, quota)), new LinearLayout.LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("关闭"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.close(), "ghost", gd::dismiss);
         gd.show();
     }
 
@@ -119,18 +121,19 @@ final class NativeDetailDialogs {
         if (quota != null && quota.hasData()) {
             sb.append("\n\n").append(NativeTheme.t("额度与用量")).append("：\n");
             if (!quota.accountLabel().isEmpty()) {
-                sb.append(quota.accountLabel()).append('\n');
+                sb.append(UiCopy.localizeQuotaAccountLabel(quota.accountLabel())).append('\n');
             }
             if (!quota.buckets().isEmpty()) {
                 for (ComposerModels.QuotaBucket b : quota.buckets()) {
-                    sb.append(b.label()).append(' ').append(Math.round(Math.max(0.0, b.usedPct()))).append('%');
+                    sb.append(UiCopy.localizeQuotaBucketLabel(b.label())).append(' ').append(Math.round(Math.max(0.0, b.usedPct()))).append('%');
                     if (!b.resetAt().isEmpty()) {
                         sb.append(" · ").append(NativeTheme.f("{0} 重置", b.resetAt()));
                     }
                     sb.append('\n');
                 }
             } else {
-                sb.append(quota.detail().isEmpty() ? quota.shortLabel() : quota.detail()).append('\n');
+                sb.append(UiCopy.localizeQuotaSummary(
+                    quota.detail().isEmpty() ? quota.shortLabel() : quota.detail())).append('\n');
             }
             if (quota.credits() >= 0) {
                 sb.append(NativeTheme.f("AI Credits 剩余：{0}", quota.credits()));
@@ -159,7 +162,7 @@ final class NativeDetailDialogs {
         NativeTheme t = resolveTheme(ctx, theme);
         FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, NativeTheme.t("会话详情"), 460);
         gd.body().addView(buildMonoText(ctx, t, sb.toString()), new LinearLayout.LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("关闭"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.close(), "ghost", gd::dismiss);
         gd.show();
     }
 
@@ -177,10 +180,10 @@ final class NativeDetailDialogs {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(t.dp(20), t.dp(20));
         slp.setMarginEnd(t.dp(12));
         row.addView(spin, slp);
-        TextView tv = buildUiText(ctx, t, NativeTheme.t("加载中…"), 14f, t.fgSub);
+        TextView tv = buildUiText(ctx, t, UiCopy.loading(), 14f, t.fgSub);
         row.addView(tv, new LinearLayout.LayoutParams(0, WC, 1f));
         gd.body().addView(row, new LinearLayout.LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", () -> gd.dialog().cancel());
+        gd.addFooterButton(UiCopy.cancel(), "ghost", () -> gd.dialog().cancel());
         gd.show();
         return gd.dialog();
     }
@@ -196,7 +199,7 @@ final class NativeDetailDialogs {
     ) {
         StringBuilder sb = new StringBuilder();
         if (error != null && !error.isEmpty()) {
-            sb.append(NativeTheme.f("加载失败：{0}", error));
+            sb.append(UiCopy.loadFailed(error));
         } else if (steps == null || steps.isEmpty()) {
             sb.append(NativeTheme.t("该子代理暂无详细工具执行记录（或尚未落盘）。"));
         } else {
@@ -221,7 +224,7 @@ final class NativeDetailDialogs {
         String title = NativeTheme.t("子代理") + " · " + (agentName == null || agentName.isEmpty() ? "agent" : agentName);
         FormControlsKit.GoldenDialog gd = new FormControlsKit.GoldenDialog(ctx, t, title, 560);
         gd.body().addView(buildMonoText(ctx, t, text), new LinearLayout.LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("关闭"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.close(), "ghost", gd::dismiss);
         gd.addFooterButton(NativeTheme.t("复制全部"), "primary", () -> {
             gd.dismiss();
             if (onCopy != null) onCopy.accept(text, NativeTheme.t("子代理"));
@@ -242,9 +245,9 @@ final class NativeDetailDialogs {
         NativeTheme t = resolveTheme(ctx, theme);
         FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(ctx, t, title, 480);
         gd.body().addView(buildUiText(ctx, t, message == null ? "" : message, 14f, t.fg), new LinearLayout.LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("关闭"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.close(), "ghost", gd::dismiss);
         if (copyUrl != null && !copyUrl.isEmpty()) {
-            gd.addFooterButton(NativeTheme.t("复制"), "subtle", () -> {
+            gd.addFooterButton(UiCopy.copy(), "subtle", () -> {
                 gd.dismiss();
                 if (onCopyUrl != null) onCopyUrl.run();
             });
@@ -280,12 +283,12 @@ final class NativeDetailDialogs {
         card.setContentPaddingDp(6, 4);
         for (WorkspaceFiles.Entry e : dir.entries()) {
             card.addRow(makeDirEntryRow(ctx, t, e, () -> {
-                gd.dismiss();
+                ThemeDialogHelper.dismissImmediately(gd.dialog());
                 if (onPick != null) onPick.accept(e);
             }));
         }
         gd.body().addView(card, new LinearLayout.LayoutParams(MP, WC));
-        gd.addFooterButton(NativeTheme.t("关闭"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.close(), "ghost", gd::dismiss);
         gd.show();
     }
 

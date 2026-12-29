@@ -18,6 +18,7 @@ import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.net.SettingsCoreClient.PrivActionResult;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.LinkedHashMap;
@@ -244,7 +245,7 @@ public final class DeviceShizukuCard extends LinearLayout {
             privOpBusy = false;
             if (lGen != leaveGen) return;
             int vis = cb.activeVisit();
-            if (!r.ok()) cb.toast(vis, NativeTheme.f("操作失败：{0}", r.message().isEmpty() ? "?" : r.message()));
+            if (!r.ok()) cb.toast(vis, UiCopy.opFailed(r.message().isEmpty() ? "?" : r.message()));
             if (pollMs > 0L) scheduleStatusPoll(pollMs, vis); else loadStatus(vis);
         });
         if (!ok) privOpBusy = false;
@@ -254,7 +255,7 @@ public final class DeviceShizukuCard extends LinearLayout {
         int visit = cb.activeVisit();
         cb.execActionIo(() -> {
             SettingsCoreClient.OpResult r = SettingsCoreClient.openAppSettings(appCtx);
-            if (!r.ok()) mainHandler.post(() -> cb.toast(visit, NativeTheme.f("操作失败：{0}", r.message().isEmpty() ? "?" : r.message())));
+            if (!r.ok()) mainHandler.post(() -> cb.toast(visit, UiCopy.opFailed(r.message().isEmpty() ? "?" : r.message())));
         });
     }
 
@@ -312,7 +313,7 @@ public final class DeviceShizukuCard extends LinearLayout {
         v.pairCodeEdit.setText(""); v.pairCodeEdit.clearFocus(); v.pairPortEdit.clearFocus();
         boolean ok = postPriv("/api/app/shz_pair", Map.of("code", code + " " + port), r -> {
             pairSubmitting = false; v.pairSubmitBtn.setEnabled(true);
-            if (!r.ok()) cb.toast(visit, r.message().isEmpty() ? NativeTheme.t("失败") : r.message());
+            if (!r.ok()) cb.toast(visit, r.message().isEmpty() ? UiCopy.failed() : r.message());
             scheduleStatusPoll(500L, visit);
         });
         if (!ok) { pairSubmitting = false; v.pairSubmitBtn.setEnabled(true); }
@@ -365,7 +366,7 @@ public final class DeviceShizukuCard extends LinearLayout {
         if (on) {
             v.kaSwitch.setChecked(false, false);
             cb.showConfirm(
-                NativeTheme.t("后台保活增强"), DeviceShizukuCardHelper.keepaliveConfirmBody(), NativeTheme.t("确定"),
+                NativeTheme.t("后台保活增强"), DeviceShizukuCardHelper.keepaliveConfirmBody(), UiCopy.confirm(),
                 () -> { v.kaSwitch.setChecked(true, false); runKeepalive(true); },
                 () -> v.kaSwitch.setChecked(false, false)
             );

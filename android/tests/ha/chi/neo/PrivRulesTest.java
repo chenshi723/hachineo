@@ -281,6 +281,21 @@ public final class PrivRulesTest {
         if (!PrivRules.touchesSelf("am force-stop ha.chi.codnexture", "ha.chi.codnexture")) { fail++; System.out.println("FAIL touchesSelf codnexture->self"); }
         if (PrivRules.namesSelf("am force-stop com.example.other", "ha.chi.codnexture")) { fail++; System.out.println("FAIL namesSelf codnexture->other"); }
         if (PrivRules.touchesSelf("pm uninstall com.example.other", "ha.chi.codnexture")) { fail++; System.out.println("FAIL touchesSelf codnexture->other"); }
+        // dumpsys getopt 缩写与前置标志收紧回归（禁止 --sk / --pri 等省略标志或超白名单选项绕过服务识别）
+        sh(true, "dumpsys --sk battery");
+        sh(true, "dumpsys --pri HIGH battery");
+        sh(true, "dumpsys --skip=battery");
+        sh(true, "dumpsys --priority=NORMAL location");
+        sh(true, "dumpsys -t abc meminfo");
+        sh(true, "dumpsys -t 10 battery set level 50");
+        sh(true, "dumpsys -t 10 activity start-activity");
+        sh(true, "dumpsys battery --reset=true");
+        sh(true, "dumpsys activity --noredact=1");
+        sh(true, "dumpsys -t 10");
+        sh(true, "dumpsys -- meminfo");
+        sh(false, "dumpsys -T 5000 meminfo");
+        sh(false, "dumpsys --proto activity processes");
+        sh(false, "dumpsys --pid --thread meminfo");
         if (fail > 0) { System.out.println(fail + " 条不对"); System.exit(1); }
         System.out.println("PrivRules 全过");
     }

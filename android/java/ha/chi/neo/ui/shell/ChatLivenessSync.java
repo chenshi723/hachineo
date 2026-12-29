@@ -1,8 +1,6 @@
 package ha.chi.neo.ui.shell;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -115,23 +113,18 @@ final class ChatLivenessSync {
     }
 
     static void copyText(Context ctx, String text, String label) {
-        if (ctx == null || text == null || text.isEmpty()) return;
-        ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText(label == null ? NativeTheme.appLabel() : label, text));
-            UiToast.show(ctx, "已复制" + (label == null ? "" : label));
-        }
+        NativePathRouteHelper.copyText(ctx, text, label);
     }
 
     static void openLink(Activity act, String url, NativeImageLoader imageLoader, NativeTheme theme) {
         if (act == null || url == null || url.isEmpty()) return;
-        NativeChatView.LinkAction action = NativeChatView.classifyLinkTarget(url);
+        LinkClassifier.Result action = LinkClassifier.classify(url);
         switch (action.kind()) {
             case EXTERNAL -> {
                 try {
                     act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(action.target())));
                 } catch (Exception e) {
-                    UiToast.show(act, theme, "无法打开链接：" + action.target());
+                    UiToast.show(act, theme, NativeTheme.f("无法打开链接：{0}", action.target()));
                 }
             }
             case LOCAL_IMAGE -> ChatLightboxDialog.show(
@@ -141,7 +134,7 @@ final class ChatLivenessSync {
                 imageLoader, theme, NativePathRouteHelper.LIGHTBOX_SHARE
             );
             case LOCAL_FILE -> NativePathRouteHelper.openLocalFallback(act, action, imageLoader, theme);
-            case UNSUPPORTED -> UiToast.show(act, theme, "暂不支持打开链接：" + url);
+            case UNSUPPORTED -> UiToast.show(act, theme, NativeTheme.f("暂不支持打开链接：{0}", url));
         }
     }
 }

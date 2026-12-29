@@ -3,6 +3,7 @@ package ha.chi.neo.ui.web;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 
+import ha.chi.neo.ui.model.PreviewHandoffPolicy;
 import ha.chi.neo.ui.model.ToolBrowserPolicy;
 
 import java.io.ByteArrayInputStream;
@@ -15,6 +16,7 @@ import java.net.Proxy;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,9 +42,6 @@ public final class BrowserPreviewProxy implements AutoCloseable {
     private static final int READ_TIMEOUT_MS = 15000;
     private static final int MAX_ACTIVE_CONNS = 24;
     private static final int MAX_INJECT_HTML_BYTES = 16 * 1024 * 1024;
-    private static final Pattern HEAD_TAG = Pattern.compile("<head\\b[^>]*>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HTML_TAG = Pattern.compile("<html\\b[^>]*>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DOCTYPE_TAG = Pattern.compile("<!doctype[^>]*>", Pattern.CASE_INSENSITIVE);
     private static final Pattern CSP_BLOCKED_URL = Pattern.compile("'((?:https?|wss?)://[^'\\s]+)'", Pattern.CASE_INSENSITIVE);
 
     static final String WEBRTC_FREEZE_STUB =
@@ -150,7 +149,8 @@ public final class BrowserPreviewProxy implements AutoCloseable {
             else if (subDoc) conn.setRequestProperty("Sec-Fetch-Dest", "iframe");
             conn.setRequestProperty("Accept-Encoding", "identity");
             String range = sanitizeHeaderValue(findHeader(req.getRequestHeaders(), "Range"));
-            if (range != null) conn.setRequestProperty("Range", range);
+            // 离线文档请求不透传 Range，避免上游回 206 绕过离线 HTML 的 WebRTC 冻结桩注入
+            if (range != null && !(offline && navMode)) conn.setRequestProperty("Range", range);
 
             int code = conn.getResponseCode();
             String reason = nonEmptyReason(code, conn.getResponseMessage());
@@ -158,8 +158,10 @@ public final class BrowserPreviewProxy implements AutoCloseable {
             String mime = ct[0], charset = ct[1];
             Map<String, String> headers = filterResponseHeaders(conn.getHeaderFields());
             boolean isHtmlDoc = "text/html".equals(mime) || "application/xhtml+xml".equals(mime);
-            if (offline && (req.isForMainFrame() || isHtmlDoc) && !hasHeaderIgnoreCase(headers, "Content-Security-Policy")) {
-                headers.put("Content-Security-Policy", offlineFallbackCsp(cap));
+            boolean isSvgDoc = "image/svg+xml".equals(mime);
+            if (offline && !hasHeaderIgnoreCase(headers, "Content-Security-Policy")) {
+                if (isSvgDoc) headers.put("Content-Security-Policy", offlineSvgCsp(cap));
+                else if (req.isForMainFrame() || isHtmlDoc) headers.put("Content-Security-Policy", offlineFallbackCsp(cap));
             }
             if ("HEAD".equals(method) || code == 204 || code == 304) {
                 return new WebResourceResponse(mime, charset, code, reason, headers, new ByteArrayInputStream(new byte[0]));
@@ -168,7 +170,8 @@ public final class BrowserPreviewProxy implements AutoCloseable {
                 if (conn.getContentLengthLong() > MAX_INJECT_HTML_BYTES) return statusResponse(413, "Payload Too Large");
                 byte[] body = readBounded(conn.getInputStream(), MAX_INJECT_HTML_BYTES);
                 if (body == null) return statusResponse(413, "Payload Too Large");
-                byte[] patched = injectOfflineWebRtcStub(body);
+                byte[] patched = injectOfflineWebRtcStubStrict(body);
+                if (patched == null) return statusResponse(415, "Unsupported Media Type");
                 setContentLength(headers, patched.length);
                 return new WebResourceResponse(mime, charset, code, reason, headers, new ByteArrayInputStream(patched));
             }
@@ -263,9 +266,7 @@ public final class BrowserPreviewProxy implements AutoCloseable {
 
     /** 拆分 Content-Type 为 {mime, charset}；无显式 charset 时返回 null 以保全 GBK/二进制内容。 */
     public static String[] parseContentType(String contentType) {
-        if (contentType == null || contentType.trim().isEmpty()) {
-            return new String[] { "application/octet-stream", null };
-        }
+        if (contentType == null || contentType.trim().isEmpty()) return new String[] { "application/octet-stream", null };
         String[] parts = contentType.split(";");
         String mime = parts[0].trim().toLowerCase(Locale.ROOT);
         if (mime.isEmpty()) mime = "application/octet-stream";
@@ -274,14 +275,10 @@ public final class BrowserPreviewProxy implements AutoCloseable {
             String arg = parts[i].trim();
             if (arg.regionMatches(true, 0, "charset=", 0, 8)) {
                 String val = arg.substring(8).trim();
-                if (val.length() >= 2 && ((val.startsWith("\"") && val.endsWith("\""))
-                        || (val.startsWith("'") && val.endsWith("'")))) {
+                if (val.length() >= 2 && ((val.startsWith("\"") && val.endsWith("\"")) || (val.startsWith("'") && val.endsWith("'")))) {
                     val = val.substring(1, val.length() - 1).trim();
                 }
-                if (val.matches("[a-zA-Z0-9._+-]{1,40}")) {
-                    charset = val;
-                    break;
-                }
+                if (val.matches("[a-zA-Z0-9._+-]{1,40}")) { charset = val; break; }
             }
         }
         return new String[] { mime, charset };
@@ -290,19 +287,10 @@ public final class BrowserPreviewProxy implements AutoCloseable {
     public static String nonEmptyReason(int code, String raw) {
         if (raw != null && !raw.trim().isEmpty()) return raw.trim();
         return switch (code) {
-            case 200 -> "OK";
-            case 204 -> "No Content";
-            case 206 -> "Partial Content";
-            case 304 -> "Not Modified";
-            case 400 -> "Bad Request";
-            case 403 -> "Forbidden";
-            case 404 -> "Not Found";
-            case 405 -> "Method Not Allowed";
-            case 416 -> "Range Not Satisfiable";
-            case 500 -> "Internal Server Error";
-            case 502 -> "Bad Gateway";
-            case 503 -> "Service Unavailable";
-            default -> "Status " + code;
+            case 200 -> "OK"; case 204 -> "No Content"; case 206 -> "Partial Content"; case 304 -> "Not Modified";
+            case 400 -> "Bad Request"; case 403 -> "Forbidden"; case 404 -> "Not Found"; case 405 -> "Method Not Allowed";
+            case 416 -> "Range Not Satisfiable"; case 500 -> "Internal Server Error"; case 502 -> "Bad Gateway";
+            case 503 -> "Service Unavailable"; default -> "Status " + code;
         };
     }
 
@@ -314,9 +302,7 @@ public final class BrowserPreviewProxy implements AutoCloseable {
             if (k == null || k.isEmpty()) continue;
             String low = k.toLowerCase(Locale.ROOT);
             if ("set-cookie".equals(low) || "set-cookie2".equals(low) || "cookie".equals(low)
-                    || "transfer-encoding".equals(low) || "connection".equals(low) || "keep-alive".equals(low)) {
-                continue;
-            }
+                    || "transfer-encoding".equals(low) || "connection".equals(low) || "keep-alive".equals(low)) continue;
             List<String> vals = e.getValue();
             if (vals == null || vals.isEmpty()) continue;
             StringBuilder joined = new StringBuilder();
@@ -330,25 +316,24 @@ public final class BrowserPreviewProxy implements AutoCloseable {
         return out;
     }
 
-    /** 按 ISO-8859-1 字节无损在 <head> 最前插入只读 WebRTC 冻结桩，不破坏 UTF-8/GBK 任意字节。 */
-    public static byte[] injectOfflineWebRtcStub(byte[] htmlBytes) {
-        if (htmlBytes == null || htmlBytes.length == 0) {
-            return WEBRTC_FREEZE_STUB.getBytes(StandardCharsets.ISO_8859_1);
-        }
-        String src = new String(htmlBytes, StandardCharsets.ISO_8859_1);
-        int at = findStubInsertOffset(src);
-        return (src.substring(0, at) + WEBRTC_FREEZE_STUB + src.substring(at)).getBytes(StandardCharsets.ISO_8859_1);
+    /** 按 HTML5 属性引号感知定位，在首个可执行位置无损注入 WebRTC 冻结桩；编码不支持或注释未闭合返回 null。 */
+    public static byte[] injectOfflineWebRtcStubStrict(byte[] htmlBytes) {
+        byte[] stub = WEBRTC_FREEZE_STUB.getBytes(StandardCharsets.ISO_8859_1);
+        if (htmlBytes == null || htmlBytes.length == 0) return stub;
+        PreviewHandoffPolicy.HeadInsertResult loc = PreviewHandoffPolicy.findHtmlHeadInsertOffset(htmlBytes);
+        if (!loc.ok()) return null;
+        int at = Math.max(0, Math.min(loc.offset(), htmlBytes.length));
+        byte[] out = new byte[htmlBytes.length + stub.length];
+        System.arraycopy(htmlBytes, 0, out, 0, at);
+        System.arraycopy(stub, 0, out, at, stub.length);
+        System.arraycopy(htmlBytes, at, out, at + stub.length, htmlBytes.length - at);
+        return out;
     }
 
-    private static int findStubInsertOffset(String src) {
-        Matcher m = HEAD_TAG.matcher(src);
-        if (m.find()) return m.end();
-        m = HTML_TAG.matcher(src);
-        if (m.find()) return m.end();
-        m = DOCTYPE_TAG.matcher(src);
-        if (m.find()) return m.end();
-        if (src.length() >= 3 && src.charAt(0) == 0xEF && src.charAt(1) == 0xBB && src.charAt(2) == 0xBF) return 3;
-        return 0;
+    /** 兼容既有测试入口：返回注入后字节数组（遇不支持编码时返回原数组前不破坏字节）。 */
+    public static byte[] injectOfflineWebRtcStub(byte[] htmlBytes) {
+        byte[] patched = injectOfflineWebRtcStubStrict(htmlBytes);
+        return patched != null ? patched : (htmlBytes == null ? new byte[0] : htmlBytes);
     }
 
     public static String extractHost(String rawUrl) {
@@ -357,11 +342,8 @@ public final class BrowserPreviewProxy implements AutoCloseable {
         int sep = s.indexOf("://");
         if (sep <= 0) return "";
         String scheme = s.substring(0, sep).toLowerCase(Locale.ROOT);
-        if (!"http".equals(scheme) && !"https".equals(scheme) && !"ws".equals(scheme) && !"wss".equals(scheme)) {
-            return "";
-        }
-        int start = sep + 3;
-        int end = s.length();
+        if (!"http".equals(scheme) && !"https".equals(scheme) && !"ws".equals(scheme) && !"wss".equals(scheme)) return "";
+        int start = sep + 3, end = s.length();
         for (int i = start; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '/' || c == '?' || c == '#' || c == '\\') { end = i; break; }
@@ -393,10 +375,14 @@ public final class BrowserPreviewProxy implements AutoCloseable {
         return m.find() ? extractHost(m.group(1)) : "";
     }
 
-    private static String offlineFallbackCsp(String cap) {
+    public static String offlineFallbackCsp(String cap) {
         return "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; "
-            + "form-action 'self'; base-uri 'self'; frame-src 'self' data: blob:; worker-src 'self' blob:; "
+            + "form-action 'self'; base-uri 'self'; frame-src 'self'; object-src 'none'; worker-src 'self' blob:; "
             + "prefetch-src 'none'; report-uri /__cc/csp/" + cap;
+    }
+    public static String offlineSvgCsp(String cap) {
+        return "default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            + "font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; report-uri /__cc/csp/" + cap;
     }
 
     private static byte[] readBounded(InputStream in, int maxBytes) throws IOException {
@@ -421,14 +407,15 @@ public final class BrowserPreviewProxy implements AutoCloseable {
         int q = rawUrl.indexOf('?'), h = rawUrl.indexOf('#');
         int cut = (q >= 0 && h >= 0) ? Math.min(q, h) : Math.max(q, h);
         String lo = (cut >= 0 ? rawUrl.substring(0, cut) : rawUrl).toLowerCase(Locale.ROOT);
-        return lo.endsWith("/") || lo.endsWith(".html") || lo.endsWith(".htm")
-            || lo.endsWith(".xhtml") || lo.endsWith(".xht") || lo.endsWith(".svg");
+        return lo.endsWith("/") || lo.endsWith(".html") || lo.endsWith(".htm") || lo.endsWith(".xhtml") || lo.endsWith(".xht") || lo.endsWith(".svg");
     }
     private static void setContentLength(Map<String, String> headers, int len) {
-        headers.keySet().removeIf(k -> "content-length".equalsIgnoreCase(k)); headers.put("Content-Length", Integer.toString(len));
+        headers.keySet().removeIf(k -> "content-length".equalsIgnoreCase(k));
+        headers.put("Content-Length", Integer.toString(len));
     }
     private static boolean hasHeaderIgnoreCase(Map<String, String> headers, String name) {
-        for (String k : headers.keySet()) if (name.equalsIgnoreCase(k)) return true; return false;
+        for (String k : headers.keySet()) if (name.equalsIgnoreCase(k)) return true;
+        return false;
     }
     private static String findHeader(Map<String, String> headers, String name) {
         if (headers != null) for (Map.Entry<String, String> e : headers.entrySet()) if (name.equalsIgnoreCase(e.getKey())) return e.getValue();
@@ -436,10 +423,11 @@ public final class BrowserPreviewProxy implements AutoCloseable {
     }
     private static String sanitizeHeaderValue(String value) {
         if (value == null) return null;
-        String s = value.trim(); return (s.isEmpty() || s.indexOf('\r') >= 0 || s.indexOf('\n') >= 0) ? null : s;
+        String s = value.trim();
+        return (s.isEmpty() || s.indexOf('\r') >= 0 || s.indexOf('\n') >= 0) ? null : s;
     }
     private static WebResourceResponse statusResponse(int code, String reason) {
         return new WebResourceResponse("text/plain", "UTF-8", code, nonEmptyReason(code, reason),
-            Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
+            Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
     }
 }

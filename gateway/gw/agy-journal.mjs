@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { log } from "./config.mjs";
 import { isObj, writeAtomic } from "./statefile.mjs";
 
 const MAX_JOURNAL_BYTES = 16 << 20;
@@ -31,7 +32,7 @@ function writePendingBrainJournal(journalFile, batch) {
 export function clearPendingBrainJournal(journalFile) {
   try {
     fs.rmSync(journalFile, { force: true });
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[agy-journal] 清理已完成日志失败：${e?.message || e}`); }
 }
 
 const UNFLUSHED_CAP = 200;

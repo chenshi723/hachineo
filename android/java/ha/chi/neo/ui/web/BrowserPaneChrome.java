@@ -1,11 +1,14 @@
 package ha.chi.neo.ui.web;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -25,14 +28,19 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import ha.chi.neo.NativeHostBridge;
+import ha.chi.neo.ui.model.ToolBrowserPolicy;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeAnchorMenu;
 import ha.chi.neo.ui.theme.ThemeCompactDialog;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 /** 原生浏览器面板地址栏与空态视图装配及主题着色（供 BrowserToolPanel 复用）。 */
@@ -97,7 +105,7 @@ final class BrowserPaneChrome {
         clearBtn = new ImageView(ctx);
         clearBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         clearBtn.setPadding(theme.dp(4), theme.dp(4), theme.dp(4), theme.dp(4));
-        clearBtn.setContentDescription(NativeTheme.t("清空"));
+        clearBtn.setContentDescription(UiCopy.clear());
         clearBtn.setVisibility(View.GONE);
         clearBtn.setOnClickListener(v -> { address.setText(""); focusAddress(); });
         addressBox.addView(clearBtn, new LinearLayout.LayoutParams(theme.dp(24), theme.dp(24)));
@@ -112,7 +120,7 @@ final class BrowserPaneChrome {
         });
         bar.addView(addressBox, new LinearLayout.LayoutParams(0, theme.dp(36), 1f));
 
-        goBtn = makeText(ctx, NativeTheme.t("打开"));
+        goBtn = makeText(ctx, UiCopy.open());
         goBtn.setGravity(Gravity.CENTER);
         goBtn.setSingleLine(true);
         goBtn.setMinWidth(theme.dp(54));
@@ -206,7 +214,52 @@ final class BrowserPaneChrome {
         }
     }
 
-    /** P2-2：窄屏预览顶栏将次要按钮（调试/代码/分享）收进溢出菜单，保留核心按钮（联网/刷新/拾取/关闭）不溢出。 */
+    /** 仅构造允许交给系统浏览器的 http/https ACTION_VIEW Intent；拒绝危险协议、网关端口与内部虚拟域。 */
+    public static Intent resolveExternalWebIntent(String rawUrl) {
+        String target = ToolBrowserPolicy.externalWebLaunchUrl(rawUrl, NativeHostBridge.gatewayPort());
+        if (target == null) return null;
+        Intent intent = BrowserWebViewHelper.sanitizeExternalIntent(target);
+        if (intent == null) return null;
+        Uri data = intent.getData();
+        String sc = data == null || data.getScheme() == null ? "" : data.getScheme().toLowerCase(Locale.ROOT);
+        return ("http".equals(sc) || "https".equals(sc)) ? intent : null;
+    }
+
+    /** 直接跳外部浏览器打开（兼容 targetSdk 28/36：不做 resolveActivity 预判，按异常精准区分无浏览器与其他失败）。 */
+    static void openExternalWebDirect(Context ctx, String rawUrl, Runnable onNoBrowser, Runnable onFailed) {
+        if (ctx == null) { if (onFailed != null) onFailed.run(); return; }
+        Intent intent = resolveExternalWebIntent(rawUrl);
+        if (intent == null) { if (onFailed != null) onFailed.run(); return; }
+        try {
+            ctx.startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            if (onNoBrowser != null) onNoBrowser.run();
+            else if (onFailed != null) onFailed.run();
+        } catch (SecurityException | IllegalArgumentException e) {
+            if (onFailed != null) onFailed.run();
+        }
+    }
+
+    /** 解析普通网页模式外部打开目标并直接调系统浏览器；内部或非法地址按系统浏览器口径回报错误。 */
+    static void openExternalFromAddressBar(Context ctx, String typed, String currentUrl, Consumer<String> onError) {
+        String candidate = currentUrl == null ? "" : currentUrl;
+        if (typed != null && !typed.isEmpty() && !typed.equals(candidate)) {
+            URI direct = ToolBrowserPolicy.address(typed);
+            URI resolved = direct != null ? direct : ToolBrowserPolicy.resolveAddressOrSearch(typed);
+            if (resolved == null) { onError.accept(NativeTheme.t("这个地址不能用系统浏览器打开")); return; }
+            candidate = resolved.toASCIIString();
+        }
+        if (candidate.isEmpty()) return;
+        if (BrowserWebViewHelper.isForbiddenUrl(candidate)) {
+            onError.accept(NativeTheme.t("这个地址是 HachiNeo 自己用的，不能用系统浏览器打开").replace("HachiNeo", NativeTheme.appLabel()));
+            return;
+        }
+        openExternalWebDirect(ctx, candidate,
+            () -> onError.accept(NativeTheme.t("这台设备上没有能处理它的应用")),
+            () -> onError.accept(NativeTheme.t("网页未能打开")));
+    }
+
+    /** P2-2：窄屏预览顶栏将次要按钮（调试/代码/分享）收进溢出菜单，保留核心按钮（联网/刷新/拾取/外部打开/关闭）不溢出。 */
     static void syncPreviewHeaderLayout(
         NativeTheme theme, int widthPx, View devtoolsBtn, View codeBtn, View shareBtn, View moreBtn
     ) {
@@ -231,7 +284,7 @@ final class BrowserPaneChrome {
             List<ThemeAnchorMenu.MenuItem> items = new ArrayList<>();
             items.add(new ThemeAnchorMenu.MenuItem("ic_term", NativeTheme.t("开发者工具"), false, devtools, onDevtools));
             if (onCode != null) items.add(new ThemeAnchorMenu.MenuItem("ic_tool_edit", NativeTheme.t("代码"), false, false, onCode));
-            if (onShare != null) items.add(new ThemeAnchorMenu.MenuItem("ic_share", NativeTheme.t("分享"), false, false, onShare));
+            if (onShare != null) items.add(new ThemeAnchorMenu.MenuItem("ic_share", UiCopy.share(), false, false, onShare));
             ThemeAnchorMenu.Built built = ThemeAnchorMenu.build(ctx, t, NativeTheme.t("更多操作"), null, null, 212, items,
                 (pop, action) -> () -> {
                     if (settled[0]) return;
@@ -245,7 +298,7 @@ final class BrowserPaneChrome {
         ThemeCompactDialog dlg = ThemeCompactDialog.create(ctx, t, NativeTheme.t("更多操作"));
         addOverflowRow(dlg, t, "ic_term", NativeTheme.t("开发者工具") + (devtools ? " ✓" : ""), onDevtools, settled);
         if (onCode != null) addOverflowRow(dlg, t, "ic_tool_edit", NativeTheme.t("代码"), onCode, settled);
-        if (onShare != null) addOverflowRow(dlg, t, "ic_share", NativeTheme.t("分享"), onShare, settled);
+        if (onShare != null) addOverflowRow(dlg, t, "ic_share", UiCopy.share(), onShare, settled);
         dialogs.showManaged(dlg.dialog(), null);
     }
 

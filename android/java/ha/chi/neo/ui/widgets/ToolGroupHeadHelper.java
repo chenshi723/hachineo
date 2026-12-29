@@ -20,6 +20,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.SpinRingDrawable;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.ToggleTriangleDrawable;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -247,8 +248,8 @@ public final class ToolGroupHeadHelper {
             case "interrupted" -> { stText = NativeTheme.t("已中断"); stColor = theme.errColor; }
             case "stopped" -> { stText = NativeTheme.t("已停止"); stColor = theme.errColor; }
             case "unknown" -> { stText = NativeTheme.t("状态未知"); stColor = theme.warnColor; }
-            case "cancelled" -> { stText = NativeTheme.t("已取消"); stColor = theme.fgMuted; }
-            default -> { stText = NativeTheme.t("完成"); stColor = theme.okColor; }
+            case "cancelled" -> { stText = UiCopy.cancelled(); stColor = theme.fgMuted; }
+            default -> { stText = UiCopy.done(); stColor = theme.okColor; }
         }
         applySpinningIcon(statusView, spinning, stColor, theme);
         CharSequence curTxt = statusView.getText();

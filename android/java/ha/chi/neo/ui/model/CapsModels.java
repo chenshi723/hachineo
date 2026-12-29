@@ -16,10 +16,11 @@ public final class CapsModels {
         "ExitPlanMode", "exit_plan_mode", "BashOutput", "KillShell", "TaskCreate", "TaskUpdate",
         "TaskList", "TaskGet", "read_file", "grep_search", "find_by_name", "list_dir",
         "search_web", "ask_question", "update_steps", "manage_task", "manage_subagents",
-        "define_subagent", "invoke_subagent", "send_message", "schedule", "run_workflow"
+        "define_subagent", "invoke_subagent", "send_message", "schedule", "run_workflow",
+        "view_image", "web_search", "update_plan", "request_user_input", "spawn_agent"
     );
     public static final Set<String> EDIT_TOOLS = Set.of(
-        "Edit", "Write", "MultiEdit", "NotebookEdit",
+        "Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch",
         "edit_file", "write_file", "replace_file_content", "multi_replace_file_content"
     );
 
@@ -27,13 +28,11 @@ public final class CapsModels {
     private static final Pattern MCP_HDR_RE = Pattern.compile("^NAME\\s+TYPE\\s+STATUS\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern MCP_SEP_RE = Pattern.compile("^[-─=\\s]+$");
     private static final Pattern MCP_GLOG_RE = Pattern.compile("logging before google\\.Init:", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MCP_TBL_RE = Pattern.compile(
-        "^(\\S+)\\s+(stdio|http|sse|streamable-http)\\s+(enabled|disabled)(?:\\s+(.*))?$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MCP_TBL_RE = Pattern.compile("^(\\S+)\\s+(stdio|http|sse|streamable-http)\\s+(enabled|disabled)(?:\\s+(.*))?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern MCP_LEGACY_RE = Pattern.compile("connect|fail|need|auth", Pattern.CASE_INSENSITIVE);
     private static final Pattern MCP_AUTH_RE = Pattern.compile("need\\w*\\s+auth|auth\\w*\\s+req|unauth", Pattern.CASE_INSENSITIVE);
     private static final Pattern MCP_OK_RE = Pattern.compile("✓|✔|\\bconnected\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern MCP_BAD_RE = Pattern.compile("fail|error|✗|✘|disconn", Pattern.CASE_INSENSITIVE);
-
     private CapsModels() {}
 
     public record SlashCommand(String name, String cat, String desc, String hint, String custom, boolean local) {
@@ -48,16 +47,12 @@ public final class CapsModels {
     }
     public record PermRules(List<String> allow, List<String> ask, List<String> deny) {
         public static final PermRules EMPTY = new PermRules(List.of(), List.of(), List.of());
-        public PermRules {
-            allow = allow == null ? List.of() : List.copyOf(allow); ask = ask == null ? List.of() : List.copyOf(ask); deny = deny == null ? List.of() : List.copyOf(deny);
-        }
+        public PermRules { allow = allow == null ? List.of() : List.copyOf(allow); ask = ask == null ? List.of() : List.copyOf(ask); deny = deny == null ? List.of() : List.copyOf(deny); }
         public int totalCount() { return allow.size() + ask.size() + deny.size(); }
     }
     public record PermState(String permissionMode, PermRules rules, boolean modeExplicit, boolean rulesExplicit) {
         public static final PermState DEFAULT = new PermState("default", PermRules.EMPTY, false, false);
-        public PermState(String permissionMode, PermRules rules) {
-            this(permissionMode, rules, permissionMode != null && !permissionMode.isEmpty(), rules != null && rules.totalCount() > 0);
-        }
+        public PermState(String permissionMode, PermRules rules) { this(permissionMode, rules, permissionMode != null && !permissionMode.isEmpty(), rules != null && rules.totalCount() > 0); }
         public PermState { permissionMode = permissionMode == null || permissionMode.isEmpty() ? "default" : permissionMode; rules = rules == null ? PermRules.EMPTY : rules; }
     }
     public record CliOutput(String cmd, String out, String err, int code, String signal, boolean timeout) {
@@ -80,11 +75,8 @@ public final class CapsModels {
             agents = agents == null ? List.of() : List.copyOf(agents); mcpServers = mcpServers == null ? List.of() : List.copyOf(mcpServers);
             plugins = plugins == null ? List.of() : List.copyOf(plugins); rules = rules == null ? PermRules.EMPTY : rules;
         }
-        public boolean isEmpty() {
-            return slashCommands.isEmpty() && tools.isEmpty() && skills.isEmpty() && agents.isEmpty() && mcpServers.isEmpty() && plugins.isEmpty();
-        }
+        public boolean isEmpty() { return slashCommands.isEmpty() && tools.isEmpty() && skills.isEmpty() && agents.isEmpty() && mcpServers.isEmpty() && plugins.isEmpty(); }
     }
-
     public static CapsData parseCapabilities(String json) { return parseCapabilitiesFromObject(MiniJson.asObj(MiniJson.parse(json))); }
     public static CapsData parseCapabilitiesFromObject(Map<String, Object> rootObj) {
         Map<String, Object> root = SettingsEnvelope.optionalObject(rootObj), setObj = MiniJson.asObj(root.get("settings"));
@@ -116,7 +108,7 @@ public final class CapsModels {
 
     public static PermState mergePermState(CapsData caps, PermState settingsPerm) {
         boolean useSettingsMode = settingsPerm != null && (settingsPerm.modeExplicit() || caps == null);
-        boolean useSettingsRules = settingsPerm != null && (settingsPerm.rulesExplicit() || caps == null);
+        boolean useSettingsRules = settingsPerm != null && ((settingsPerm.rulesExplicit() && settingsPerm.rules().totalCount() > 0) || caps == null);
         String mode = useSettingsMode ? settingsPerm.permissionMode() : (caps != null ? caps.permissionMode() : "default");
         PermRules rules = useSettingsRules ? settingsPerm.rules() : (caps != null ? caps.rules() : PermRules.EMPTY);
         return new PermState(mode, rules, useSettingsMode ? settingsPerm.modeExplicit() : caps != null,
@@ -128,34 +120,29 @@ public final class CapsModels {
         PermState ps = permState == null ? PermState.DEFAULT : permState;
         return toolPerm(toolName, ps.permissionMode(), ps.rules());
     }
-
     public static String toolPerm(String toolName, String mode, PermRules rules) {
-        String name = toolName == null ? "" : toolName;
-        String m = mode == null || mode.isEmpty() ? "default" : mode;
+        String name = toolName == null ? "" : toolName, m = mode == null || mode.isEmpty() ? "default" : mode;
         PermRules r = rules == null ? PermRules.EMPTY : rules;
         if (matchesRule(r.deny(), name)) return "deny";
         if (matchesRule(r.ask(), name)) return "ask";
-        if (matchesRule(r.allow(), name)) return "allow";
         if (matchesPartialRule(r.deny(), name) || matchesPartialRule(r.ask(), name)) return "rule";
+        if (matchesRule(r.allow(), name)) return "allow";
+        String cat = normalizeToolCategory(name);
         if ("bypassPermissions".equals(m)) return "allow";
-        if ("plan".equals(m) && (EDIT_TOOLS.contains(name)
-            || "Bash".equals(name) || "run_command".equals(name) || "run_shell".equals(name))) return "deny";
-        if ("acceptEdits".equals(m) && EDIT_TOOLS.contains(name)) return "allow";
-        if (READ_TOOLS.contains(name)) return "allow";
-        if (matchesPartialRule(r.allow(), name) || matchesPartialRule(r.deny(), name)) return "rule";
+        if ("plan".equals(m) && ("edit".equals(cat) || "bash".equals(cat))) return "deny";
+        if ("acceptEdits".equals(m) && "edit".equals(cat)) return "allow";
+        if (isReadTool(name, cat)) return "allow";
+        if (matchesPartialRule(r.allow(), name)) return "rule";
         if ("dontAsk".equals(m)) return "deny";
         if ("auto".equals(m)) return "rule";
         return "ask";
     }
-
     public static String modeLabelKey(String mode) {
         return switch (mode == null ? "" : mode) {
             case "default" -> "逐项确认"; case "acceptEdits" -> "自动接受编辑"; case "plan" -> "只做计划";
-            case "auto" -> "自动判断"; case "dontAsk" -> "不询问"; case "bypassPermissions" -> "全部放行";
-            default -> mode == null ? "" : mode;
+            case "auto" -> "自动判断"; case "dontAsk" -> "不询问"; case "bypassPermissions" -> "全部放行"; default -> mode == null ? "" : mode;
         };
     }
-
     public static CliOutput parseCliOutput(String json) { return parseCliOutputFromObject(MiniJson.asObj(MiniJson.parse(json))); }
     public static CliOutput parseCliOutputFromObject(Map<String, Object> mObj) {
         Map<String, Object> m = SettingsEnvelope.optionalObject(mObj);
@@ -169,12 +156,10 @@ public final class CapsModels {
         List<McpServer> out = new ArrayList<>();
         for (String rawLine : ANSI_RE.matcher(stdout).replaceAll("").split("\\r?\\n")) {
             String l = rawLine.trim();
-            if (l.isEmpty() || MCP_HDR_RE.matcher(l).find()
-                || MCP_SEP_RE.matcher(l).matches() || MCP_GLOG_RE.matcher(l).find()) continue;
+            if (l.isEmpty() || MCP_HDR_RE.matcher(l).find() || MCP_SEP_RE.matcher(l).matches() || MCP_GLOG_RE.matcher(l).find()) continue;
             Matcher tbl = MCP_TBL_RE.matcher(l);
             if (tbl.matches()) {
-                out.add(new McpServer(tbl.group(1), tbl.group(3).toLowerCase(Locale.ROOT),
-                    tbl.group(2).toLowerCase(Locale.ROOT), UiBlock.safe(tbl.group(4)).trim()));
+                out.add(new McpServer(tbl.group(1), tbl.group(3).toLowerCase(Locale.ROOT), tbl.group(2).toLowerCase(Locale.ROOT), UiBlock.safe(tbl.group(4)).trim()));
                 continue;
             }
             int colon = l.indexOf(':');
@@ -184,8 +169,7 @@ public final class CapsModels {
                 int dash = Math.max(rest.lastIndexOf(" - "), Math.max(rest.lastIndexOf(" – "), rest.lastIndexOf(" — ")));
                 String seg = dash >= 0 ? rest.substring(dash + 3).trim() : rest;
                 if (dash >= 0 && !MCP_LEGACY_RE.matcher(seg).find() && !MCP_OK_RE.matcher(seg).find() && !MCP_BAD_RE.matcher(seg).find()) seg = rest;
-                String status = MCP_AUTH_RE.matcher(seg).find() ? "auth_needed"
-                    : (MCP_OK_RE.matcher(seg).find() && !MCP_BAD_RE.matcher(seg).find() ? "connected" : "failed");
+                String status = MCP_AUTH_RE.matcher(seg).find() ? "auth_needed" : (MCP_OK_RE.matcher(seg).find() && !MCP_BAD_RE.matcher(seg).find() ? "connected" : "failed");
                 if (!name.isEmpty()) out.add(new McpServer(name, status, "", rest));
             }
         }
@@ -206,51 +190,74 @@ public final class CapsModels {
         List<SlashCommand> cmds = new ArrayList<>();
         for (SlashCommand c : data.slashCommands())
             if (has(q, "/" + c.name()) || has(q, c.desc()) || has(q, c.cat()) || has(q, c.hint())) cmds.add(c);
-        return new CapsData(data.ready(), data.engine(), data.provider(), data.model(),
-            data.permissionMode(), data.version(), data.tier(), cmds,
-            filterStrings(data.tools(), q), filterStrings(data.skills(), q),
-            filterStrings(data.agents(), q), filterMcpServers(data.mcpServers(), q), filterStrings(data.plugins(), q), data.rules());
+        return new CapsData(data.ready(), data.engine(), data.provider(), data.model(), data.permissionMode(), data.version(), data.tier(), cmds,
+            filterStrings(data.tools(), q), filterStrings(data.skills(), q), filterStrings(data.agents(), q), filterMcpServers(data.mcpServers(), q), filterStrings(data.plugins(), q), data.rules());
     }
-
+    /** 归一化工具类别（与 gateway/gw/codex-turn-approval-payload.mjs 大小写与别名集严格一致，M07）。 */
+    public static String normalizeToolCategory(String name) {
+        String n = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        return switch (n) {
+            case "" -> "unknown";
+            case "bash", "commandexecution", "exec_command", "shell", "shell_command", "run_command", "run_shell" -> "bash";
+            case "applypatch", "apply_patch", "filechange", "edit", "write", "multiedit", "notebookedit", "edit_file", "write_file", "replace_file_content", "multi_replace_file_content" -> "edit";
+            case "websearch", "web_search", "search_web" -> "websearch";
+            case "read", "imageview", "view_image", "read_file" -> "read";
+            case "grep", "grep_search", "rg" -> "grep";
+            case "mcp" -> "mcp";
+            default -> (n.startsWith("mcp__") || n.startsWith("mcp:")) ? "mcp" : n;
+        };
+    }
+    private static boolean isReadTool(String name, String cat) {
+        return "read".equals(cat) || "grep".equals(cat) || "websearch".equals(cat)
+            || (name != null && READ_TOOLS.stream().anyMatch(name::equalsIgnoreCase));
+    }
+    private static boolean sameToolOrCat(String ruleBase, String tl, String cat) {
+        String rl = ruleBase.trim().toLowerCase(Locale.ROOT);
+        if (rl.isEmpty()) return false;
+        if (rl.equals(tl)) return true;
+        String rCat = normalizeToolCategory(rl);
+        return !"unknown".equals(rCat) && !("mcp".equals(rCat) && !"mcp".equals(rl)) && rCat.equals(cat);
+    }
     private static boolean matchesRule(List<String> list, String name) {
-        for (String r : list)
-            if (r.equals(name) || (r.endsWith("*") && name.startsWith(r.substring(0, r.length() - 1)))
-                || (r.startsWith("mcp__") && r.indexOf("__", 5) < 0 && name.startsWith(r + "__"))) return true;
+        String tl = name == null ? "" : name.trim().toLowerCase(Locale.ROOT), cat = normalizeToolCategory(name);
+        for (String raw : list) {
+            String r = raw == null ? "" : raw.trim();
+            if (r.isEmpty() || r.indexOf('(') >= 0) continue;
+            String rl = r.toLowerCase(Locale.ROOT);
+            if (sameToolOrCat(rl, tl, cat) || (rl.endsWith("*") && tl.startsWith(rl.substring(0, rl.length() - 1)))
+                || (rl.startsWith("mcp__") && rl.indexOf("__", 5) < 0 && tl.startsWith(rl + "__"))) return true;
+        }
         return false;
     }
     private static boolean matchesPartialRule(List<String> list, String name) {
-        String p = name + "("; for (String r : list) if (r.startsWith(p)) return true; return false;
+        String tl = name == null ? "" : name.trim().toLowerCase(Locale.ROOT), cat = normalizeToolCategory(name);
+        for (String raw : list) {
+            String r = raw == null ? "" : raw.trim(); int lp = r.indexOf('(');
+            if (lp > 0 && r.endsWith(")") && sameToolOrCat(r.substring(0, lp), tl, cat)) return true;
+        }
+        return false;
     }
-
     private static List<SlashCommand> parseSlashCommands(Object raw) {
-        List<Object> arr = MiniJson.asArr(raw);
-        if (arr.isEmpty()) return List.of();
+        List<Object> arr = MiniJson.asArr(raw); if (arr.isEmpty()) return List.of();
         List<SlashCommand> out = new ArrayList<>(arr.size());
         for (Object item : arr) {
-            if (item instanceof String s) {
-                String name = stripLeadingSlash(s.trim());
-                if (!name.isEmpty() && !name.startsWith("__")) out.add(new SlashCommand(name, "其他", "", "", "", false));
-            } else if (item instanceof Map<?, ?>) {
-                Map<String, Object> m = MiniJson.asObj(item);
-                String name = stripLeadingSlash(MiniJson.str(m, "name", "").trim());
+            if (item instanceof String s) { String name = stripLeadingSlash(s.trim()); if (!name.isEmpty() && !name.startsWith("__")) out.add(new SlashCommand(name, "其他", "", "", "", false)); }
+            else if (item instanceof Map<?, ?>) {
+                Map<String, Object> m = MiniJson.asObj(item); String name = stripLeadingSlash(MiniJson.str(m, "name", "").trim());
                 if (!name.isEmpty() && !name.startsWith("__")) out.add(new SlashCommand(name, MiniJson.str(m, "cat", "其他"),
                     MiniJson.str(m, "desc", ""), MiniJson.str(m, "hint", ""), MiniJson.str(m, "custom", ""), MiniJson.bool(m, "local", false)));
             }
         }
         return List.copyOf(out);
     }
-
     private static List<McpServer> parseMcpServers(Object raw) {
-        List<Object> arr = MiniJson.asArr(raw);
-        if (arr.isEmpty()) return List.of();
+        List<Object> arr = MiniJson.asArr(raw); if (arr.isEmpty()) return List.of();
         List<McpServer> out = new ArrayList<>(arr.size());
         for (Object item : arr) {
             if (item instanceof String s && !s.isEmpty()) out.add(new McpServer(s, ""));
             else if (item instanceof Map<?, ?>) {
-                Map<String, Object> m = MiniJson.asObj(item);
-                String name = MiniJson.str(m, "name", "");
-                if (!name.isEmpty()) out.add(new McpServer(name, MiniJson.str(m, "status", ""),
-                    MiniJson.str(m, "type", ""), MiniJson.str(m, "target", "")));
+                Map<String, Object> m = MiniJson.asObj(item); String name = MiniJson.str(m, "name", "");
+                if (!name.isEmpty()) out.add(new McpServer(name, MiniJson.str(m, "status", ""), MiniJson.str(m, "type", ""), MiniJson.str(m, "target", "")));
             }
         }
         return List.copyOf(out);
@@ -261,26 +268,22 @@ public final class CapsModels {
             parseNameList(r.get("ask")), mergeStrings(parseNameList(r.get("deny")), parseNameList(setObj.get("disallowedTools"))));
     }
     private static List<String> parseNameList(Object raw) {
-        List<Object> arr = MiniJson.asArr(raw);
-        if (arr.isEmpty()) return List.of();
+        List<Object> arr = MiniJson.asArr(raw); if (arr.isEmpty()) return List.of();
         List<String> out = new ArrayList<>(arr.size());
         for (Object item : arr) {
             if (item instanceof String s && !s.isEmpty()) out.add(s);
-            else if (item instanceof Map<?, ?>) {
-                String n = MiniJson.str(MiniJson.asObj(item), "name", "");
-                if (!n.isEmpty()) out.add(n);
-            }
+            else if (item instanceof Map<?, ?>) { String n = MiniJson.str(MiniJson.asObj(item), "name", ""); if (!n.isEmpty()) out.add(n); }
         }
         return List.copyOf(out);
     }
-    @SafeVarargs
-    private static List<String> mergeStrings(List<String>... lists) {
-        LinkedHashSet<String> set = new LinkedHashSet<>();
-        for (List<String> l : lists) if (l != null) set.addAll(l);
+    @SafeVarargs private static List<String> mergeStrings(List<String>... lists) {
+        LinkedHashSet<String> set = new LinkedHashSet<>(); for (List<String> l : lists) if (l != null) set.addAll(l);
         return set.isEmpty() ? List.of() : List.copyOf(set);
     }
     private static List<String> filterStrings(List<String> src, String q) {
-        List<String> out = new ArrayList<>(); for (String s : src) if (has(q, s)) out.add(s); return out;
+        List<String> out = new ArrayList<>();
+        for (String s : src) if (has(q, s)) out.add(s);
+        return out;
     }
     public static String stripLeadingSlash(String s) {
         if (s == null) return "";
@@ -289,9 +292,8 @@ public final class CapsModels {
         return i == 0 ? s : s.substring(i);
     }
     private static boolean hasExplicitRules(Map<String, Object> r) {
-        return r.get("permissions") instanceof Map<?, ?> || r.get("rules") instanceof Map<?, ?>
-            || r.get("allow") instanceof List<?> || r.get("ask") instanceof List<?> || r.get("deny") instanceof List<?>
-            || r.get("allowedTools") instanceof List<?> || r.get("disallowedTools") instanceof List<?>;
+        return r.get("permissions") instanceof Map<?, ?> || r.get("rules") instanceof Map<?, ?> || r.get("allow") instanceof List<?>
+            || r.get("ask") instanceof List<?> || r.get("deny") instanceof List<?> || r.get("allowedTools") instanceof List<?> || r.get("disallowedTools") instanceof List<?>;
     }
     private static boolean has(String q, String s) { return s != null && !s.isEmpty() && s.toLowerCase(Locale.ROOT).contains(q); }
     private static String firstNonEmpty(String a, String b, String fb) { return a != null && !a.isEmpty() ? a : (b != null && !b.isEmpty() ? b : fb); }

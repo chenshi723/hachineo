@@ -23,6 +23,7 @@ import ha.chi.neo.ui.model.ParagraphBlock;
 import ha.chi.neo.ui.model.PermModeScopeTracker;
 import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.model.StreamEventCodec;
+import ha.chi.neo.ui.model.ToolGroupBlock;
 import ha.chi.neo.ui.model.UiBlock;
 import ha.chi.neo.ui.model.WorkspaceDirPolicy;
 
@@ -55,6 +56,7 @@ public final class P2NativeChatAndDrawerTest {
         testFloatTimestampsAndDrawerRefreshContracts();
         testR35ReconnectCatchupAndExternalMessageInvalidation();
         testBeta05CompactedContextUsageResetAndPagination();
+        testR2H04CompoundCursorContiguity();
         System.out.println("PASS P2NativeChatAndDrawerTest (" + assertions + " assertions)");
     }
 
@@ -327,21 +329,21 @@ public final class P2NativeChatAndDrawerTest {
         eq(rt3.effectiveModeForRun("A", staleRunA), "default",
             "R2-A07 3a/3B: authoritative runId snapshot fallback (e.g. ExitPlanMode) reverts runA from plan to default");
 
-        // R2-A07 Sub-bug A: restricted/sched run stays "default" when switching global to "bypassPermissions" (incl. SSE-before-HTTP loopback race)
-        PermModeScopeTracker rtSched = new PermModeScopeTracker();
-        LiveStatusModels.ActiveRunInfo schedRun = new LiveStatusModels.ActiveRunInfo(
-            "r-sched", "c1", "S1", "cron", "", "", 1000L, false, false, "default", List.of(), List.of());
-        rtSched.onSnapshotState("default");
-        rtSched.syncFromRuns(List.of(schedRun));
-        rtSched.onPermModeEvent(new NativeStreamEvent.PermModeChanged("bypassPermissions", "", ""), "S1", "r-sched", "r-sched");
-        rtSched.onSnapshotState("bypassPermissions");
-        rtSched.syncFromRuns(List.of(schedRun));
-        eq(rtSched.effectiveModeForRun("S1", schedRun, "r-sched"), "default",
-            "R2-A07 A: restricted sched run stays default after global bypassPermissions + StateSnapshot");
-        // Late HTTP callback arrives AFTER SSE already confirmed global bypassPermissions -> must NOT wipe runModes['r-sched']
-        rtSched.onLocalGlobalModeChanged("bypassPermissions");
-        eq(rtSched.effectiveModeForRun("S1", schedRun, "r-sched"), "default",
-            "R2-A07 A: late HTTP onLocalGlobalModeChanged after confirmed StateSnapshot preserves sched run default");
+        // R2-A07 Sub-bug A: restricted/unattended run stays "default" when switching global to "bypassPermissions" (incl. SSE-before-HTTP loopback race)
+        PermModeScopeTracker rtRestricted = new PermModeScopeTracker();
+        LiveStatusModels.ActiveRunInfo restrictedRun = new LiveStatusModels.ActiveRunInfo(
+            "r-bg", "c1", "S1", "unattended", "", "", 1000L, false, false, "default", List.of(), List.of());
+        rtRestricted.onSnapshotState("default");
+        rtRestricted.syncFromRuns(List.of(restrictedRun));
+        rtRestricted.onPermModeEvent(new NativeStreamEvent.PermModeChanged("bypassPermissions", "", ""), "S1", "r-bg", "r-bg");
+        rtRestricted.onSnapshotState("bypassPermissions");
+        rtRestricted.syncFromRuns(List.of(restrictedRun));
+        eq(rtRestricted.effectiveModeForRun("S1", restrictedRun, "r-bg"), "default",
+            "R2-A07 A: restricted run stays default after global bypassPermissions + StateSnapshot");
+        // Late HTTP callback arrives AFTER SSE already confirmed global bypassPermissions -> must NOT wipe runModes['r-bg']
+        rtRestricted.onLocalGlobalModeChanged("bypassPermissions");
+        eq(rtRestricted.effectiveModeForRun("S1", restrictedRun, "r-bg"), "default",
+            "R2-A07 A: late HTTP onLocalGlobalModeChanged after confirmed StateSnapshot preserves restricted run default");
 
         // R2-A07 Sub-bug C: onRunEnded(runId, "") resolves sid via runIdToSid and clears stale sessionModes; syncFromRuns fallback also cleans stale sessionModes
         PermModeScopeTracker rtEnded = new PermModeScopeTracker();
@@ -394,23 +396,23 @@ public final class P2NativeChatAndDrawerTest {
         eq(rt3d.effectiveModeForRun("S1", idleRun, ""), "plan",
             "RT-A03 3d: sid-only perm_mode updates idleRun in runModes");
 
-        // Formal-Audit PermMode-CX1: stale in-flight StateSnapshot("default") during pending global switch MUST NOT corrupt restricted sched run
+        // Formal-Audit PermMode-CX1: stale in-flight StateSnapshot("default") during pending global switch MUST NOT corrupt restricted run
         PermModeScopeTracker cx1 = new PermModeScopeTracker();
-        LiveStatusModels.ActiveRunInfo cx1Sched = new LiveStatusModels.ActiveRunInfo(
-            "r-sched", "c1", "S1", "cron", "", "", 1000L, false, false, "default", List.of(), List.of());
+        LiveStatusModels.ActiveRunInfo cx1Restricted = new LiveStatusModels.ActiveRunInfo(
+            "r-bg", "c1", "S1", "unattended", "", "", 1000L, false, false, "default", List.of(), List.of());
         cx1.onSnapshotState("default");
-        cx1.syncFromRuns(List.of(cx1Sched));
+        cx1.syncFromRuns(List.of(cx1Restricted));
         cx1.onLocalGlobalModeChanged("bypassPermissions");
         // In-flight stale snapshot from BEFORE switch arrives first
         cx1.onSnapshotState("default");
-        cx1.syncFromRuns(List.of(cx1Sched));
+        cx1.syncFromRuns(List.of(cx1Restricted));
         eq(cx1.globalMode(), "bypassPermissions",
             "Formal PermMode-CX1: stale pre-switch StateSnapshot(default) must not revert globalMode");
         // Authoritative post-switch snapshot arrives next
         cx1.onSnapshotState("bypassPermissions");
-        cx1.syncFromRuns(List.of(cx1Sched));
-        eq(cx1.effectiveModeForRun("S1", cx1Sched, "r-sched"), "default",
-            "Formal PermMode-CX1: authoritative StateSnapshot clears suppression so restricted r-sched shows default");
+        cx1.syncFromRuns(List.of(cx1Restricted));
+        eq(cx1.effectiveModeForRun("S1", cx1Restricted, "r-bg"), "default",
+            "Formal PermMode-CX1: authoritative StateSnapshot clears suppression so restricted r-bg shows default");
 
         // Formal-Audit PermMode-CX2: global SSE perm_mode matching already-confirmed globalMode still clears scoped session overrides
         PermModeScopeTracker cx2 = new PermModeScopeTracker();
@@ -579,6 +581,32 @@ public final class P2NativeChatAndDrawerTest {
             "R2-A02: assistant footer from r2 counts even when r2 is active (persisted on run_end)");
         eq(DrawerLogic.countLaterBookmarkMatches(liveBlocks, "live:r1:a:foot", "assistant", "OK"), 1,
             "R2-A02: 4-arg finished multi-turn live assistant blocks count nth=1");
+
+        // M-03: countLaterBookmarkMatches normalizes CRLF / CR to match LF cleanly
+        List<UiBlock> crlfBlocks = List.of(
+            new MsgFooterBlock("f_crlf_1", "live:r1:a", "assistant", "", "a\r\n\r\nb", false),
+            new MsgFooterBlock("f_crlf_2", "live:r2:a", "assistant", "", "a\n\nb", false),
+            new MsgFooterBlock("f_crlf_3", "live:r3:a", "assistant", "", "a b diff", false)
+        );
+        eq(DrawerLogic.countLaterBookmarkMatches(crlfBlocks, "f_crlf_1", "assistant", "a\n\nb"), 1,
+            "M-03: CRLF matches LF later block without falsely counting space-collapsed 'a b diff'");
+
+        // M-07: 工具前置回复优先定位可读正文块，无正文时退回工具组
+        String toolReplyUuid = "33333333-3333-3333-3333-333333333333";
+        String toolOnlyUuid = "44444444-4444-4444-4444-444444444444";
+        List<UiBlock> toolPrefixedBlocks = List.of(
+            new MsgHeaderBlock("th1", "a:" + toolReplyUuid, "assistant", "AI", "", false),
+            new ToolGroupBlock("tg1", "a:" + toolReplyUuid, "assistant", "tool", "工具 · 2", "done", false, List.of()),
+            new ParagraphBlock("tp1", "a:" + toolReplyUuid, "assistant", "body", 0, 0, "", false, "真正的回答正文", List.of()),
+            new MsgFooterBlock("tf1", "a:" + toolReplyUuid, "assistant", "", "真正的回答正文", false),
+            new MsgHeaderBlock("th2", "a:" + toolOnlyUuid, "assistant", "AI", "", false),
+            new ToolGroupBlock("tg2", "a:" + toolOnlyUuid, "assistant", "tool", "工具 · 1", "done", false, List.of()),
+            new MsgFooterBlock("tf2", "a:" + toolOnlyUuid, "assistant", "", "", false)
+        );
+        eq(DrawerLogic.findBookmarkBlockIndex(toolPrefixedBlocks, toolReplyUuid, 0, "真正的回答正文"), 2,
+            "M-07: tool-prefixed reply bookmark jumps to readable ParagraphBlock instead of ToolGroupBlock");
+        eq(DrawerLogic.findBookmarkBlockIndex(toolPrefixedBlocks, toolOnlyUuid, 0, ""), 5,
+            "M-07: tool-only reply without prose falls back to ToolGroupBlock");
 
         // #19: 重建恢复上次活跃会话（而非列表首条 A），且延迟到达列表不得覆盖用户重建后手动新建/切入
         List<SessionSummary> sessions = List.of(
@@ -1016,6 +1044,96 @@ public final class P2NativeChatAndDrawerTest {
             .withConnection(true);
         eq(liveTailAnchor.withNewerPage(tailCleared).contextUsage().contextTokens(), 70_000,
             "P2-4 reaching live tail with liveStreaming&&sseConnected protects live 70k from contextCleared");
+    }
+
+    private static void testR2H04CompoundCursorContiguity() {
+        List<UiBlock> anchorBlocks = new java.util.ArrayList<>(120);
+        for (int i = 123; i < 243; i++) {
+            anchorBlocks.add(new ParagraphBlock("o0:b" + i, "m:" + i, "assistant", "body", 0, 0, "", false, "blk-" + i, List.of()));
+        }
+        NativeSessionPage p0 = new NativeSessionPage(
+            "s-r2h04", "t", "/w", 1, anchorBlocks, "0:123", true, 30_000L, "", Map.of(), "boot-1", 10L, -1,
+            0L, 0, "0:243", true, true, List.of(), false
+        );
+        ChatState st = ChatState.initial(1L, "s-r2h04", "t").withInitialPage(p0);
+
+        // 1) 同字节偏移倒退回 0:0 且 120 块仅覆盖 [0, 120) 未覆盖期望切点 243：必须拒收，绝不拼接成乱序窗口
+        List<UiBlock> regressedBlocks = new java.util.ArrayList<>(120);
+        for (int i = 0; i < 120; i++) {
+            regressedBlocks.add(new ParagraphBlock("o0:b" + i, "m:" + i, "assistant", "body", 0, 0, "", false, "old-" + i, List.of()));
+        }
+        NativeSessionPage badRegressed = new NativeSessionPage(
+            "s-r2h04", "t", "/w", 1, regressedBlocks, "0:0", false, 30_000L, "", Map.of(), "boot-1", 11L, -1,
+            0L, 0, "8780:0", true, false, List.of(), false
+        );
+        ChatState afterBad = st.withNewerPage(badRegressed);
+        eq(afterBad.pages().size(), 1, "R2-H04: regressed 0:0 page not covering 0:243 must be rejected");
+        eq(afterBad.blocks().size(), 120, "R2-H04: rejected regressed page adds zero out-of-order blocks");
+        eq(afterBad.blocks().get(0).blockId(), "o0:b123", "R2-H04: window head stays intact");
+        eq(afterBad.blocks().get(119).blockId(), "o0:b242", "R2-H04: window tail stays intact");
+
+        // 2) 同字节偏移且覆盖切点 243 的有效重叠页 [200, 280)：必须接纳并按序去重
+        List<UiBlock> overlapBlocks = new java.util.ArrayList<>(80);
+        for (int i = 200; i < 280; i++) {
+            overlapBlocks.add(new ParagraphBlock("o0:b" + i, "m:" + i, "assistant", "body", 0, 0, "", false, "blk-" + i, List.of()));
+        }
+        NativeSessionPage goodOverlap = new NativeSessionPage(
+            "s-r2h04", "t", "/w", 1, overlapBlocks, "0:200", true, 30_000L, "", Map.of(), "boot-1", 12L, -1,
+            0L, 0, "8780:0", true, false, List.of(), false
+        );
+        ChatState afterOverlap = st.withNewerPage(goodOverlap);
+        eq(afterOverlap.pages().size(), 2, "R2-H04: overlapping same-offset page spanning 0:243 is accepted");
+        eq(afterOverlap.blocks().size(), 157, "R2-H04: overlapping blocks deduplicated cleanly (123..279)");
+        eq(afterOverlap.blocks().get(156).blockId(), "o0:b279", "R2-H04: tail advances cleanly to b279");
+
+        // 3) 精确对齐 0:243 的同偏移续页：正常接纳
+        List<UiBlock> exactBlocks = new java.util.ArrayList<>(10);
+        for (int i = 243; i < 253; i++) {
+            exactBlocks.add(new ParagraphBlock("o0:b" + i, "m:" + i, "assistant", "body", 0, 0, "", false, "blk-" + i, List.of()));
+        }
+        NativeSessionPage goodExact = new NativeSessionPage(
+            "s-r2h04", "t", "/w", 1, exactBlocks, "0:243", true, 30_000L, "", Map.of(), "boot-1", 13L, -1,
+            0L, 0, "", false, false, List.of(), false
+        );
+        ChatState afterExact = st.withNewerPage(goodExact);
+        eq(afterExact.pages().size(), 2, "R2-H04: exact 0:243 continuation accepted");
+        eq(afterExact.blocks().size(), 130, "R2-H04: exact continuation appends 10 blocks");
+
+        // 4) R3-H03 & R3-L03: newerHasMore=false 时，若实际游标大幅倒退且无任何 blockId 重叠（既含同字节偏移又含不同字节偏移），绝不得放行乱序旧页
+        List<UiBlock> smallOldTail = new java.util.ArrayList<>(12);
+        for (int i = 0; i < 12; i++) {
+            smallOldTail.add(new ParagraphBlock("o0:b" + i, "m:" + i, "assistant", "body", 0, 0, "", false, "old-eof-" + i, List.of()));
+        }
+        NativeSessionPage disjointSameOffsetEof = new NativeSessionPage(
+            "s-r2h04", "t", "/w", 1, smallOldTail, "0:0", false, 30_000L, "", Map.of(), "boot-1", 14L, -1,
+            0L, 0, "", false, false, List.of(), false
+        );
+        ChatState afterDisjointSame = st.withNewerPage(disjointSameOffsetEof);
+        eq(afterDisjointSame.pages().size(), 1, "R3-H03: disjoint same-offset page with newerHasMore=false must be rejected");
+        eq(afterDisjointSame.blocks().size(), 120, "R3-H03: rejected same-offset EOF page adds zero blocks");
+
+        NativeSessionPage midAnchor = new NativeSessionPage(
+            "s-r3h03-diff", "t", "/w", 1,
+            List.of(new ParagraphBlock("o5000:b0", "m:5000", "assistant", "body", 0, 0, "", false, "mid-5000", List.of())),
+            "5000:0", true, 30_000L, "", Map.of(), "boot-1", 10L, -1,
+            0L, 0, "6000:0", true, true, List.of(), false
+        );
+        ChatState stMid = ChatState.initial(1L, "s-r3h03-diff", "t").withInitialPage(midAnchor);
+        NativeSessionPage disjointDiffOffsetEof = new NativeSessionPage(
+            "s-r3h03-diff", "t", "/w", 1, smallOldTail, "0:0", false, 30_000L, "", Map.of(), "boot-1", 15L, -1,
+            0L, 0, "", false, false, List.of(), false
+        );
+        ChatState afterDisjointDiff = stMid.withNewerPage(disjointDiffOffsetEof);
+        eq(afterDisjointDiff.pages().size(), 1, "R3-H03: disjoint earlier-offset page with newerHasMore=false must be rejected");
+        eq(afterDisjointDiff.blocks().size(), 1, "R3-H03: window stays intact when earlier-offset non-overlapping EOF page arrives");
+
+        // 合法 EOF 空页（会话恰好结束、无新块）必须正常收口 hasMoreNewer=false
+        NativeSessionPage emptyEof = new NativeSessionPage(
+            "s-r3h03-diff", "t", "/w", 1, List.of(), "6000:0", true, 30_000L, "", Map.of(), "boot-1", 16L, -1,
+            0L, 0, "", false, false, List.of(), false
+        );
+        ChatState afterEmptyEof = stMid.withNewerPage(emptyEof);
+        assertTrue(!afterEmptyEof.hasMoreNewer(), "R3-H03: legitimate empty EOF page closes hasMoreNewer cleanly");
     }
 
     private static void eq(Object actual, Object expected, String msg) {

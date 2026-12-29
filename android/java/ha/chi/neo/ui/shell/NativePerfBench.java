@@ -168,7 +168,7 @@ final class NativePerfBench {
         private ChaosBlackbox blackbox;
         private Window.OnFrameMetricsAvailableListener metricsListener;
         private volatile ChaosMetrics.Bucket activeBucket;
-        private final IdleFrameProbe idleProbe = new IdleFrameProbe();
+        private final IdleFrameProbe idleProbe = new IdleFrameProbe(NativePerfBench.class.getName());
 
         private long seq = 1L;
         private long viewGen = 1L;

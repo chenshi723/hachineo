@@ -21,6 +21,7 @@ import ha.chi.neo.ui.net.SettingsProviderClient.ProviderSettingsSnapshot;
 import ha.chi.neo.ui.settings.CodexQuotaCardHelper.PickOpt;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import java.util.ArrayList;
@@ -284,7 +285,7 @@ public final class ProviderSettingsPane extends FrameLayout implements SettingsC
     private void paintEffort() {
         List<String> levels = CodexQuotaCardHelper.resolveSupportedEfforts(codexHelper.isCodexActive(), modelsCatalog, "");
         List<FormControlsKit.SegmentedBar.Option> opts = new ArrayList<>(levels.size() + 1);
-        opts.add(new FormControlsKit.SegmentedBar.Option("", NativeTheme.t("默认")));
+        opts.add(new FormControlsKit.SegmentedBar.Option("", UiCopy.defaultLabel()));
         for (String lv : levels) opts.add(new FormControlsKit.SegmentedBar.Option(lv, lv));
         effortBar.setOptions(opts); String cur = settingsLoaded ? settings.effort() : modelsCatalog.effort();
         effortBar.setSelected(!cur.isEmpty() && levels.contains(cur) ? cur : "");
@@ -301,7 +302,7 @@ public final class ProviderSettingsPane extends FrameLayout implements SettingsC
     }
     private static String autoCompactToastText(int clampedFlag) {
         return clampedFlag < 0 ? NativeTheme.t("压缩线最小 100k，已按 100k 存")
-            : (clampedFlag > 0 ? NativeTheme.t("压缩线最大 1M，已按 1M 存") : NativeTheme.t("已保存"));
+            : (clampedFlag > 0 ? NativeTheme.t("压缩线最大 1M，已按 1M 存") : UiCopy.saved());
     }
     private void useProvider(ProviderEntry p) {
         if (p == null || destroyed || switchingProvider) return;
@@ -328,7 +329,7 @@ public final class ProviderSettingsPane extends FrameLayout implements SettingsC
         if (host != null) host.onDataMutated("/api/providers");
         loadProviders(false, false, false); if (refreshModels) loadModels(true, false);
     }
-    private void saveSettingsPatch(String k, Map<String, Object> p, Runnable ok, Runnable fail) { saveSettingsPatch(k, p, NativeTheme.t("已保存"), ok, fail); }
+    private void saveSettingsPatch(String k, Map<String, Object> p, Runnable ok, Runnable fail) { saveSettingsPatch(k, p, UiCopy.saved(), ok, fail); }
     private void saveSettingsPatch(String key, Map<String, Object> patch, String toastText, Runnable onOk, Runnable onFail) {
         if (destroyed) return;
         final int visit = activeVisit, myGen = ++saveGen; savePending++; saveGens.put(key, myGen);
@@ -341,7 +342,7 @@ public final class ProviderSettingsPane extends FrameLayout implements SettingsC
                 boolean latest = Integer.valueOf(myGen).equals(saveGens.get(key));
                 if (latest && "hiddenProviders".equals(key)) hiddenDraft = null;
                 if (!res.ok()) {
-                    if (host != null) host.toast(res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error());
+                    if (host != null) host.toast(res.error().isEmpty() ? UiCopy.saveFailed() : res.error());
                     if (latest && isCatVisible(visit) && onFail != null) onFail.run(); return;
                 }
                 if (res.settings() != null && res.settings() != ProviderSettingsSnapshot.EMPTY) { settings = res.settings(); settingsLoaded = true; }

@@ -61,6 +61,8 @@ final class ShareCodexHelper {
             || p.startsWith(".codnexture/state/") || ".codnexture/state".equals(p)) return true;
         if (p.contains("/.codnexture/staging/") || p.endsWith("/.codnexture/staging")
             || p.startsWith(".codnexture/staging/") || ".codnexture/staging".equals(p)) return true;
+        if (p.contains("/.codnexture/dl-cache/") || p.endsWith("/.codnexture/dl-cache")
+            || p.startsWith(".codnexture/dl-cache/") || ".codnexture/dl-cache".equals(p)) return true;
         if (p.endsWith("/.codnexture/current.path") || ".codnexture/current.path".equals(p)) return true;
         if (p.contains("/.codnexture/versions/") && "receipt.json".equals(nm)) return true;
         if (p.contains("/.codnexture/shards/") || p.endsWith("/.codnexture/shards")

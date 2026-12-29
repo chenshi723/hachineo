@@ -11,11 +11,11 @@ import android.os.Build;
 import java.io.File;
 
 /**
- * 进程级字体加载与缓存（对齐 Web style.css 内置字体链）：
- * - 界面 / 无衬线：CC Inter（西文）→ CC Hei（思源黑体）→ 系统 sans-serif（600 落 Medium，700 为 Bold）
- * - 回复衬线：CC Spectral（西文含斜体）→ CC Song（思源宋体）→ 系统 serif（600/700 落 SemiBold）
- * - 等宽：CC Mono → CC Hei（中文兜底）→ 系统 monospace
- * 低版本或资源缺失时静默降级至公开系统字体 /system/fonts/ 与系统默认族。
+ * 进程级字体加载与缓存（仅内嵌西文/等宽小字，中文直连系统字体）：
+ * - 界面 / 无衬线：CC Inter（西文）→ 系统 sans-serif（600 落 Medium，700 为 Bold）
+ * - 回复衬线：CC Spectral（西文含斜体）→ 系统 serif（600/700 落 SemiBold）
+ * - 等宽：CC Mono → 系统 monospace
+ * API < 29 或资源缺失时静默降级至公开系统字体 /system/fonts/ 与系统默认族。
  */
 public final class NativeFontLoader {
     public static final float LINE_SPACING_MULTIPLIER = 1.48f;
@@ -24,7 +24,7 @@ public final class NativeFontLoader {
 
     public static float readLineSpacingMultiplier(boolean useSerif) { return useSerif ? 1.54f : LINE_SPACING_MULTIPLIER; }
     public static float readLetterSpacing(boolean useSerif) { return useSerif ? 0.01f : 0f; }
-    /** Web 仅对内置 CC Inter / CC Hei 设 size-adjust: 93%，跟随系统与导入字体 u:<id> 均保持 100%。 */
+    /** 仅对内置 CC Inter 设 size-adjust: 93%，跟随系统与导入字体 u:<id> 均保持 100%。 */
     public static float uiFontSizeAdjust() {
         return (useSystemUiFont || !activeUiFontId.isEmpty()) ? 1.0f : NativeTheme.UI_SIZE_ADJUST;
     }
@@ -164,8 +164,6 @@ public final class NativeFontLoader {
     static FontFamily[] buildBundledSansFamilies(AssetManager am) throws Exception {
         return new FontFamily[] {
             buildFamily(am, new String[] { "inter-400.otf", "inter-500.otf", "inter-500.otf", "inter-700.otf" },
-                new int[] { 400, 500, 600, 700 }, new int[] { 0, 0, 0, 0 }),
-            buildFamily(am, new String[] { "hei-400.otf", "hei-500.otf", "hei-500.otf", "hei-700.otf" },
                 new int[] { 400, 500, 600, 700 }, new int[] { 0, 0, 0, 0 })
         };
     }
@@ -173,23 +171,19 @@ public final class NativeFontLoader {
     static FontFamily[] buildBundledSerifFamilies(AssetManager am) throws Exception {
         return new FontFamily[] {
             buildFamily(am, new String[] { "spectral-400.otf", "spectral-400i.otf", "spectral-500.otf", "spectral-600.otf", "spectral-600.otf" },
-                new int[] { 400, 400, 500, 600, 700 }, new int[] { 0, 1, 0, 0, 0 }),
-            buildFamily(am, new String[] { "song-400.otf", "song-600.otf", "song-600.otf" },
-                new int[] { 400, 600, 700 }, new int[] { 0, 0, 0 })
+                new int[] { 400, 400, 500, 600, 700 }, new int[] { 0, 1, 0, 0, 0 })
         };
     }
 
     static FontFamily[] buildBundledBoldSansFamilies(AssetManager am, int weight) throws Exception {
         return new FontFamily[] {
-            buildFamily(am, new String[] { "inter-500.otf" }, new int[] { weight }, new int[] { 0 }),
-            buildFamily(am, new String[] { "hei-500.otf" }, new int[] { weight }, new int[] { 0 })
+            buildFamily(am, new String[] { "inter-500.otf" }, new int[] { weight }, new int[] { 0 })
         };
     }
 
     static FontFamily[] buildBundledBoldSerifFamilies(AssetManager am, int weight) throws Exception {
         return new FontFamily[] {
-            buildFamily(am, new String[] { "spectral-600.otf" }, new int[] { weight }, new int[] { 0 }),
-            buildFamily(am, new String[] { "song-600.otf" }, new int[] { weight }, new int[] { 0 })
+            buildFamily(am, new String[] { "spectral-600.otf" }, new int[] { weight }, new int[] { 0 })
         };
     }
 
@@ -198,9 +192,12 @@ public final class NativeFontLoader {
         if (am == null || Build.VERSION.SDK_INT < 29) return null;
         try {
             FontFamily[] fams = serif ? buildBundledBoldSerifFamilies(am, 600) : buildBundledBoldSansFamilies(am, 600);
-            if (fams[0] != null && fams[1] != null) {
-                return new Typeface.CustomFallbackBuilder(fams[0]).addCustomFallback(fams[1])
-                    .setSystemFallback(serif ? "serif" : "sans-serif")
+            if (fams != null && fams.length > 0 && fams[0] != null) {
+                Typeface.CustomFallbackBuilder b = new Typeface.CustomFallbackBuilder(fams[0]);
+                for (int i = 1; i < fams.length; i++) {
+                    if (fams[i] != null) b.addCustomFallback(fams[i]);
+                }
+                return b.setSystemFallback(serif ? "serif" : "sans-serif")
                     .setStyle(new FontStyle(600, FontStyle.FONT_SLANT_UPRIGHT)).build();
             }
         } catch (Throwable ignored) { /* fall through to createMediumBold */ }
@@ -213,14 +210,18 @@ public final class NativeFontLoader {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 FontFamily[] fams = serif ? buildBundledSerifFamilies(am) : buildBundledSansFamilies(am);
-                if (fams[0] != null && fams[1] != null) {
-                    return new Typeface.CustomFallbackBuilder(fams[0]).addCustomFallback(fams[1])
-                        .setSystemFallback(serif ? "serif" : "sans-serif")
+                if (fams != null && fams.length > 0 && fams[0] != null) {
+                    Typeface.CustomFallbackBuilder b = new Typeface.CustomFallbackBuilder(fams[0]);
+                    for (int i = 1; i < fams.length; i++) {
+                        if (fams[i] != null) b.addCustomFallback(fams[i]);
+                    }
+                    return b.setSystemFallback(serif ? "serif" : "sans-serif")
                         .setStyle(new FontStyle(400, FontStyle.FONT_SLANT_UPRIGHT)).build();
                 }
             } catch (Throwable ignored) { /* fall through */ }
         }
-        return loadLegacyAsset(am, serif ? "song-400.otf" : "hei-400.otf");
+        // API < 29 无 CustomFallbackBuilder，直接返回 null 交由 probeFirstFont 匹配完整系统 CJK 字体
+        return null;
     }
 
     private static Typeface loadBundledMono(Context ctx) {
@@ -229,12 +230,11 @@ public final class NativeFontLoader {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 FontFamily mono = buildFamily(am, new String[] { "ccmono.ttf" }, new int[] { 400 }, new int[] { 0 });
-                FontFamily hei = buildFamily(am, new String[] { "hei-400.otf", "hei-500.otf", "hei-700.otf" },
-                    new int[] { 400, 500, 700 }, new int[] { 0, 0, 0 });
                 if (mono != null) {
-                    Typeface.CustomFallbackBuilder b = new Typeface.CustomFallbackBuilder(mono);
-                    if (hei != null) b.addCustomFallback(hei);
-                    return b.setSystemFallback("monospace").setStyle(new FontStyle(400, FontStyle.FONT_SLANT_UPRIGHT)).build();
+                    return new Typeface.CustomFallbackBuilder(mono)
+                        .setSystemFallback("monospace")
+                        .setStyle(new FontStyle(400, FontStyle.FONT_SLANT_UPRIGHT))
+                        .build();
                 }
             } catch (Throwable ignored) { /* fall through */ }
         }

@@ -48,7 +48,7 @@ public final class ThemeCompactDialog {
         boolean wide = isWideScreen(dm.widthPixels, t.density);
         SkinRules rules = t.tokens.rules;
 
-        dialog = new Dialog(ctx, ThemeDialogHelper.resolveNoAnimDialogTheme(ctx, t.dark));
+        dialog = ThemeDialogHelper.createDialog(ctx, ThemeDialogHelper.resolveNoAnimDialogTheme(ctx, t.dark));
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(true); dialog.setCanceledOnTouchOutside(true);
         dialog.setOnCancelListener(d -> gate.cancel());
@@ -122,7 +122,7 @@ public final class ThemeCompactDialog {
         tv.setSingleLine(true); tv.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(tv, new LinearLayout.LayoutParams(0, WC, 1f));
         ImageView closeBtn = ThemeDialogControls.makeCircleIconButton(
-            ctx, t, "ic_close", NativeTheme.t("关闭"), t.fgMuted, 8, this::cancelAndDismiss);
+            ctx, t, "ic_close", UiCopy.close(), t.fgMuted, 8, this::cancelAndDismiss);
         closeBtn.setFocusableInTouchMode(false);
         row.addView(closeBtn, new LinearLayout.LayoutParams(t.dp(34), t.dp(34)));
         return row;
@@ -154,7 +154,7 @@ public final class ThemeCompactDialog {
         if (!ThemeDialogControls.isContextUsable(ctx)) return null;
         ThemeCompactDialog dlg = create(ctx, theme, title);
         dlg.addMessage(message);
-        dlg.addFooterButton(NativeTheme.t("关闭"), "ghost", dlg::cancelAndDismiss);
+        dlg.addFooterButton(UiCopy.close(), "ghost", dlg::cancelAndDismiss);
         dlg.show();
         return dlg.dialog;
     }
@@ -166,7 +166,7 @@ public final class ThemeCompactDialog {
         ThemeCompactDialog dlg = create(ctx, theme, title);
         if (danger) dlg.setHeaderBadge("ic_warn", dlg.theme.errColor);
         dlg.addMessage(message);
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::cancelAndDismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::cancelAndDismiss);
         dlg.addFooterButton(okLabel, danger ? "danger" : "primary", () -> {
             if (!dlg.gate.claim()) return;
             ThemeDialogControls.safeDismiss(dlg.dialog);
@@ -213,7 +213,7 @@ public final class ThemeCompactDialog {
             if (actionId != EditorInfo.IME_ACTION_DONE && actionId != EditorInfo.IME_ACTION_GO) return false;
             submit.run(); return true;
         });
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::cancelAndDismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::cancelAndDismiss);
         TextView okBtn = dlg.addFooterButton(okLabel, "primary", submit);
         okBtnRef[0] = okBtn;
         Runnable syncOk = () -> {

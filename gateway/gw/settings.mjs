@@ -5,11 +5,10 @@ import { API_KEY, BUILTIN_PROVIDER, PROVIDER, PROVIDERS_CFG, applyProvider, isLe
 import { MAX_PARALLEL_CAP, RUNS, maxParallel } from "./runs.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { clearFollowingModels } from "./projects.mjs";
-import { clearFollowingTaskModels } from "./sched.mjs";
 import { idleDisarmAll, publishState, pump, setPermMode, strList } from "./queue.mjs";
 
 export { SETTINGS, saveSettings } from "./settings-store.mjs";
-import { SETTINGS, ghProxyEnabled, rollbackGhProxyMarker, saveSettings, writeGhProxyMarker } from "./settings-store.mjs";
+import { SETTINGS, commitSettingsMutation, ghProxyEnabled, rollbackGhProxyMarker, setPermissionModeSetting, writeGhProxyMarker } from "./settings-store.mjs";
 import { writeAtomic } from "./statefile.mjs";
 import { clampAutoCompact, expireModelCache } from "./models.mjs";
 import { applyWorkIslandSetting } from "./work-island.mjs";
@@ -111,68 +110,64 @@ export async function routeSettings(req, res, u, p) {
         ghProxyTouched = mr.touched;
         prevGhProxy = mr.prev;
       }
-      const prevSettings = structuredClone(SETTINGS);
-      for (const k of ["model", "effort", "titleModel"]) if (k in b) SETTINGS[k] = b[k] || null;
       const nextPerm = "permissionMode" in b ? String(b.permissionMode || "default") : null;
       const permChanged = nextPerm !== null && nextPerm !== SETTINGS.permissionMode && PERM_MODES.includes(nextPerm);
-      if (permChanged) { SETTINGS.permissionMode = nextPerm; bumpPolicyEpoch(); }
-      if (b.permNotice === false) SETTINGS.permNotice = false;
-      // 条数、长度都有上限：每一轮都要拼进 claude 的命令行，塞几万条会 E2BIG，claude 再也起不来、重启也好不了（审查 v0513b 低-3）
-      if (Array.isArray(b.addDirs)) SETTINGS.addDirs = strList(b.addDirs, 64, 4096, 16384);
-      // 正在用的那家不许藏（界面已经锁了，这里再挡一道直发的请求）
-      if (Array.isArray(b.hiddenProviders)) SETTINGS.hiddenProviders = strList(b.hiddenProviders, 64, 64).filter((id) => id !== PROVIDER.id);
-      if (Array.isArray(b.allowedTools)) SETTINGS.allowedTools = strList(b.allowedTools, 200, 512, 8192);
-      if (Array.isArray(b.disallowedTools)) SETTINGS.disallowedTools = strList(b.disallowedTools, 200, 512, 8192);
-      if (b.memGuard && typeof b.memGuard === "object") {
-        const g = SETTINGS.memGuard || {};
-        SETTINGS.memGuard = {
-          enabled: "enabled" in b.memGuard ? !!b.memGuard.enabled : !!g.enabled,
-          whitelist: Array.isArray(b.memGuard.whitelist)
-            ? [...new Set(b.memGuard.whitelist.map((x) => String(x).trim()).filter((x) => /^[A-Za-z][\w]*(\.[\w]+)+$/.test(x)))]
-            : (g.whitelist || []),
-        };
-      }
-
-      // 敏感操作再确认没有关闭口子：设置接口不提供全局关掉这一层的能力，要放行走确认卡片逐次允许
-      if ("idleCompaction" in b) SETTINGS.idleCompaction = !!b.idleCompaction;
-      if ("remoteNotices" in b) SETTINGS.remoteNotices = !!b.remoteNotices;
-      if ("ghProxy" in b) SETTINGS.ghProxy = !!b.ghProxy;
-      if ("builtinWorkIsland" in b) SETTINGS.builtinWorkIsland = !!b.builtinWorkIsland;
-      // 存储的自动清理（D10）：开关 + 频次（每天 / 每周 / 每月）
-      if (b.autoClean && typeof b.autoClean === "object") {
-        const a = SETTINGS.autoClean || {};
-        SETTINGS.autoClean = {
-          enabled: "enabled" in b.autoClean ? !!b.autoClean.enabled : a.enabled !== false,
-          every: ["day", "week", "month"].includes(b.autoClean.every) ? b.autoClean.every : (["day", "week", "month"].includes(a.every) ? a.every : "week"),
-        };
-      }
-
       let pumpMore = false;
-      if ("maxParallel" in b) {
-        const n = Math.round(Number(b.maxParallel));
-        SETTINGS.maxParallel = Number.isFinite(n) ? Math.max(1, Math.min(MAX_PARALLEL_CAP, n)) : 3;
-        pumpMore = true;
-      }
-
-      // 自动压缩窗口：数字就设，空/0 就清除（交回给 Antigravity 自己决定）
-      if ("autoCompactWindow" in b) {
-        const n = Number(b.autoCompactWindow);
-        SETTINGS.autoCompactWindow = Number.isFinite(n) && n > 0 ? clampAutoCompact(n) : null;   // 存 claude 实际会用的值（195-O.2）
-      }
-
       const prevProviderId = PROVIDER.id;
       const wantProvider = "provider" in b ? (b.provider ? String(b.provider) : null) : undefined;
       const switchingProvider = wantProvider !== undefined && wantProvider !== PROVIDER.id;
-      if (switchingProvider) { SETTINGS.provider = wantProvider; SETTINGS.model = null; SETTINGS.titleModel = null; SETTINGS.effort = null; }
-      if (!saveSettings()) {
-        for (const k of Object.keys(SETTINGS)) delete SETTINGS[k];
-        Object.assign(SETTINGS, prevSettings);
+      const tx = commitSettingsMutation((draft) => {
+        for (const k of ["model", "effort", "titleModel"]) if (k in b) draft[k] = b[k] || null;
+        if (permChanged) { draft.permissionMode = nextPerm; bumpPolicyEpoch(); }
+        if (b.permNotice === false) draft.permNotice = false;
+        // 条数、长度都有上限：每一轮都要拼进 claude 的命令行，塞几万条会 E2BIG，claude 再也起不来、重启也好不了（审查 v0513b 低-3）
+        if (Array.isArray(b.addDirs)) draft.addDirs = strList(b.addDirs, 64, 4096, 16384);
+        // 正在用的那家不许藏（界面已经锁了，这里再挡一道直发的请求）
+        if (Array.isArray(b.hiddenProviders)) draft.hiddenProviders = strList(b.hiddenProviders, 64, 64).filter((id) => id !== PROVIDER.id);
+        if (Array.isArray(b.allowedTools)) draft.allowedTools = strList(b.allowedTools, 200, 512, 8192);
+        if (Array.isArray(b.disallowedTools)) draft.disallowedTools = strList(b.disallowedTools, 200, 512, 8192);
+        if (b.memGuard && typeof b.memGuard === "object") {
+          const g = draft.memGuard || {};
+          draft.memGuard = {
+            enabled: "enabled" in b.memGuard ? !!b.memGuard.enabled : !!g.enabled,
+            whitelist: Array.isArray(b.memGuard.whitelist)
+              ? [...new Set(b.memGuard.whitelist.map((x) => String(x).trim()).filter((x) => /^[A-Za-z][\w]*(\.[\w]+)+$/.test(x)))]
+              : (g.whitelist || []),
+          };
+        }
+        // 敏感操作再确认没有关闭口子：设置接口不提供全局关掉这一层的能力，要放行走确认卡片逐次允许
+        if ("idleCompaction" in b) draft.idleCompaction = !!b.idleCompaction;
+        if ("remoteNotices" in b) draft.remoteNotices = !!b.remoteNotices;
+        if ("ghProxy" in b) draft.ghProxy = !!b.ghProxy;
+        if ("builtinWorkIsland" in b) draft.builtinWorkIsland = !!b.builtinWorkIsland;
+        // 存储的自动清理（D10）：开关 + 频次（每天 / 每周 / 每月）
+        if (b.autoClean && typeof b.autoClean === "object") {
+          const a = draft.autoClean || {};
+          draft.autoClean = {
+            enabled: "enabled" in b.autoClean ? !!b.autoClean.enabled : a.enabled !== false,
+            every: ["day", "week", "month"].includes(b.autoClean.every) ? b.autoClean.every : (["day", "week", "month"].includes(a.every) ? a.every : "week"),
+          };
+        }
+        if ("maxParallel" in b) {
+          const n = Math.round(Number(b.maxParallel));
+          draft.maxParallel = Number.isFinite(n) ? Math.max(1, Math.min(MAX_PARALLEL_CAP, n)) : 3;
+          pumpMore = true;
+        }
+        // 自动压缩窗口：数字就设，空/0 就清除（交回给 Antigravity 自己决定）
+        if ("autoCompactWindow" in b) {
+          const n = Number(b.autoCompactWindow);
+          draft.autoCompactWindow = Number.isFinite(n) && n > 0 ? clampAutoCompact(n) : null;   // 存 claude 实际会用的值（195-O.2）
+        }
+        if (switchingProvider) { draft.provider = wantProvider; draft.model = null; draft.titleModel = null; draft.effort = null; }
+      });
+      if (!tx.ok) {
         if (ghProxyTouched) rollbackGhProxyMarker(prevGhProxy);
         return sendJson(res, 500, { error: tz("设置没能写入磁盘；本次运行内可能仍按新值生效，重启后恢复旧值（详情见网关日志）") });
       }
+      const prevSettings = tx.prev;
       if (switchingProvider) {
-        const np = clearFollowingModels(), nt = clearFollowingTaskModels();
-        if (np || nt) log(`换接口：清掉 ${np} 个项目、${nt} 个定时任务里旧接口的模型名`);
+        const np = clearFollowingModels();
+        if (np) log(`换接口：清掉 ${np} 个项目里旧接口的模型名`);
         applyProvider();
         expireModelCache();
         await authPort().onProviderSwitched({ prevProviderId, nextProvider: PROVIDER, providersMap: PROVIDERS_CFG?.providers });
@@ -183,7 +178,7 @@ export async function routeSettings(req, res, u, p) {
       }
       if ("idleCompaction" in b && !SETTINGS.idleCompaction) idleDisarmAll();
       if ("builtinWorkIsland" in b) applyWorkIslandSetting();
-      if (permChanged) { SETTINGS.permissionMode = prevSettings.permissionMode; setPermMode(nextPerm, { persist: false }); }
+      if (permChanged) { setPermissionModeSetting(prevSettings.permissionMode, { persist: false }); setPermMode(nextPerm, { persist: false }); }
       if (pumpMore) setImmediate(() => { publishState(); pump(); });
       log(`设置已更新 provider=${PROVIDER.id} model=${SETTINGS.model || "(默认)"} effort=${SETTINGS.effort} autoCompact=${SETTINGS.autoCompactWindow || "(默认)"}`);
       return sendJson(res, 200, { ok: true, settings: settingsView(), provider: PROVIDER.id, upstream: CFG.upstream });

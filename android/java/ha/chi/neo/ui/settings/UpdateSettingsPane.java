@@ -16,6 +16,7 @@ import ha.chi.neo.ui.net.ParallelNet;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.PageDialogs;
 import ha.chi.neo.ui.widgets.PageShellKit;
@@ -42,7 +43,7 @@ public final class UpdateSettingsPane extends FrameLayout implements SettingsCat
     private final PageShellKit.CardList versionsCard;
     private final PageShellKit.BannerView errorBanner;
     private final LinearLayout itemsBox;
-    private final TextView headingView, versionsTitleView, lastCheckView, checkBtn, logBtn, verifySamplesView;
+    private final TextView headingView, versionsTitleView, lastCheckView, checkBtn, verifySamplesView;
     private final AtomicInteger loadSeq = new AtomicInteger(0), pollGen = new AtomicInteger(0), leaveGen = new AtomicInteger(0);
     private final PageDialogs.Slot dialogSlot = new PageDialogs.Slot();
     private final UpdateSettingsActionsHelper actions;
@@ -88,11 +89,9 @@ public final class UpdateSettingsPane extends FrameLayout implements SettingsCat
         lastCheckView = CliVersionsDialog.makeTv(ctx, theme, 12f, false, theme.fgMuted);
         verBox.addView(lastCheckView, CliVersionsDialog.lp(MP, WC, 0, theme.dp(3), 0, 0));
         checkBtn = UpdateSettingsHelper.smBtn(ctx, theme, "primary", actions::onCheckUpdates);
-        logBtn = UpdateSettingsHelper.smBtn(ctx, theme, "ghost", () -> host.openPage("changelog", ""));
         FlowRow topActs = new FlowRow(ctx, theme.dp(8), theme.dp(8));
         topActs.setPadding(0, theme.dp(10), 0, 0);
         topActs.addView(checkBtn, new ViewGroup.LayoutParams(WC, WC));
-        topActs.addView(logBtn, new ViewGroup.LayoutParams(WC, WC));
         verBox.addView(topActs, new LinearLayout.LayoutParams(MP, WC));
         errorBanner = new PageShellKit.BannerView(ctx, theme, "err", "");
         errorBanner.setVisibility(GONE);
@@ -176,7 +175,6 @@ public final class UpdateSettingsPane extends FrameLayout implements SettingsCat
         versionsCard.applyTheme(next);
         errorBanner.applyTheme(next);
         PageShellKit.StyledButton.styleButton(checkBtn, next, "primary", true);
-        PageShellKit.StyledButton.styleButton(logBtn, next, "ghost", true);
         CliVersionsDialog.styleTv(verifySamplesView, next, 11.5f, false, next.fgMuted);
         verifySamplesView.setTypeface(next.monoTypeface);
         prefs.applyTheme(next);
@@ -188,8 +186,7 @@ public final class UpdateSettingsPane extends FrameLayout implements SettingsCat
         headingView.setText(NativeTheme.t("更新"));
         versionsTitleView.setText(NativeTheme.t("版本"));
         checkBtn.setText(NativeTheme.t("检查更新"));
-        logBtn.setText(NativeTheme.t("更新日志"));
-        errorBanner.setAction(NativeTheme.t("重试"), () -> loadAll(activeVisit, false));
+        errorBanner.setAction(UiCopy.retry(), () -> loadAll(activeVisit, false));
         prefs.refreshTexts(status);
         if (!hasLoadedStatus) lastCheckView.setText(NativeTheme.t("检查中…"));
     }

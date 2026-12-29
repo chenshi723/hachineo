@@ -26,7 +26,7 @@ import {
   clearNonAgentBgTasks, matchHeuristicBgTasksFromText, pruneExpiredBgTasks, reconcileBgTasksFromList,
   recordRetiredTaskRef, removeBgTaskAndDependents, settleOneShotBgTasksFromText, upsertBgTaskItem,
 } from "./acp-bgtasks.mjs";
-import { isAcpPoolEntryCurrent, notifyIdleSettled } from "./acp-pool.mjs";
+import { closeAcpEntryIfQuietAndMarked, isAcpPoolEntryCurrent, notifyIdleSettled } from "./acp-pool.mjs";
 import { discoverSubagentBindings, reconcileFinishedSubagents } from "./acp-subagents.mjs";
 import { PROVIDER, flushBill, providerById } from "./providers.mjs";
 import { flushUsage } from "./usage.mjs";
@@ -202,7 +202,7 @@ function settleIdleBgTasks({
         try {
           reportFile = acpAgentDone(entry.cwd, sessionId, {
             id: k, dir: entry.acpAgentDirs?.get(k) || null, name: rec.name || "agent",
-            status: "done", why, report: burst.state.text || "",
+            status: "done", why, report: burst.state.text || "", convId: rec.convId || null, logPath: rec.logPath || null,
           });
         } catch { /* 写入子代理完成报告失败可忽略 */ }
       }
@@ -235,7 +235,7 @@ function createIdleBgCallbacks({
       try {
         rf = acpAgentDone(entry.cwd, sessionId, {
           id: rec.id, dir: entry.acpAgentDirs?.get(rec.id) || null,
-          name: rec.name || "workflow", status: agSt, why, report: "",
+          name: rec.name || "workflow", status: agSt, why, report: "", convId: rec.convId || null, logPath: rec.logPath || null,
         });
       } catch { /* 写入工作流结束报告失败可忽略 */ }
     }
@@ -251,46 +251,25 @@ function createIdleBgCallbacks({
     emitShellSubDone(rm, status, bgEmit);
     if (rm?.type === "workflow") finishWorkflowAgentRec(entry.acpAgents?.get(rm.id), status);
   };
+  const onBgExpire = () => { emitPoolBg?.(); closeAcpEntryIfQuietAndMarked(sessionId, entry); };
   return {
-    onTaskRetire: (ref) => {
-      if (ref && entry.retiredTaskIds && /(?:^|\/)(task-\d+)(?:\.log)?$/.test(String(ref))) {
-        recordRetiredTaskRef(entry.retiredTaskIds, ref, { sessionId, maxSize: 500 });
-      }
-    },
+    onTaskRetire: (ref) => { if (ref && entry.retiredTaskIds && /(?:^|\/)(task-\d+)(?:\.log)?$/.test(String(ref))) recordRetiredTaskRef(entry.retiredTaskIds, ref, { sessionId, maxSize: 500 }); },
     onBgAdd: (t) => {
-      const res = upsertBgTaskItem(poolScope, entry.bgTasks, t, {
-        now: nowFn(), daemonChildKeys: entry.daemonChildKeys,
-        attributeChild: attributeBgTaskChild, onExpire: emitPoolBg,
-      });
+      const res = upsertBgTaskItem(poolScope, entry.bgTasks, t, { now: nowFn(), daemonChildKeys: entry.daemonChildKeys, attributeChild: attributeBgTaskChild, onExpire: onBgExpire });
       if (!res) return;
       if (res.isNew) spawnedIds.add(res.item.id);
       onBgTaskAdded?.();
       emitPoolBg?.();
     },
-    onBgRemove: (id, status = "completed", extraCondIds = null) => {
-      if (id && removeBgTaskAndDependents(poolScope, entry.bgTasks, id, onTaskRemoved(status), extraCondIds)) emitPoolBg?.();
-    },
+    onBgRemove: (id, status = "completed", extraCondIds = null) => { if (id && removeBgTaskAndDependents(poolScope, entry.bgTasks, id, onTaskRemoved(status), extraCondIds)) emitPoolBg?.(); },
     onBgClearTasks: () => {
-      const changed = clearNonAgentBgTasks(poolScope, entry.bgTasks, (k, v, isTaskWorkflow) => {
-        emitShellSubDone(v, "completed", bgEmit);
-        if (isTaskWorkflow) finishWorkflowAgentRec(entry.acpAgents?.get(k), "completed");
-      });
-      if (changed) emitPoolBg?.();
+      if (clearNonAgentBgTasks(poolScope, entry.bgTasks, (k, v, isTaskWorkflow) => { emitShellSubDone(v, "completed", bgEmit); if (isTaskWorkflow) finishWorkflowAgentRec(entry.acpAgents?.get(k), "completed"); })) emitPoolBg?.();
     },
-    onBgReconcileTasks: (outText) => {
-      if (reconcileBgTasksFromList(poolScope, entry.bgTasks, outText, onTaskRemoved("completed"))) emitPoolBg?.();
-    },
+    onBgReconcileTasks: (outText) => { if (reconcileBgTasksFromList(poolScope, entry.bgTasks, outText, onTaskRemoved("completed"))) emitPoolBg?.(); },
   };
 }
 
-/**
- * 为单次入池挂载创建空闲 burst 控制器：
- * - 独占 deferredIdleUpdates 门闸（上限 2000，仅在前台 run 结束且身份有效时回放）；
- * - 分离状态帧（usage / current_mode）与开启内容轮的更新；
- * - 保留未完工具 5s / 多步无正文 6s / 普通 1.5s 防抖与最长 60s 等待；
- * - 同步 flushIdle 封口：先摘活动对象防重入，再收工具、核锚点、仅写 assistant、封签、计量、对账、
- *   run_end → state 广播 → 必要时重挂观察器 → setImmediate(notifyIdleSettled)。
- */
+/** 为单次入池挂载创建空闲 burst 控制器（门闸、防抖与同步 flushIdle 封口） */
 export function createAcpIdleBurstController({
   entry, sessionId, mountEpoch = entry?._poolEpoch ?? 0, poolScope = `pool:${sessionId}`, brainDir = "",
   onBgChange = null, emitPoolBg = null, onCommands = null, attributeBgTaskChild = null, isPidAlive = null,
@@ -305,10 +284,9 @@ export function createAcpIdleBurstController({
   const setTimeoutFn = clock?.setTimeout || ((fn, ms) => setTimeout(fn, ms));
   const clearTimeoutFn = clock?.clearTimeout || ((t) => clearTimeout(t));
 
-  let idleBurst = null;
-  let idleFlushTimer = null;
+  let idleBurst = null, idleFlushTimer = null, deferredDrainTimer = null, openingBurst = false, drainingDeferred = false;
   const deferredIdleUpdates = [];
-  let deferredDrainTimer = null;
+  const hasPendingWork = () => Boolean(idleBurst || openingBurst || drainingDeferred || deferredIdleUpdates.length > 0);
 
   const isCurrentMount = () => {
     if (typeof isEntryActive === "function") return Boolean(isEntryActive(entry, mountEpoch, { requireOpen: false }));
@@ -329,6 +307,7 @@ export function createAcpIdleBurstController({
 
   const clearIdleDeferred = () => {
     deferredIdleUpdates.length = 0;
+    entry.idleDeferredCount = 0;
     if (!deferredDrainTimer) return;
     const cur = deferredDrainTimer;
     deferredDrainTimer = null;
@@ -386,7 +365,7 @@ export function createAcpIdleBurstController({
     // 无论 bgChanged 与否，idleRun 清空后必推一次权威 state 快照，消除前端停止钮卡死（P0-11）
     onBgChange?.([...(entry.bgTasks?.values() || [])]);
     log(`[agy-acp idle] 后台唤醒回报已${aborted ? "中断" : "推送并落盘"}（${sessionId.slice(0, 8)}，${b.state.text.length} 字）`);
-    if (!noRearm && isCurrentOpenMount()) onAfterFlushRearm?.();
+    if (!noRearm && !closeAcpEntryIfQuietAndMarked(sessionId, entry) && isCurrentOpenMount()) onAfterFlushRearm?.();
     // 严格晚于 run_end 与状态广播，通知队列泵出因 idleBurst 互斥而等待的新消息（C-02）
     scheduleImmediate(() => notifySettled(sessionId));
     return true;
@@ -424,19 +403,22 @@ export function createAcpIdleBurstController({
   };
 
   const drainDeferredIdleUpdates = () => {
-    if (deferredDrainTimer) {
-      const cur = deferredDrainTimer;
-      deferredDrainTimer = null;
-      clearTimeoutFn(cur);
-    }
+    if (deferredDrainTimer) { const cur = deferredDrainTimer; deferredDrainTimer = null; clearTimeoutFn(cur); }
     if (!deferredIdleUpdates.length) return;
-    if (!isCurrentOpenMount()) { deferredIdleUpdates.length = 0; return; }
+    if (!isCurrentOpenMount()) { deferredIdleUpdates.length = 0; entry.idleDeferredCount = 0; return; }
     if (hasActiveForegroundRun()) { scheduleDeferredDrain(); return; }
-    const batch = deferredIdleUpdates.splice(0, deferredIdleUpdates.length);
-    for (const [m, p] of batch) {
-      if (!isCurrentOpenMount()) break;
-      handleNotification(m, p);
+    drainingDeferred = true;
+    entry.idleDraining = true;
+    try {
+      const batch = deferredIdleUpdates.splice(0, deferredIdleUpdates.length);
+      entry.idleDeferredCount = deferredIdleUpdates.length;
+      for (const [m, p] of batch) { if (!isCurrentOpenMount()) break; handleNotification(m, p); }
+    } finally {
+      drainingDeferred = false;
+      entry.idleDraining = false;
+      entry.idleDeferredCount = deferredIdleUpdates.length;
     }
+    if (!hasPendingWork()) closeAcpEntryIfQuietAndMarked(sessionId, entry);
   };
 
   const releaseIdleGate = () => {
@@ -445,50 +427,58 @@ export function createAcpIdleBurstController({
   };
 
   const openIdleBurst = () => {
-    const bgPruned = Boolean(pruneExitedWatchShells?.());
-    const runId = "acp-bg-" + crypto.randomBytes(4).toString("hex");
-    const startedAt = nowFn();
-    const { idleLog, push: pushIdleLog } = createIdleLogBuffer();
-    const spawnedIds = new Set();
-    const bgEmit = (ev) => {
-      const fullEv = { ...ev, runId, sessionId };
-      if (entry.idleRun) entry.idleRun.lastEvAt = nowFn();
-      pushIdleLog(fullEv);
-      publishEvent(fullEv);
-    };
-    const bgState = {
-      text: "", thinking: "", tools: new Map(), segments: [], knownToolIds: entry.knownToolIds,
-      usage: null, ignoreAgentWindow: !!entry.ignoreAgentWindow, promptSent: true,
-      permMode: entry.permMode, cwd: entry.cwd, brainDir, sessionId,
-      acpAgents: entry.acpAgents, acpAgentsByConv: entry.acpAgentsByConv,
-      acpAgentDirs: entry.acpAgentDirs, reportedAgentConvs: entry.reportedAgentConvs,
-      reportedFinishedTasks: entry.reportedFinishedTasks,
-      clearEntryUserMsgTail: () => { entry._userMsgTail = ""; entry._userMsgId = ""; },
-      onCommands,
-    };
-    Object.assign(bgState, createIdleBgCallbacks({
-      entry, bgState, bgEmit, spawnedIds, sessionId, poolScope,
-      emitPoolBg, attributeBgTaskChild, onBgTaskAdded, nowFn,
-    }));
-    idleBurst = {
-      runId, startedAt, lastUpdateAt: startedAt, state: bgState, emit: bgEmit,
-      prunedAny: bgPruned, spawnedIds, lastWasThought: false,
-    };
-    entry.idleBurstActive = true;
-    const curBgList = [...(entry.bgTasks?.values() || [])];
-    const idleRunObj = {
-      id: runId, cid: null, text: "", sessionId, follow: null, startedAt, lastEvAt: startedAt,
-      perms: [], idle: false, sealed: false, bg: curBgList.length, bgList: curBgList,
-      auto: "bg", permMode: entry.permMode || null,
-    };
-    // 非枚举 log 供 SSE !resume 重连重放（bus.mjs -> queue.mjs replayableRuns），避免污染 snapshot() JSON 体积
-    Object.defineProperty(idleRunObj, "log", { value: idleLog, enumerable: false });
-    entry.idleRun = idleRunObj;
-    const startEv = { type: "run_start", runId, sessionId, text: "", auto: "bg", startedAt };
-    pushIdleLog(startEv);
-    publishEvent(startEv);
-    // 启动 idleBurst 时同步推一次 state，使前端立即可见停止钮与运行态（P0-11）
-    onBgChange?.(curBgList);
+    // H04：进入首帧处理前立起过渡态，防止 pruneExitedWatchShells 期间同步关池；回调返回后复核挂载身份
+    openingBurst = true;
+    entry.idleBurstOpening = true;
+    try {
+      const bgPruned = Boolean(pruneExitedWatchShells?.());
+      if (!isCurrentMount()) return false;
+      const runId = "acp-bg-" + crypto.randomBytes(4).toString("hex");
+      const startedAt = nowFn();
+      const { idleLog, push: pushIdleLog } = createIdleLogBuffer();
+      const spawnedIds = new Set();
+      const bgEmit = (ev) => {
+        const fullEv = { ...ev, runId, sessionId };
+        if (entry.idleRun) entry.idleRun.lastEvAt = nowFn();
+        pushIdleLog(fullEv);
+        publishEvent(fullEv);
+      };
+      const bgState = {
+        text: "", thinking: "", tools: new Map(), segments: [], knownToolIds: entry.knownToolIds,
+        usage: null, ignoreAgentWindow: !!entry.ignoreAgentWindow, promptSent: true,
+        permMode: entry.permMode, cwd: entry.cwd, brainDir, sessionId,
+        acpAgents: entry.acpAgents, acpAgentsByConv: entry.acpAgentsByConv,
+        acpAgentDirs: entry.acpAgentDirs, reportedAgentConvs: entry.reportedAgentConvs,
+        reportedFinishedTasks: entry.reportedFinishedTasks,
+        clearEntryUserMsgTail: () => { entry._userMsgTail = ""; entry._userMsgId = ""; },
+        onCommands,
+      };
+      Object.assign(bgState, createIdleBgCallbacks({
+        entry, bgState, bgEmit, spawnedIds, sessionId, poolScope,
+        emitPoolBg, attributeBgTaskChild, onBgTaskAdded, nowFn,
+      }));
+      idleBurst = {
+        runId, startedAt, lastUpdateAt: startedAt, state: bgState, emit: bgEmit,
+        prunedAny: bgPruned, spawnedIds, lastWasThought: false,
+      };
+      entry.idleBurstActive = true;
+      const curBgList = [...(entry.bgTasks?.values() || [])];
+      const idleRunObj = {
+        id: runId, cid: null, text: "", sessionId, follow: null, startedAt, lastEvAt: startedAt,
+        perms: [], idle: false, sealed: false, bg: curBgList.length, bgList: curBgList,
+        auto: "bg", permMode: entry.permMode || null,
+      };
+      Object.defineProperty(idleRunObj, "log", { value: idleLog, enumerable: false });
+      entry.idleRun = idleRunObj;
+      const startEv = { type: "run_start", runId, sessionId, text: "", auto: "bg", startedAt };
+      pushIdleLog(startEv);
+      publishEvent(startEv);
+      onBgChange?.(curBgList);
+      return true;
+    } finally {
+      openingBurst = false;
+      entry.idleBurstOpening = false;
+    }
   };
 
   const handleNotification = (method, params) => {
@@ -518,6 +508,7 @@ export function createAcpIdleBurstController({
           agentDirs: entry.acpAgentDirs, reportedConvs: entry.reportedAgentConvs, reportedTasks: entry.reportedFinishedTasks,
           cursor: entry.subagentScanCursor, runId: idleBurst?.runId || null, onBgChanged: emitPoolBg, emitAg: idleBurst?.emit || null, brainDir,
         });
+        if (!hasPendingWork()) closeAcpEntryIfQuietAndMarked(sessionId, entry);
       }
       return;
     }
@@ -535,7 +526,7 @@ export function createAcpIdleBurstController({
         if (ev.type === "run_tokens") return;
         if (ev.type === "perm_mode") {
           if (entry.permSync?.inFlight) return;
-          const isRestricted = Boolean(entry.restrictedRun || entry.restrictMode || entry.unattended || entry.sched || (Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0) || (Array.isArray(entry.disallowedTools) && entry.disallowedTools.length > 0) || safeMode());
+          const isRestricted = Boolean(entry.restrictedRun || entry.restrictMode || entry.unattended || (Array.isArray(entry.allowedTools) && entry.allowedTools.length > 0) || (Array.isArray(entry.disallowedTools) && entry.disallowedTools.length > 0) || safeMode());
           const isPermissive = ev.mode === "bypassPermissions" || ev.mode === "acceptEdits" || ev.mode === "auto";
           if (isRestricted && isPermissive) {
             entry.permSyncDirty = true;
@@ -558,14 +549,14 @@ export function createAcpIdleBurstController({
     if (!idleBurst && !shouldOpenIdleBurst(kind, upd, entry, IDLE_WAKE_KINDS)) return;
     if (!idleBurst && hasActiveForegroundRun()) {
       if (deferredIdleUpdates.length < IDLE_DEFERRED_LIMIT) deferredIdleUpdates.push([method, params]);
+      entry.idleDeferredCount = deferredIdleUpdates.length;
       scheduleDeferredDrain();
       return;
     }
     onBurstActivity?.();
     entry.lastUsed = nowFn();
-    if (!idleBurst) {
-      openIdleBurst();
-    } else {
+    if (!idleBurst && !openIdleBurst()) return;
+    else if (idleBurst) {
       const nowAt = nowFn();
       idleBurst.lastUpdateAt = nowAt;
       if (entry.idleRun) entry.idleRun.lastEvAt = nowAt;
@@ -579,9 +570,12 @@ export function createAcpIdleBurstController({
   entry.flushIdle = flushIdle;
   entry.clearIdleDeferred = clearIdleDeferred;
   entry.releaseIdleGate = releaseIdleGate;
+  entry.hasPendingIdleWork = hasPendingWork;
+  entry.idleDeferredCount = 0;
 
   return {
     isActive: () => Boolean(idleBurst),
+    hasPendingWork,
     deferredCount: () => deferredIdleUpdates.length,
     handleNotification,
     flushIdle,

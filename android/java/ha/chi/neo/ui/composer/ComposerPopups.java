@@ -166,7 +166,7 @@ public final class ComposerPopups {
     }
 
     static int panelColor(NativeTheme theme) {
-        if (theme == null) return Color.WHITE;
+        if (theme == null) return ha.chi.neo.ui.theme.UiColorTokens.INK_WHITE;
         return theme.tokens.rules.panelBgColor(theme.tokens, theme.dark);
     }
 
@@ -210,7 +210,7 @@ public final class ComposerPopups {
     }
 
     static Dialog showBottomSheetDialog(Context ctx, NativeTheme theme, View content) {
-        Dialog dlg = new Dialog(ctx, ThemeDialogHelper.resolveNoAnimDialogTheme(ctx, theme.dark));
+        Dialog dlg = ThemeDialogHelper.createDialog(ctx, ThemeDialogHelper.resolveNoAnimDialogTheme(ctx, theme.dark));
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setCanceledOnTouchOutside(true);
         dlg.setContentView(content);
@@ -249,6 +249,7 @@ public final class ComposerPopups {
         pop.setWidth(widthPx);
         pop.setHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
         ThemeDialogHelper.preparePopupWindow(pop, ctx, bg);
+        ThemeDialogHelper.setPopupDirection(pop, true);
         pop.setElevation(0f);
         if (anchor != null) {
             if (!anchor.isAttachedToWindow()) {

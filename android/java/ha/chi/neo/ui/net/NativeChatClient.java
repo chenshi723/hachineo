@@ -33,7 +33,7 @@ public final class NativeChatClient {
 
     public static PageResult fetchSessionPage(Context ctx, String sessionId, String beforeCursor, int blockBudget) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new PageResult(false, null, 400, "会话 ID 为空");
+            return new PageResult(false, null, 400, NativeHostBridge.t("会话 ID 为空"));
         }
         int clamped = Math.max(20, Math.min(400, blockBudget));
         StringBuilder path = new StringBuilder("/api/native/session/");
@@ -54,7 +54,7 @@ public final class NativeChatClient {
         int blockBudget
     ) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new PageResult(false, null, 400, "会话 ID 为空");
+            return new PageResult(false, null, 400, NativeHostBridge.t("会话 ID 为空"));
         }
         int clamped = Math.max(20, Math.min(400, blockBudget));
         StringBuilder path = new StringBuilder("/api/native/session/");
@@ -74,7 +74,7 @@ public final class NativeChatClient {
         int blockBudget
     ) {
         if (sessionId == null || sessionId.isEmpty() || afterCursor == null || afterCursor.isEmpty()) {
-            return new PageResult(false, null, 400, "后向游标为空");
+            return new PageResult(false, null, 400, NativeHostBridge.t("后向游标为空"));
         }
         int clamped = Math.max(20, Math.min(400, blockBudget));
         String path = "/api/native/session/" + Uri.encode(sessionId)
@@ -93,14 +93,14 @@ public final class NativeChatClient {
             return new PageResult(true, page, 200, null);
         } catch (Exception e) {
             Log.w(TAG, "解析 /api/native/session 失败", e);
-            return new PageResult(false, null, res.statusCode(), "解析原生会话页失败：" + e.getMessage());
+            return new PageResult(false, null, res.statusCode(), NativeHostBridge.f("解析原生会话页失败：{0}", e.getMessage()));
         }
     }
 
     /** 通过 /api/file?path= 拉取本地图片二进制（遇 401/403 或断连自动重刷桥接凭据一次，超时/中断/超限绝不重试）。 */
     public static BytesResult fetchLocalImage(Context ctx, String filePath, int maxBytes) {
         if (filePath == null || filePath.isEmpty()) {
-            return new BytesResult(false, null, 400, "路径为空");
+            return new BytesResult(false, null, 400, NativeHostBridge.t("路径为空"));
         }
         String path = "/api/file?path=" + Uri.encode(filePath);
         int cap = maxBytes > 0 ? maxBytes : DEFAULT_IMAGE_CAP;
@@ -128,7 +128,7 @@ public final class NativeChatClient {
         HttpURLConnection conn = null;
         try {
             if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedIOException("读取已取消");
+                throw new InterruptedIOException(NativeHostBridge.t("读取已取消"));
             }
             conn = NativeHostBridge.openGateway("GET", path, null);
             conn.setConnectTimeout(2500);
@@ -146,14 +146,14 @@ public final class NativeChatClient {
             try (InputStream in = conn.getInputStream()) {
                 while (true) {
                     if (Thread.currentThread().isInterrupted()) {
-                        throw new InterruptedIOException("读取已取消");
+                        throw new InterruptedIOException(NativeHostBridge.t("读取已取消"));
                     }
                     int n = in.read(buf);
                     if (n == -1) break;
                     if (n == 0) continue;
                     if (n > maxBytes - total) {
                         return new ImageAttempt(
-                            new BytesResult(false, null, 413, "图片体积超过上限"),
+                            new BytesResult(false, null, 413, NativeHostBridge.t("图片体积超过上限")),
                             DevBridgeClient.ReadFailureKind.RESPONSE_TOO_LARGE
                         );
                     }
@@ -171,8 +171,8 @@ public final class NativeChatClient {
             );
             String msg = e.getMessage();
             if (msg == null || msg.isEmpty()) {
-                msg = kind == DevBridgeClient.ReadFailureKind.READ_TIMEOUT ? "读取超时"
-                    : (kind == DevBridgeClient.ReadFailureKind.INTERRUPTED ? "读取已取消" : "读取失败");
+                msg = kind == DevBridgeClient.ReadFailureKind.READ_TIMEOUT ? NativeHostBridge.t("读取超时")
+                    : (kind == DevBridgeClient.ReadFailureKind.INTERRUPTED ? NativeHostBridge.t("读取已取消") : NativeHostBridge.t("读取失败"));
             }
             return new ImageAttempt(new BytesResult(false, null, 0, msg), kind);
         } finally {

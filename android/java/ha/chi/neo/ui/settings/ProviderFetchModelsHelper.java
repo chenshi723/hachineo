@@ -33,6 +33,7 @@ import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -143,7 +144,7 @@ public final class ProviderFetchModelsHelper {
         root.addView(listWrap, new LinearLayout.LayoutParams(MP, 0, 1f));
 
         dlg.setBodyView(root);
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> CliVersionsDialog.safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", () -> CliVersionsDialog.safeDismiss(dlg));
         final TextView[] addBtnHolder = new TextView[1];
         final Runnable[] refreshHolder = new Runnable[1];
 

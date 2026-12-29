@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -21,17 +22,19 @@ import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeCompactDialog;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
-import java.lang.ref.WeakReference;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /**
- * 超大上下文 / 413 恢复横幅与分级恢复动作协调器（严格单向依赖，无对调用方反向引用）。
+ * 超大上下文 / 413 恢复横幅与分级恢复动作协调器（通过 RecoveryTarget 端口解耦 NativeChatView，严格单向依赖）。
  */
 public final class NativeChatRecoveryHelper {
     public record RecoveryBannerModel(
@@ -43,18 +46,29 @@ public final class NativeChatRecoveryHelper {
         boolean showDetail
     ) {}
 
+    interface RecoveryTarget {
+        String currentSessionId();
+        String trackedRunId();
+        String currentCwd();
+        NativeTheme currentTheme();
+        void addBannerView(View banner, FrameLayout.LayoutParams lp);
+        void reloadCurrent();
+    }
+
     private static final class RecoveryHost {
         final Activity act;
         final Handler ui;
         final ExecutorService io;
-        final NativeChatView chatView;
+        final Object ownerToken;
+        final RecoveryTarget target;
         final Consumer<SessionSummary> onOpenSession;
         View banner;
+        String bannerSessionId = "";
 
-        RecoveryHost(Activity act, Handler ui, ExecutorService io, NativeChatView chatView,
+        RecoveryHost(Activity act, Handler ui, ExecutorService io, Object ownerToken, RecoveryTarget target,
                      Consumer<SessionSummary> onOpenSession) {
             this.act = act; this.ui = ui; this.io = io;
-            this.chatView = chatView; this.onOpenSession = onOpenSession;
+            this.ownerToken = ownerToken; this.target = target; this.onOpenSession = onOpenSession;
         }
 
         void dismissBanner() {
@@ -62,10 +76,12 @@ public final class NativeChatRecoveryHelper {
                 if (banner.getParent() instanceof ViewGroup p) p.removeView(banner);
                 banner = null;
             }
+            bannerSessionId = "";
         }
     }
 
-    private static final Map<Context, WeakReference<RecoveryHost>> HOSTS_BY_CTX = new WeakHashMap<>();
+    // 值改为强引用并在 detach 显式移除，避免单次 GC 提前回收 RecoveryHost 导致 413/预警横幅静默失踪
+    private static final Map<Context, RecoveryHost> HOSTS_BY_CTX = new WeakHashMap<>();
 
     private NativeChatRecoveryHelper() {}
 
@@ -75,26 +91,40 @@ public final class NativeChatRecoveryHelper {
         return app != null ? app : ctx;
     }
 
-    static void attach(Activity act, Handler ui, ExecutorService io, NativeChatView chatView,
+    static void attach(Activity act, Handler ui, ExecutorService io, Object ownerToken, RecoveryTarget target,
                        Consumer<SessionSummary> onOpenSession) {
-        if (act == null || ui == null || io == null || chatView == null) return;
+        if (act == null || ui == null || io == null || target == null) return;
         Context key = hostKey(act);
         synchronized (HOSTS_BY_CTX) {
-            HOSTS_BY_CTX.put(key, new WeakReference<>(new RecoveryHost(act, ui, io, chatView, onOpenSession)));
+            RecoveryHost prev = HOSTS_BY_CTX.put(key, new RecoveryHost(act, ui, io, ownerToken, target, onOpenSession));
+            if (prev != null) prev.dismissBanner();
         }
     }
 
-    static void detach(Context ctx, NativeChatView chatView) {
+    static void detach(Context ctx, Object ownerToken) {
         Context key = hostKey(ctx);
         if (key == null) return;
         synchronized (HOSTS_BY_CTX) {
-            WeakReference<RecoveryHost> ref = HOSTS_BY_CTX.get(key);
-            RecoveryHost host = ref == null ? null : ref.get();
-            if (host != null && (chatView == null || host.chatView == chatView)) {
+            RecoveryHost host = HOSTS_BY_CTX.get(key);
+            if (host != null && (ownerToken == null || host.ownerToken == ownerToken)) {
                 HOSTS_BY_CTX.remove(key);
                 host.dismissBanner();
             }
         }
+    }
+
+    static void dismissBanner(Context ctx) {
+        Context key = hostKey(ctx);
+        if (key == null) return;
+        final RecoveryHost host;
+        synchronized (HOSTS_BY_CTX) {
+            host = HOSTS_BY_CTX.get(key);
+        }
+        if (host == null) return;
+        boolean onUi = false;
+        try { onUi = Looper.myLooper() == host.ui.getLooper(); }
+        catch (RuntimeException ignored) { /* 无头 JVM 桩环境按异步派发 */ }
+        if (onUi) host.dismissBanner(); else host.ui.post(host::dismissBanner);
     }
 
     static void dispatchStreamEvent(Context ctx, NativeStreamEvent ev) {
@@ -102,8 +132,7 @@ public final class NativeChatRecoveryHelper {
         if (key == null || ev == null) return;
         final RecoveryHost host;
         synchronized (HOSTS_BY_CTX) {
-            WeakReference<RecoveryHost> ref = HOSTS_BY_CTX.get(key);
-            host = ref == null ? null : ref.get();
+            host = HOSTS_BY_CTX.get(key);
         }
         if (host == null) return;
         if (ev instanceof NativeStreamEvent.PayloadTooLarge ptl) {
@@ -182,29 +211,39 @@ public final class NativeChatRecoveryHelper {
         return String.format(Locale.US, "%.1f MiB", bytes / (1024.0 * 1024.0));
     }
 
+    public static boolean matchesActiveSession(String activeSid, String eventSid) {
+        if (eventSid == null || eventSid.isEmpty()) return true;
+        return activeSid != null && activeSid.equals(eventSid);
+    }
+
+    public static boolean matchesActiveSession(String activeSid, String eventSid, String trackedRunId, String eventRunId) {
+        if (eventSid == null || eventSid.isEmpty()) return true;
+        if (activeSid != null && !activeSid.isEmpty()) return activeSid.equals(eventSid);
+        return trackedRunId != null && !trackedRunId.isEmpty() && trackedRunId.equals(eventRunId);
+    }
+
     private static void showPayloadTooLargeBanner(RecoveryHost host, NativeStreamEvent.PayloadTooLarge ptl) {
-        String sid = resolveTargetSessionId(host, ptl.sessionId());
-        RecoveryBannerModel model = buildPayloadTooLargeModel(ptl);
-        showRecoveryBanner(host, sid, model);
+        String activeSid = host.target.currentSessionId();
+        if (!matchesActiveSession(activeSid, ptl.sessionId(), host.target.trackedRunId(), ptl.runId())) return;
+        String sid = (ptl.sessionId() != null && !ptl.sessionId().isEmpty()) ? ptl.sessionId() : activeSid;
+        showRecoveryBanner(host, sid, buildPayloadTooLargeModel(ptl));
     }
 
     private static void showVolumeWarningBanner(RecoveryHost host, NativeStreamEvent.VolumeWarning vw) {
-        String sid = resolveTargetSessionId(host, vw.sessionId());
-        RecoveryBannerModel model = buildVolumeWarningModel(vw);
-        showRecoveryBanner(host, sid, model);
-    }
-
-    private static String resolveTargetSessionId(RecoveryHost host, String eventSid) {
-        String cur = host.chatView.controller().store().getState().sessionId();
-        return (eventSid != null && !eventSid.isEmpty()) ? eventSid : cur;
+        String activeSid = host.target.currentSessionId();
+        if (!matchesActiveSession(activeSid, vw.sessionId(), host.target.trackedRunId(), vw.runId())) return;
+        String sid = (vw.sessionId() != null && !vw.sessionId().isEmpty()) ? vw.sessionId() : activeSid;
+        showRecoveryBanner(host, sid, buildVolumeWarningModel(vw));
     }
 
     private static void showRecoveryBanner(RecoveryHost host, String sessionId, RecoveryBannerModel model) {
         Activity act = host.act;
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
+        synchronized (HOSTS_BY_CTX) { if (HOSTS_BY_CTX.get(hostKey(act)) != host) return; }
         host.dismissBanner();
+        host.bannerSessionId = sessionId == null ? "" : sessionId;
 
-        NativeTheme theme = host.chatView.currentTheme();
+        NativeTheme theme = host.target.currentTheme();
         SkinRules rules = theme.tokens.rules;
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -228,7 +267,7 @@ public final class NativeChatRecoveryHelper {
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(13.5f));
         headRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView closeBtn = makeActionChip(act, theme, NativeTheme.t("关闭"), false, host::dismissBanner);
+        TextView closeBtn = makeActionChip(act, theme, UiCopy.close(), false, host::dismissBanner);
         headRow.addView(closeBtn);
         card.addView(headRow);
 
@@ -274,7 +313,7 @@ public final class NativeChatRecoveryHelper {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         int margin = theme.dp(12);
         flp.setMargins(margin, 0, margin, margin);
-        host.chatView.addView(card, flp);
+        host.target.addBannerView(card, flp);
         host.banner = card;
     }
 
@@ -298,7 +337,7 @@ public final class NativeChatRecoveryHelper {
     private static void showDetailDialog(RecoveryHost host, RecoveryBannerModel model) {
         Activity act = host.act;
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
-        ThemeCompactDialog.showInfo(act, host.chatView.currentTheme(), model.title(), model.detailText());
+        ThemeCompactDialog.showInfo(act, host.target.currentTheme(), model.title(), model.detailText());
     }
 
     static void triggerRecovery(RecoveryHost host, String sessionId, String mode) {
@@ -306,30 +345,36 @@ public final class NativeChatRecoveryHelper {
         Activity act = host.act;
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
         if (sessionId == null || sessionId.isEmpty()) {
-            UiToast.show(act, host.chatView.currentTheme(), NativeTheme.t("当前没有可恢复的会话"));
+            UiToast.show(act, host.target.currentTheme(), NativeTheme.t("当前没有可恢复的会话"));
             return;
         }
-        String cwd = host.chatView.controller().store().getState().cwd();
-        UiToast.show(act, host.chatView.currentTheme(),
+        String cwd = host.target.currentCwd();
+        UiToast.show(act, host.target.currentTheme(),
             "compact".equals(mode) ? NativeTheme.t("正在压缩上下文…") : NativeTheme.t("正在创建继承摘要的新会话…"));
-        host.io.execute(() -> {
-            SessionRecoveryClient.RecoveryResult r = SessionRecoveryClient.recoverSession(act, sessionId, mode, cwd);
-            host.ui.post(() -> applyRecoveryResult(host, sessionId, r));
-        });
+        try {
+            host.io.execute(() -> {
+                SessionRecoveryClient.RecoveryResult r = SessionRecoveryClient.recoverSession(act, sessionId, mode, cwd);
+                host.ui.post(() -> applyRecoveryResult(host, sessionId, r));
+            });
+        } catch (RejectedExecutionException ignored) { /* 销毁阶段忽略异步恢复提交 */ }
     }
 
     static void applyRecoveryResult(RecoveryHost host, String origSid, SessionRecoveryClient.RecoveryResult r) {
         Activity act = host.act;
         if (act == null || act.isFinishing() || act.isDestroyed() || r == null) return;
-        NativeTheme theme = host.chatView.currentTheme();
+        synchronized (HOSTS_BY_CTX) { if (HOSTS_BY_CTX.get(hostKey(act)) != host) return; }
+        NativeTheme theme = host.target.currentTheme();
         if (!r.ok()) {
             UiToast.show(act, theme, r.message().isEmpty() ? NativeTheme.t("会话恢复失败，原始会话已完整保留") : r.message());
             return;
         }
-        host.dismissBanner();
+        String safeOrig = origSid == null ? "" : origSid;
+        if (host.bannerSessionId.isEmpty() || host.bannerSessionId.equals(safeOrig) || safeOrig.equals(host.target.currentSessionId())) {
+            host.dismissBanner();
+        }
         if ("in_place_compacted".equals(r.recoveredKind())) {
-            if (origSid.equals(host.chatView.controller().store().getState().sessionId())) {
-                host.chatView.controller().reloadCurrent();
+            if (safeOrig.equals(host.target.currentSessionId())) {
+                host.target.reloadCurrent();
             }
             UiToast.show(act, theme, NativeTheme.t("上下文已压缩，可继续当前会话"));
         } else if ("inherited_new_session".equals(r.recoveredKind()) && !r.newSessionId().isEmpty()) {
@@ -343,6 +388,6 @@ public final class NativeChatRecoveryHelper {
     }
 
     public static List<String> getSupportedRecoveryModesForTest() {
-        return List.of("auto", "compact", "new_session");
+        return Arrays.asList("auto", "compact", "new_session");
     }
 }

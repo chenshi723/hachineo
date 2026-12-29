@@ -17,6 +17,7 @@ import ha.chi.neo.ui.model.MermaidDiagram;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiColorTokens;
 
 import java.util.List;
 
@@ -95,13 +96,13 @@ public final class MermaidCanvasView extends View {
     }
 
     public static int resolveStageBgColor(ThemeTokens tokens, boolean dark) {
-        if (tokens == null) return dark ? 0xFF141414 : 0xFFFAFAFA;
+        if (tokens == null) return dark ? UiColorTokens.FALLBACK_MERMAID_DARK : UiColorTokens.FALLBACK_MERMAID_LIGHT;
         return dark ? tokens.bg : tokens.codeBg;
     }
 
     public static int resolveAccentColor(ThemeTokens tokens) {
-        if (tokens == null) return 0xFF2B80F7;
-        return tokens.rules != null && tokens.rules.isCrispMono() ? tokens.zyBlue : tokens.accent;
+        if (tokens == null) return UiColorTokens.FALLBACK_ACCENT_BLUE;
+        return tokens.rules != null ? tokens.rules.emphasisInk(tokens) : tokens.accent;
     }
 
     public static int computeZoomPercent(float currentScale, float fitScale) {
@@ -175,8 +176,7 @@ public final class MermaidCanvasView extends View {
         emphasisAccentColor = resolveAccentColor(theme.tokens);
         normalBorderColor = ThemeTokens.withAlpha(theme.fg, theme.dark ? 0x2B : 0x20);
 
-        int cardSurface = theme.dark ? theme.tokens.bg3
-            : (theme.tokens.rules.isCrispMono() || theme.tokens.rules.isMinimal() ? 0xFFFFFFFF : theme.bg);
+        int cardSurface = theme.tokens.rules.elevatedCardBg(theme.tokens, theme.dark);
         fillPaint.setColor(cardSurface);
         accentFillPaint.setColor(SkinRules.mixColors(emphasisAccentColor, stageBgColor, theme.dark ? 0.18f : 0.10f));
         diamondFillPaint.setColor(SkinRules.mixColors(emphasisAccentColor, cardSurface, theme.dark ? 0.14f : 0.06f));
@@ -202,7 +202,7 @@ public final class MermaidCanvasView extends View {
         textPaint.setTextSize(theme.dpF(12.4f * theme.fontScale));
         accentTextPaint.setTypeface(theme.uiBoldTypeface != null ? theme.uiBoldTypeface : theme.uiTypeface);
         accentTextPaint.setColor(SkinRules.mixColors(emphasisAccentColor,
-            theme.dark ? 0xFFFFFFFF : 0xFF000000, theme.dark ? 0.44f : 0.34f));
+            theme.tokens.rules.strongTextInk(theme.dark), theme.dark ? 0.44f : 0.34f));
         accentTextPaint.setTextSize(theme.dpF(12.4f * theme.fontScale));
         labelPaint.setTypeface(theme.uiTypeface);
         labelPaint.setColor(theme.fgSub);

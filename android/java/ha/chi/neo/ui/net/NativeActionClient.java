@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * P2 原生聊天业务写操作与辅助数据客户端（发送/停止/插话/权限/队列/中断/模型额度/补全/上传/截屏/子代理）。
+ * P2 原生聊天业务写操作与辅助数据客户端（发送/停止/插话/权限/队列/中断/模型额度/补全/上传/子代理）。
  * 零 Android View 依赖，全部写接口经 DevBridgeClient 自动刷新凭据并携带 X-CC-Sig 签名。
  */
 public final class NativeActionClient {
@@ -78,7 +78,7 @@ public final class NativeActionClient {
             return new SendResult(true, MiniJson.str(m, "id", ""), MiniJson.bool(m, "started", false),
                 MiniJson.bool(m, "injected", false), MiniJson.bool(m, "duplicate", false), res.statusCode(), "");
         } catch (Exception e) {
-            return new SendResult(false, "", false, false, false, res.statusCode(), "解析发送回执失败：" + e.getMessage());
+            return new SendResult(false, "", false, false, false, res.statusCode(), NativeHostBridge.f("解析发送回执失败：{0}", e.getMessage()));
         }
     }
 
@@ -300,13 +300,13 @@ public final class NativeActionClient {
         try {
             Map<String, Object> m = MiniJson.asObj(MiniJson.parse(res.body()));
             String p = MiniJson.str(m, "path", "");
-            if (p.isEmpty()) return new UploadResult(false, null, "网关未返回文件路径");
+            if (p.isEmpty()) return new UploadResult(false, null, NativeHostBridge.t("网关未返回文件路径"));
             String name = MiniJson.str(m, "name", safeName);
             String kind = MiniJson.str(m, "kind", "");
             long size = MiniJson.numLong(m, "size", data == null ? 0L : data.length);
             return new UploadResult(true, new ComposerModels.AttachmentItem(p, name, kind, size, size > ComposerModels.BIG_ATTACH_BYTES), "");
         } catch (Exception e) {
-            return new UploadResult(false, null, "解析上传回执失败：" + e.getMessage());
+            return new UploadResult(false, null, NativeHostBridge.f("解析上传回执失败：{0}", e.getMessage()));
         }
     }
 
@@ -327,7 +327,7 @@ public final class NativeActionClient {
             return new UploadResult(true, new ComposerModels.AttachmentItem(
                 up.path(), up.name(), up.kind(), up.size(), up.size() > ComposerModels.BIG_ATTACH_BYTES), "");
         } catch (Exception e) {
-            return new UploadResult(false, null, e.getMessage() == null ? "上传失败" : e.getMessage());
+            return new UploadResult(false, null, e.getMessage() == null ? NativeHostBridge.t("上传失败") : e.getMessage());
         }
     }
 
@@ -344,30 +344,12 @@ public final class NativeActionClient {
                 MiniJson.str(m, "url", ""), MiniJson.str(m, "method", norm),
                 MiniJson.str(m, "hint", ""), MiniJson.str(m, "message", ""));
         } catch (Exception e) {
-            return new LoginStartResult(false, false, "", norm, "", "解析登录响应失败：" + e.getMessage());
-        }
-    }
-
-    public static UploadResult requestPrivScreenshot(Context ctx, int delaySec, String shotToken) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("delay", Math.max(0, Math.min(30, delaySec)));
-        body.put("shot", shotToken == null ? "" : shotToken);
-        DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(ctx, "/api/screenshot", body, 20000);
-        if (!res.ok()) return new UploadResult(false, null, res.error());
-        try {
-            Map<String, Object> m = MiniJson.asObj(MiniJson.parse(res.body()));
-            String p = MiniJson.str(m, "path", "");
-            if (p.isEmpty()) return new UploadResult(false, null, MiniJson.str(m, "message", "截屏失败"));
-            String name = MiniJson.str(m, "name", "screenshot.png");
-            long size = MiniJson.numLong(m, "size", 0L);
-            return new UploadResult(true, new ComposerModels.AttachmentItem(p, name, "image", size, false), "");
-        } catch (Exception e) {
-            return new UploadResult(false, null, "解析截屏结果失败：" + e.getMessage());
+            return new LoginStartResult(false, false, "", norm, "", NativeHostBridge.f("解析登录响应失败：{0}", e.getMessage()));
         }
     }
 
     public static AgentsResult fetchAgentsLedger(Context ctx, String sessionId) {
-        if (sessionId == null || sessionId.isEmpty()) return new AgentsResult(false, List.of(), "会话为空");
+        if (sessionId == null || sessionId.isEmpty()) return new AgentsResult(false, List.of(), DevBridgeClient.errEmptySession());
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
             ctx, "/api/session/" + Uri.encode(sessionId) + "/agents");
         if (!res.ok()) return new AgentsResult(false, List.of(), res.error());
@@ -380,7 +362,7 @@ public final class NativeActionClient {
 
     public static AgentStepsResult fetchAgentSteps(Context ctx, String sessionId, String toolId) {
         if (sessionId == null || sessionId.isEmpty() || toolId == null || toolId.isEmpty()) {
-            return new AgentStepsResult(false, List.of(), false, "参数为空");
+            return new AgentStepsResult(false, List.of(), false, NativeHostBridge.t("参数为空"));
         }
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
             ctx, "/api/session/" + Uri.encode(sessionId) + "/agent?tool=" + Uri.encode(toolId));
@@ -405,7 +387,7 @@ public final class NativeActionClient {
         List<Long> offs
     ) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new SimpleResult(false, 400, "会话为空", "");
+            return new SimpleResult(false, 400, DevBridgeClient.errEmptySession(), "");
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("userText", userText == null ? "" : userText);
@@ -421,7 +403,7 @@ public final class NativeActionClient {
 
     public static SimpleResult undoDelete(Context ctx, String sessionId, String undoToken) {
         if (sessionId == null || sessionId.isEmpty() || undoToken == null || undoToken.isEmpty()) {
-            return new SimpleResult(false, 400, "参数为空", "");
+            return new SimpleResult(false, 400, NativeHostBridge.t("参数为空"), "");
         }
         DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
             ctx, "/api/session/" + Uri.encode(sessionId) + "/undodel", Map.of("undo", undoToken), 15000);
@@ -439,10 +421,10 @@ public final class NativeActionClient {
             String serverMsg = MiniJson.str(MiniJson.asObj(MiniJson.parse(res.body())), "message", "");
             if (!serverMsg.isEmpty()) msg = serverMsg;
         } catch (Exception ignored) { /* 非 JSON 错误体沿用原生 error */ }
-        return new SimpleResult(false, res.statusCode(), msg.isEmpty() ? "操作失败" : msg, res.body());
+        return new SimpleResult(false, res.statusCode(), msg.isEmpty() ? DevBridgeClient.errOpFailed() : msg, res.body());
     }
 
     private static SimpleResult toSimple(DevBridgeClient.FetchResult r) {
-        return new SimpleResult(r.ok(), r.statusCode(), r.ok() ? "" : (r.error() == null ? "操作失败" : r.error()), r.body());
+        return new SimpleResult(r.ok(), r.statusCode(), r.ok() ? "" : (r.error() == null ? DevBridgeClient.errOpFailed() : r.error()), r.body());
     }
 }

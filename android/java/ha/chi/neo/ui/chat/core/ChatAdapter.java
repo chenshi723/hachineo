@@ -93,6 +93,7 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
     private Runnable pendingClearTask;
     private Runnable storeUnsubscribe;
     private OnListCommittedListener onListCommitted;
+    private final List<Runnable> commitListeners = new java.util.ArrayList<>();
     private Runnable onBeforePrependCommit;
     private IntSupplier onBeforeCommitDispatch;
     private final ChatStreamRevealer streamRevealer;
@@ -135,6 +136,8 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
     }
 
     public void setOnListCommitted(OnListCommittedListener cb) { this.onListCommitted = cb; }
+    public void addOnListCommittedListener(Runnable cb) { if (cb != null && !commitListeners.contains(cb)) commitListeners.add(cb); }
+    public void removeOnListCommittedListener(Runnable cb) { commitListeners.remove(cb); }
     public void setOnBeforePrependCommit(Runnable cb) { this.onBeforePrependCommit = cb; }
     public void setOnBeforeCommitDispatch(IntSupplier cb) { this.onBeforeCommitDispatch = cb; }
     public void setOnTailRevealed(Runnable cb) { streamRevealer.setOnTailRevealed(cb); }
@@ -310,12 +313,13 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             );
             streamRevealer.flushOverlayRebindsAfterCommit(prevCommitted, curDiffer, this);
             if (afterCommit != null) afterCommit.onListCommitted(snap.pureTopPrepend());
+            if (!commitListeners.isEmpty()) for (Runnable r : List.copyOf(commitListeners)) r.run();
             if (followTail) streamRevealer.onRevealCommitLanded();
         });
     }
 
     public ChatAdapterDiffHelper.TailLiveReplace lastTailLiveReplace() { return lastTailLiveReplace; }
-    public boolean hasPendingCommit() { return pendingSubmitSeq > completedSubmitSeq; }
+    public boolean hasPendingCommit() { return pendingSubmitSeq > completedSubmitSeq || pendingClearTask != null; }
 
     public void updateTheme(NativeTheme nextTheme) {
         if (nextTheme == null || nextTheme == this.theme) return;

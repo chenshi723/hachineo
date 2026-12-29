@@ -5,17 +5,14 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
-import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,9 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 顶部轻量浮层提示胶囊（替代系统底部白色大 Toast）：
+ * 应用内轻量浮层提示胶囊（替代系统大白条 Toast）：
+ * - 支持默认顶部锚定（show）与底部操作栏上方居中锚定（showBottom，用于文件管理器等顶部有搜索/筛选工具栏的场景）；
  * - 优先锚定于栈顶可见 Dialog / 覆层宿主，无弹窗时锚定于 Activity 内容层，不被全屏弹层遮盖；
- * - 跟随应用内 NativeTheme / SkinRules（深浅色、圆角/描边、轻投影一致）；
  * - 单实例复用：连发平滑续播无闪烁，仅非 Activity 上下文回退系统 Toast。
  */
 public final class UiToast {
@@ -44,19 +41,31 @@ public final class UiToast {
     public static void showLong(Context ctx, CharSequence msg) { show(ctx, null, msg, DURATION_LONG_MS); }
     public static void show(Context ctx, NativeTheme theme, CharSequence msg) { show(ctx, theme, msg, DURATION_SHORT_MS); }
     public static void showLong(Context ctx, NativeTheme theme, CharSequence msg) { show(ctx, theme, msg, DURATION_LONG_MS); }
+    public static void showBottom(Context ctx, NativeTheme theme, CharSequence msg) { showBottom(ctx, theme, msg, DURATION_SHORT_MS); }
 
     public static void show(Context ctx, NativeTheme theme, CharSequence msg, long durationMs) {
+        enqueue(ctx, theme, msg, durationMs, false);
+    }
+
+    public static void showBottom(Context ctx, NativeTheme theme, CharSequence msg, long durationMs) {
+        enqueue(ctx, theme, msg, durationMs, true);
+    }
+
+    private static void enqueue(Context ctx, NativeTheme theme, CharSequence msg, long durationMs, boolean bottomAnchor) {
         if (ctx == null || msg == null) return;
         String text = msg.toString().trim();
         if (text.isEmpty()) return;
         long dur = Math.max(800L, durationMs);
-        runMain(() -> showOnMain(ctx, theme, text, dur));
+        runMain(() -> showOnMain(ctx, theme, text, dur, bottomAnchor));
     }
 
     /** 绑定 Dialog 到活跃覆层栈，窗口 detach 时自动清理弱引用，确保弹窗内 Toast 始终位于顶层。 */
     public static void bindDialog(Dialog dialog) {
         if (dialog != null) runMain(() -> pushOverlay(dialog, dialog.getWindow() == null ? null : dialog.getWindow().getDecorView(), true));
     }
+
+    /** 弹窗开始退场时立即解绑，防止退场动画期间新发 Toast 被挂到正在消失的窗口里闪一下就消失。 */
+    public static void unbindDialog(Dialog dialog) { if (dialog != null) runMain(() -> removeOverlay(dialog)); }
 
     /** 注册自定义覆层宿主（如 PopupWindow 根容器），detach 或反注册时自动移出。 */
     public static void registerOverlayHost(ViewGroup host) {
@@ -69,17 +78,17 @@ public final class UiToast {
 
     /** 纯 JVM 可测：计算避开状态栏/刘海与大字号上下文条/Banner 的顶部偏移像素。 */
     public static int computeTopOffsetPx(int topInsetPx, float density, float scaledDensity) {
-        float d = density > 0f ? density : 1f, sd = scaledDensity > 0f ? scaledDensity : d;
-        return Math.max(0, topInsetPx) + Math.max(Math.round(62f * d), Math.round(36f * sd) + Math.round(24f * d));
+        return UiToastLayout.computeTopOffsetPx(topInsetPx, density, scaledDensity);
+    }
+
+    /** 纯 JVM 可测：计算底部悬浮胶囊避开系统导航栏与底部操作栏的底部偏移像素。 */
+    public static int computeBottomOffsetPx(int bottomInsetPx, float density) {
+        return UiToastLayout.computeBottomOffsetPx(bottomInsetPx, density);
     }
 
     /** 纯 JVM 可测：按容器宽度计算胶囊最大宽度像素（上限放宽至 380dp）。 */
     public static int computeMaxWidthPx(int rootWidthPx, float density) {
-        float d = density > 0f ? density : 1f;
-        if (rootWidthPx <= 0) return Math.round(320f * d);
-        int avail = rootWidthPx - Math.round(40f * d);
-        if (avail <= 0) return Math.max(1, rootWidthPx);
-        return Math.min(Math.round(380f * d), Math.max(Math.min(rootWidthPx, Math.round(180f * d)), avail));
+        return UiToastLayout.computeMaxWidthPx(rootWidthPx, density);
     }
 
     private static void runMain(Runnable task) {
@@ -124,7 +133,7 @@ public final class UiToast {
         return null;
     }
 
-    private static void showOnMain(Context ctx, NativeTheme providedTheme, String text, long durationMs) {
+    private static void showOnMain(Context ctx, NativeTheme providedTheme, String text, long durationMs, boolean bottomAnchor) {
         Activity act = findActivity(ctx);
         if (act != null && (act.isFinishing() || act.isDestroyed())) return;
         OverlayTarget overlay = findActiveOverlayRoot();
@@ -139,7 +148,7 @@ public final class UiToast {
             return;
         }
         NativeTheme theme = providedTheme != null ? providedTheme : NativeTheme.defaultTheme(act != null ? act : root.getContext());
-        getOrCreate(root, theme).show(root, theme, text, durationMs, overlay != null, overlay != null && overlay.isDialog);
+        getOrCreate(root, theme).show(root, theme, text, durationMs, overlay != null, overlay != null && overlay.isDialog, bottomAnchor);
     }
 
     private static Holder getOrCreate(FrameLayout root, NativeTheme theme) {
@@ -161,41 +170,13 @@ public final class UiToast {
         return null;
     }
 
-    private static int topSystemInsetPx(View root) {
-        WindowInsets wi = root.getRootWindowInsets();
-        return wi == null ? -1 : insetTopFrom(wi);
-    }
-
-    @SuppressWarnings("deprecation")
-    private static int insetTopFrom(WindowInsets wi) {
-        if (wi == null) return 0;
-        if (Build.VERSION.SDK_INT >= 30) return Api30.topInsetPx(wi);
-        if (Build.VERSION.SDK_INT >= 28) return Api28.topInsetPx(wi);
-        return wi.getSystemWindowInsetTop();
-    }
-
-    private static final class Api30 {
-        static int topInsetPx(WindowInsets wi) {
-            return wi.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).top;
-        }
-    }
-
-    private static final class Api28 {
-        @SuppressWarnings("deprecation")
-        static int topInsetPx(WindowInsets wi) {
-            int sys = wi.getSystemWindowInsetTop();
-            DisplayCutout dc = wi.getDisplayCutout();
-            return dc == null ? sys : Math.max(sys, dc.getSafeInsetTop());
-        }
-    }
-
     private record OverlayTarget(FrameLayout root, boolean isDialog) {}
 
     private static final class Holder {
         final TextView view;
         private final GradientDrawable bg = new GradientDrawable();
         private Runnable pendingHide;
-        private boolean showing;
+        private boolean showing, bottomMode;
         private int gen;
 
         Holder(Context ctx, NativeTheme theme) {
@@ -229,34 +210,50 @@ public final class UiToast {
                 SkinVisuals.cardShadowColor(rules, theme.dark));
         }
 
-        private void applyMargins(FrameLayout root, NativeTheme theme, boolean fromOverlay, boolean isDialog, int topInsetPx) {
+        private void applyMargins(FrameLayout root, NativeTheme theme, boolean fromOverlay, boolean isDialog,
+                                  boolean bottomAnchor, int topInsetPx, int bottomInsetPx) {
             if (!(view.getLayoutParams() instanceof FrameLayout.LayoutParams lp)) return;
             DisplayMetrics dm = view.getResources().getDisplayMetrics();
-            float sd = theme.scaledDensity > 0f ? theme.scaledDensity : (dm != null ? dm.scaledDensity : theme.density);
-            int rh = root.getHeight();
-            boolean floatDialog = fromOverlay && isDialog && topInsetPx <= 0 && dm != null && rh > 0 && rh < dm.heightPixels - theme.dp(80);
-            boolean compactHost = fromOverlay && !isDialog && rh > 0 && rh < theme.dp(460);
-            int top = floatDialog ? theme.dp(10) : (compactHost ? (Math.max(0, topInsetPx) + theme.dp(8)) : computeTopOffsetPx(topInsetPx, theme.density, sd));
-            if (fromOverlay && rh > 0) top = Math.min(top, Math.max(theme.dp(8), rh - theme.dp(56)));
-            int side = theme.dp(20);
-            if (lp.topMargin != top || lp.leftMargin != side || lp.rightMargin != side) {
-                lp.topMargin = top; lp.leftMargin = side; lp.rightMargin = side; view.setLayoutParams(lp);
+            int rh = root.getHeight(), side = theme.dp(20);
+            int nextGravity, nextTop = 0, nextBot = 0;
+            if (bottomAnchor) {
+                nextGravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                int bot = computeBottomOffsetPx(bottomInsetPx, theme.density);
+                if (fromOverlay && rh > 0) bot = Math.min(bot, Math.max(theme.dp(10), rh - theme.dp(56)));
+                nextBot = bot;
+            } else {
+                nextGravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                float sd = theme.scaledDensity > 0f ? theme.scaledDensity : (dm != null ? dm.scaledDensity : theme.density);
+                boolean floatDialog = fromOverlay && isDialog && topInsetPx <= 0 && dm != null && rh > 0 && rh < dm.heightPixels - theme.dp(80);
+                boolean compactHost = fromOverlay && !isDialog && rh > 0 && rh < theme.dp(460);
+                int top = floatDialog ? theme.dp(10) : (compactHost ? (Math.max(0, topInsetPx) + theme.dp(8)) : computeTopOffsetPx(topInsetPx, theme.density, sd));
+                if (fromOverlay && rh > 0) top = Math.min(top, Math.max(theme.dp(8), rh - theme.dp(56)));
+                nextTop = top;
+            }
+            if (lp.gravity != nextGravity || lp.topMargin != nextTop || lp.bottomMargin != nextBot
+                    || lp.leftMargin != side || lp.rightMargin != side) {
+                lp.gravity = nextGravity; lp.topMargin = nextTop; lp.bottomMargin = nextBot;
+                lp.leftMargin = side; lp.rightMargin = side; view.setLayoutParams(lp);
             }
         }
 
         @SuppressWarnings("deprecation")
-        void show(FrameLayout root, NativeTheme theme, String text, long durationMs, boolean fromOverlay, boolean isDialog) {
+        void show(FrameLayout root, NativeTheme theme, String text, long durationMs,
+                  boolean fromOverlay, boolean isDialog, boolean bottomAnchor) {
             final int myGen = ++gen;
             cancelPendingHide(); view.setOnApplyWindowInsetsListener(null); view.animate().cancel();
             applyTheme(theme);
             view.setMaxWidth(computeMaxWidthPx(root.getWidth(), theme.density));
-            int rawInset = topSystemInsetPx(root);
-            applyMargins(root, theme, fromOverlay, isDialog, Math.max(0, rawInset));
-            if (rawInset < 0 || root.getWidth() <= 0) {
+            boolean anchorChanged = bottomMode != bottomAnchor;
+            bottomMode = bottomAnchor;
+            int rawTop = UiToastLayout.topSystemInsetPx(root), rawBot = UiToastLayout.bottomSystemInsetPx(root);
+            applyMargins(root, theme, fromOverlay, isDialog, bottomAnchor, Math.max(0, rawTop), Math.max(0, rawBot));
+            if (rawTop < 0 || rawBot < 0 || root.getWidth() <= 0) {
                 view.setOnApplyWindowInsetsListener((v, insets) -> {
                     v.setOnApplyWindowInsetsListener(null);
                     if (gen == myGen) {
-                        applyMargins(root, theme, fromOverlay, isDialog, insetTopFrom(insets));
+                        applyMargins(root, theme, fromOverlay, isDialog, bottomAnchor,
+                            UiToastLayout.insetTopFrom(insets), UiToastLayout.insetBottomFrom(insets));
                         if (root.getWidth() > 0) view.setMaxWidth(computeMaxWidthPx(root.getWidth(), theme.density));
                     }
                     return insets;
@@ -264,23 +261,25 @@ public final class UiToast {
                 view.requestApplyInsets();
                 root.post(() -> {
                     if (gen != myGen) return;
-                    int latest = topSystemInsetPx(root);
-                    if (latest >= 0) applyMargins(root, theme, fromOverlay, isDialog, latest);
+                    int lt = UiToastLayout.topSystemInsetPx(root), lb = UiToastLayout.bottomSystemInsetPx(root);
+                    if (lt >= 0 || lb >= 0) applyMargins(root, theme, fromOverlay, isDialog, bottomAnchor, Math.max(0, lt), Math.max(0, lb));
                     if (root.getWidth() > 0) view.setMaxWidth(computeMaxWidthPx(root.getWidth(), theme.density));
                 });
             }
             view.setText(text); view.bringToFront();
-            boolean wasShowing = showing && view.getVisibility() == View.VISIBLE;
+            boolean wasShowing = showing && view.getVisibility() == View.VISIBLE && !anchorChanged;
             showing = true; view.setVisibility(View.VISIBLE); view.announceForAccessibility(text);
             if (!UiMotion.enabled()) {
                 view.setAlpha(1f); view.setTranslationY(0f);
             } else if (wasShowing) {
                 if (view.getAlpha() < 0.99f || Math.abs(view.getTranslationY()) > 0.5f) {
-                    view.animate().alpha(1f).translationY(0f).setDuration(110L).setListener(null).start();
+                    view.animate().alpha(1f).translationY(0f).setDuration(140L)
+                        .setInterpolator(UiMotion.linearOutSlowIn()).setListener(null).start();
                 } else { view.setAlpha(1f); view.setTranslationY(0f); }
             } else {
-                view.setAlpha(0f); view.setTranslationY(-theme.dpF(6f));
-                view.animate().alpha(1f).translationY(0f).setDuration(130L).setListener(null).start();
+                view.setAlpha(0f); view.setTranslationY(bottomAnchor ? theme.dpF(8f) : -theme.dpF(8f));
+                view.animate().alpha(1f).translationY(0f).setDuration(200L)
+                    .setInterpolator(UiMotion.linearOutSlowIn()).setListener(null).start();
             }
             pendingHide = () -> { pendingHide = null; if (gen == myGen) hide(); };
             Main.HANDLER.postDelayed(pendingHide, durationMs);
@@ -290,8 +289,9 @@ public final class UiToast {
             if (!showing && view.getVisibility() != View.VISIBLE) return;
             if (!UiMotion.enabled()) { showing = false; view.setVisibility(View.GONE); return; }
             final int myGen = gen;
-            view.animate().alpha(0f).translationY(-view.getResources().getDisplayMetrics().density * 4f)
-                .setDuration(160L).withEndAction(() -> {
+            float shift = view.getResources().getDisplayMetrics().density * (bottomMode ? 6f : -6f);
+            view.animate().alpha(0f).translationY(shift)
+                .setDuration(150L).setInterpolator(UiMotion.fastOutLinearIn()).withEndAction(() -> {
                     if (gen == myGen) { showing = false; view.setVisibility(View.GONE); view.setTranslationY(0f); view.setAlpha(1f); }
                 }).start();
         }

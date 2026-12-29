@@ -131,14 +131,14 @@ public final class NativeSseClient {
                 int code = conn.getResponseCode();
                 if (stopped) return;
                 if (code == 401 || code == 403) {
-                    notifyDisconnected("凭据失效，正在刷新…");
+                    notifyDisconnected(NativeHostBridge.t("凭据失效，正在刷新…"));
                     DevBridgeClient.refreshAndProve(appCtx);
                     sleepQuietly(backoffMs);
                     backoffMs = Math.min(4000L, backoffMs * 2);
                     continue;
                 }
                 if (code != 200) {
-                    notifyDisconnected("事件流返回 HTTP " + code);
+                    notifyDisconnected(NativeHostBridge.f("事件流返回 HTTP {0}", code));
                     sleepQuietly(backoffMs);
                     backoffMs = Math.min(4000L, backoffMs * 2);
                     continue;
@@ -151,7 +151,7 @@ public final class NativeSseClient {
                     backoffMs = 500L;
                 }
                 if (!stopped) {
-                    notifyDisconnected("事件流已断开，重连中…");
+                    notifyDisconnected(NativeHostBridge.t("事件流已断开，重连中…"));
                     // HTTP 200 立即 EOF 时同样执行退避，防止空转死循环（B3-08）
                     sleepQuietly(backoffMs);
                     backoffMs = Math.min(4000L, backoffMs * 2);
@@ -159,7 +159,7 @@ public final class NativeSseClient {
             } catch (IOException e) {
                 if (!stopped) {
                     Log.i(TAG, "SSE 断线重连: " + e.getMessage());
-                    notifyDisconnected(e.getMessage() == null ? "连接中断" : e.getMessage());
+                    notifyDisconnected(e.getMessage() == null ? NativeHostBridge.t("连接中断") : e.getMessage());
                     DevBridgeClient.refreshAndProve(appCtx);
                     sleepQuietly(backoffMs);
                     backoffMs = Math.min(4000L, backoffMs * 2);

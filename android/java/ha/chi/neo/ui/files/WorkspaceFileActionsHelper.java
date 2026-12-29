@@ -6,11 +6,16 @@ import android.view.View;
 import ha.chi.neo.ui.model.PathTarget;
 import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -91,7 +96,7 @@ final class WorkspaceFileActionsHelper {
             addItem(items, "ic_open_in_new", NativeTheme.t("安装应用"), false, () -> host.installApk(path));
         } else if (row.entry().isArchive()) {
             addItem(items, "ic_archive", NativeTheme.t("打开压缩包"), false, () -> host.openArchive(path));
-            addItem(items, "ic_folder_plus", NativeTheme.t("解压"), false, () -> promptExtract(ctx, theme, path, name, host, ops, holder));
+            addTransitionItem(items, "ic_folder_plus", NativeTheme.t("解压"), false, () -> promptExtract(ctx, theme, path, name, host, ops, holder));
         } else if (PathTarget.isMediaPath(path)) {
             addItem(items, "ic_play", NativeTheme.t("播放音视频"), false, () -> host.openMedia(path, mime));
         } else if (row.entry().textCandidate()) {
@@ -103,11 +108,11 @@ final class WorkspaceFileActionsHelper {
             addItem(items, "ic_term", NativeTheme.t("在此打开终端"), false, () -> host.openTerminal(path));
         } else {
             addItem(items, "ic_download", NativeTheme.t("保存到…"), false, () -> host.saveAsFile(path, mime));
-            addItem(items, "ic_share", NativeTheme.t("分享"), false, () -> host.shareFile(path, mime));
+            addItem(items, "ic_share", UiCopy.share(), false, () -> host.shareFile(path, mime));
         }
-        addItem(items, "ic_archive", NativeTheme.t("压缩"), false, () -> promptCompress(ctx, theme, path, name, host, ops, holder));
-        addItem(items, "ic_tool_edit", NativeTheme.t("重命名"), false, () -> ops.rename(path, name, dir));
-        addItem(items, "ic_trash", NativeTheme.t("删除"), true, () -> ops.delete(path, dir));
+        addTransitionItem(items, "ic_archive", NativeTheme.t("压缩"), false, () -> promptCompress(ctx, theme, path, name, host, ops, holder));
+        addTransitionItem(items, "ic_tool_edit", NativeTheme.t("重命名"), false, () -> ops.rename(path, name, dir));
+        addTransitionItem(items, "ic_trash", UiCopy.delete(), true, () -> ops.delete(path, dir));
         return items;
     }
 
@@ -124,11 +129,11 @@ final class WorkspaceFileActionsHelper {
                                        WorkspaceFileDialogs.DialogHolder holder) {
         String defName = name + ".zip";
         String parent = WorkspaceFiles.parent(path);
-        ops.showDialog(WorkspaceFileDialogs.buildNamePrompt(ctx, theme, "压缩", defName, parent, "ic_archive", false, rawName -> {
+        WorkspaceFileDialogTransition.showNamePrompt(ctx, theme, "压缩", defName, parent, "ic_archive", false, rawName -> {
             String fileName = rawName.toLowerCase(Locale.ROOT).endsWith(".zip") ? rawName : (rawName + ".zip");
             String dest = joinChild(parent, fileName);
             host.compressItems(List.of(path), dest);
-        }, holder));
+        }, holder);
     }
 
     private static void promptExtract(Context ctx, NativeTheme theme, String path, String name,
@@ -136,10 +141,10 @@ final class WorkspaceFileActionsHelper {
                                       WorkspaceFileDialogs.DialogHolder holder) {
         String defFolder = stripArchiveExt(name);
         String parent = WorkspaceFiles.parent(path);
-        ops.showDialog(WorkspaceFileDialogs.buildNamePrompt(ctx, theme, "解压", defFolder, parent, "ic_folder_plus", true, folderName -> {
+        WorkspaceFileDialogTransition.showNamePrompt(ctx, theme, "解压", defFolder, parent, "ic_folder_plus", true, folderName -> {
             String destDir = joinChild(parent, folderName);
             host.extractArchive(path, destDir);
-        }, holder));
+        }, holder);
     }
 
     private static String stripArchiveExt(String name) {
@@ -159,8 +164,63 @@ final class WorkspaceFileActionsHelper {
         return parent.endsWith("/") ? (parent + name) : (parent + "/" + name);
     }
 
+    static String buildMultiInsertPayload(Collection<String> picked, Function<String, WorkspaceFileTree.Row> findRow) {
+        if (picked == null || picked.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String p : picked) {
+            if (sb.length() > 0) sb.append(' ');
+            WorkspaceFileTree.Row r = findRow == null ? null : findRow.apply(p);
+            sb.append('@').append(r != null && r.entry().directory() ? (p + "/") : p);
+        }
+        return sb.length() > 1 ? sb.substring(1) : "";
+    }
+
+    static List<WorkspaceFileTree.Row> filterRows(List<WorkspaceFileTree.Row> all, String q) {
+        if (q == null || q.isEmpty()) return all;
+        List<WorkspaceFileTree.Row> out = new ArrayList<>();
+        for (WorkspaceFileTree.Row r : all) if (r.entry().name().toLowerCase(Locale.ROOT).contains(q)) out.add(r);
+        return out;
+    }
+
+    record BatchDeleteOutcome(List<String> failedPaths, String firstError) {}
+
+    /** 逐项执行删除：记录每个失败项以便局部回滚，不误恢复已成功删除的其他文件。 */
+    static BatchDeleteOutcome executeDeletes(WorkspaceFilesController.Source source, List<String> targets) {
+        List<String> failed = new ArrayList<>();
+        String firstErr = "";
+        for (String p : targets) {
+            try { source.delete(p); }
+            catch (Exception e) {
+                failed.add(p);
+                if (firstErr.isEmpty()) {
+                    String d = e.getMessage();
+                    firstErr = (d == null || d.trim().isEmpty()) ? NativeTheme.t("删除失败") : d;
+                }
+            }
+        }
+        return new BatchDeleteOutcome(failed, firstErr);
+    }
+
+    static List<WorkspaceFileTree.RemovedEntry> selectFailedEntries(
+        List<WorkspaceFileTree.RemovedEntry> snapshot, List<String> failedPaths
+    ) {
+        if (snapshot == null || snapshot.isEmpty() || failedPaths == null || failedPaths.isEmpty()) return List.of();
+        Set<String> failedSet = new HashSet<>(failedPaths);
+        List<WorkspaceFileTree.RemovedEntry> out = new ArrayList<>();
+        for (WorkspaceFileTree.RemovedEntry item : snapshot) {
+            String full = WorkspaceFiles.child(item.parentPath(), item.entry());
+            if (failedSet.contains(full)) out.add(item);
+        }
+        return out;
+    }
+
     private static void addItem(List<WorkspaceFileDialogs.ActionSpec> items, String icon, String label,
                                 boolean danger, Runnable action) {
-        items.add(new WorkspaceFileDialogs.ActionSpec(icon, label, danger, action));
+        items.add(new WorkspaceFileDialogs.ActionSpec(icon, label, danger, false, action));
+    }
+
+    private static void addTransitionItem(List<WorkspaceFileDialogs.ActionSpec> items, String icon, String label,
+                                          boolean danger, Runnable action) {
+        items.add(new WorkspaceFileDialogs.ActionSpec(icon, label, danger, true, action));
     }
 }

@@ -253,8 +253,6 @@ final class Notify {
         try {
             JSONObject ev = new JSONObject(json);
             String type = ev.optString("type");
-            boolean doSchedFromFile = false;
-            Long schedNextAt = null;
             boolean islandAction = false;
             JSONObject islandFrame = null;
             synchronized (this) {
@@ -264,7 +262,6 @@ final class Notify {
                         onHelloBootLocked(ev.optString("boot"));
                         islandAction = true;
                         islandFrame = ev.optJSONObject("workIsland");
-                        doSchedFromFile = true;
                     }
                     onState(ev);
                 }
@@ -277,16 +274,12 @@ final class Notify {
                     cancelPendingDoneForLocked(sidOf(ev));
                 }
                 else if ("run_end".equals(type)) onRunEnd(ev);
-                else if ("sched_note".equals(type)) onSchedNote(ev);
-                else if ("sched_next".equals(type)) schedNextAt = ev.optLong("at");
             }
-            // 磁盘读取、AlarmManager 与 NotificationManager Binder IPC 均放到 Notify 锁外，避免阻塞主线程 onResume/onPause
+            // NotificationManager Binder IPC 放到 Notify 锁外，避免阻塞主线程 onResume/onPause
             if (islandAction) {
                 if (islandFrame != null) island.render(islandFrame, openIntent(sidOf(islandFrame), 81));
                 else island.cancel();
             }
-            if (schedNextAt != null) SchedAlarm.set(ctx, schedNextAt);
-            if (doSchedFromFile) SchedAlarm.fromFile(ctx);
         } catch (Exception e) {
             Log.w(TAG, "通知：事件解析失败", e);
         }
@@ -332,8 +325,7 @@ final class Notify {
         syncAsks();
         if (!doneRuns.add(runId)) return;
         if (doneRuns.size() > 200) doneRuns.clear();
-        // 网关自己发起的空闲压缩（auto=idle）不是用户等着的那一轮，不通知；定时任务按它自己的通知设置走 sched_note
-        if (ev.optBoolean("sched")) return;
+        // 网关自己发起的空闲压缩（auto=idle）不是用户等着的那一轮，不通知
         if (ev.optBoolean("aborted") || !ev.optString("auto").isEmpty() || MainActivity.visible || !doneOn()) return;
         // 网关的 run_end 用 failed / isError 表示没成（审查 #105 06-004：以前只看 error 字段，网关从来不带，一律报「已完成」）
         boolean failed = ev.optBoolean("failed") || ev.optBoolean("isError") || ev.has("error") && !ev.isNull("error");
@@ -367,21 +359,6 @@ final class Notify {
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(failed ? Tr.t("出错了") : Tr.t("已完成"))
             .setContentText(clip(text == null || text.isEmpty() ? Tr.t("这一轮跑完了") : text, 80))
-            .setContentIntent(openIntent(sid, 0))
-            .setAutoCancel(true)
-            .build());
-    }
-
-    /** 定时任务跑完：网关已按任务的通知设置筛过（每次 / 只在失败 / 只在有发现），这里只管界面不在前台时发出来 */
-    private void onSchedNote(JSONObject ev) {
-        if (MainActivity.visible || !doneOn()) return;
-        String sid = ev.optString("sessionId");
-        String key = "sched:" + ev.optString("taskId");
-        nm.notify(TAG_DONE, key.hashCode(), new Notification.Builder(ctx, CH_DONE)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(clip(ev.optString("title"), 60))
-            .setContentText(clip(ev.optString("text"), 80))
-            .setStyle(new Notification.BigTextStyle().bigText(clip(ev.optString("text"), 400)))
             .setContentIntent(openIntent(sid, 0))
             .setAutoCancel(true)
             .build());

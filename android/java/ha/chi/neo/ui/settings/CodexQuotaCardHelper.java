@@ -28,6 +28,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.QuotaMeter;
 
@@ -163,7 +164,7 @@ public final class CodexQuotaCardHelper {
         );
         msg.setLineSpacing(t.dpF(3f), 1f);
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(NativeTheme.t("退出登录"), "danger", () -> { dlg.dismiss(); if (onConfirm != null) onConfirm.run(); });
         dlg.show();
         return dlg;

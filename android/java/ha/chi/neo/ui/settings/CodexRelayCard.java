@@ -14,6 +14,7 @@ import ha.chi.neo.ui.model.SettingsProviderModels.ProviderEntry;
 import ha.chi.neo.ui.net.SettingsLoginClient;
 import ha.chi.neo.ui.net.SettingsProviderClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
@@ -81,13 +82,13 @@ final class CodexRelayCard extends LinearLayout {
         ctxWinEt = addField(t, NativeTheme.t("上下文上限（选填，如 128k、200k；留空按模型默认）"), false, false);
         extraModelsEt = addField(t, NativeTheme.t("更多模型（选填，每行一个；可空一格写窗口，如 o3-mini 200k）"), false, true);
         FlowRow actions = new FlowRow(ctx, t.dp(8), t.dp(6));
-        saveBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("保存"), "primary", true, this::onSaveRelay);
+        saveBtn = PageShellKit.StyledButton.makeButton(ctx, t, UiCopy.save(), "primary", true, this::onSaveRelay);
         testBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("测试连接"), "ghost", true, this::onTestRelay);
         fetchBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("拉取模型"), "ghost", true, this::onFetchModels);
         useBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("使用这个接口"), "ghost", true, this::onUseRelay);
         clearKeyBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("清除 Key"), "danger", true, this::confirmClearKey);
         deleteBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("删除接口"), "danger", true, this::confirmDeleteProvider);
-        cancelNewBtn = PageShellKit.StyledButton.makeButton(ctx, t, NativeTheme.t("取消"), "ghost", true, this::cancelNewDraft);
+        cancelNewBtn = PageShellKit.StyledButton.makeButton(ctx, t, UiCopy.cancel(), "ghost", true, this::cancelNewDraft);
         useBtn.setVisibility(GONE); clearKeyBtn.setVisibility(GONE); deleteBtn.setVisibility(GONE); cancelNewBtn.setVisibility(GONE);
         for (TextView b : new TextView[] { saveBtn, testBtn, fetchBtn, useBtn, clearKeyBtn, deleteBtn, cancelNewBtn }) actions.addView(b);
         addView(actions, new LayoutParams(MP, WC));
@@ -134,7 +135,7 @@ final class CodexRelayCard extends LinearLayout {
         apiKeyEt.setHint(p.hasKey()
             ? NativeTheme.f("已保存（…{0}），留空则不改", p.keyTail().isEmpty() ? "****" : p.keyTail())
             : NativeTheme.t("粘贴 API Key"));
-        saveBtn.setText(NativeTheme.t("保存"));
+        saveBtn.setText(UiCopy.save());
         clearKeyBtn.setVisibility(p.hasKey() ? VISIBLE : GONE);
         deleteBtn.setVisibility(p.isDynamicCodexCustom() ? VISIBLE : GONE);
         cancelNewBtn.setVisibility(GONE);
@@ -188,10 +189,10 @@ final class CodexRelayCard extends LinearLayout {
         defaultModelEt.setHint(NativeTheme.t("默认模型名（必填，如 gpt-4o）"));
         ctxWinEt.setHint(NativeTheme.t("上下文上限（选填，如 128k、200k；留空按模型默认）"));
         extraModelsEt.setHint(NativeTheme.t("更多模型（选填，每行一个；可空一格写窗口，如 o3-mini 200k）"));
-        saveBtn.setText(creatingNew ? NativeTheme.t("保存并添加") : NativeTheme.t("保存")); testBtn.setText(NativeTheme.t("测试连接"));
+        saveBtn.setText(creatingNew ? NativeTheme.t("保存并添加") : UiCopy.save()); testBtn.setText(NativeTheme.t("测试连接"));
         fetchBtn.setText(NativeTheme.t("拉取模型")); useBtn.setText(NativeTheme.t("使用这个接口"));
         clearKeyBtn.setText(NativeTheme.t("清除 Key")); deleteBtn.setText(NativeTheme.t("删除接口"));
-        cancelNewBtn.setText(NativeTheme.t("取消"));
+        cancelNewBtn.setText(UiCopy.cancel());
     }
 
     void destroy() {
@@ -230,7 +231,7 @@ final class CodexRelayCard extends LinearLayout {
                 if (res.ok()) {
                     String savedId = res.providerId().isEmpty() ? pid : res.providerId();
                     if (sameCard) {
-                        if (isCreate) { creatingNew = false; onCancelNew = null; currentProviderId = savedId; saveBtn.setText(NativeTheme.t("保存")); cancelNewBtn.setVisibility(GONE); }
+                        if (isCreate) { creatingNew = false; onCancelNew = null; currentProviderId = savedId; saveBtn.setText(UiCopy.save()); cancelNewBtn.setVisibility(GONE); }
                         apiKeyEt.setText("");
                         String savedBase = resolveSavedBaseUrl(currentProvider, baseUrl, res.baseUrl());
                         currentProvider = CodexRelayFormRules.withSavedConfig(
@@ -243,12 +244,12 @@ final class CodexRelayCard extends LinearLayout {
                         clearKeyBtn.setVisibility(currentProvider.hasKey() ? VISIBLE : GONE);
                         deleteBtn.setVisibility(currentProvider.isDynamicCodexCustom() ? VISIBLE : GONE);
                         useBtn.setVisibility(canUseProvider(currentProvider) ? VISIBLE : GONE);
-                        notifyOutcome(isCreate ? NativeTheme.t("已添加并保存") : NativeTheme.t("已保存"), theme.okColor, afterSave == null);
-                    } else if (host != null) { host.toast(isCreate ? NativeTheme.t("已添加并保存") : NativeTheme.t("已保存")); }
+                        notifyOutcome(isCreate ? NativeTheme.t("已添加并保存") : UiCopy.saved(), theme.okColor, afterSave == null);
+                    } else if (host != null) { host.toast(isCreate ? NativeTheme.t("已添加并保存") : UiCopy.saved()); }
                     if (onProviderMutated != null) onProviderMutated.accept(isCreate ? savedId : "");
                     if (sameCard && afterSave != null) afterSave.run();
                 } else {
-                    String err = res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error();
+                    String err = res.error().isEmpty() ? UiCopy.saveFailed() : res.error();
                     if (sameCard) notifyOutcome(err, theme.errColor, true);
                     else if (host != null) host.toast(err);
                 }
@@ -313,7 +314,7 @@ final class CodexRelayCard extends LinearLayout {
         TextView msg = ProviderLoginCard.makeTv(ctx, theme, 14f, false, theme.fgSub, false, body);
         msg.setLineSpacing(theme.dpF(3f), 1f);
         dlg.body().addView(msg, new LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(okLabel, okVariant, () -> { dlg.dismiss(); onOk.run(); });
         confirmDlg = dlg;
         dlg.setOnDismiss(() -> { if (confirmDlg == dlg) confirmDlg = null; });
@@ -326,7 +327,7 @@ final class CodexRelayCard extends LinearLayout {
         CodexRelayFormRules.RelayPrecheckResult check = CodexRelayFormRules.precheckSaveInputs(
             currentProvider, effUrl, textOf(apiKeyEt), textOf(ctxWinEt), textOf(extraModelsEt), creatingNew);
         if (!check.ok()) { notifyOutcome(check.errorMessage(), theme.errColor, true); return; }
-        showConfirm(NativeTheme.t("保存"), NativeTheme.t("本机地址需先保存后再探测，立即保存并继续？"),
+        showConfirm(UiCopy.save(), NativeTheme.t("本机地址需先保存后再探测，立即保存并继续？"),
             NativeTheme.t("保存并继续"), "primary", () -> saveRelayThen(next));
     }
     private void onFetchModels() {

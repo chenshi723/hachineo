@@ -15,6 +15,7 @@ import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
@@ -40,6 +41,7 @@ final class UpdateSettingsHelper {
         void onDevkitPlannedAction(SettingsOpsModels.UpdateItem it, DevkitActionPolicy.SlotKind kind, TextView btn);
         void onPrimaryItemAction(SettingsOpsModels.UpdateItem it, String insVer, TextView btn);
         void onPickLocalDevkit();
+        void onPickLocalCodex();
         void onOpenCliVersions();
         void onUninstallItem(String itemId);
     }
@@ -101,7 +103,6 @@ final class UpdateSettingsHelper {
         boolean isDk = "devkit".equals(it.id());
         boolean isCli = it.isCli();
         boolean busy = it.isBusy();
-        boolean allowHostOps = !NativeHostBridge.bridgeOnly();
         if (isDk) {
             DevkitActionPolicy.ActionPlan plan = dkActions.planFor(it, st.verify());
             if (plan.hasPrimary()) {
@@ -125,8 +126,11 @@ final class UpdateSettingsHelper {
                     () -> cb.onPrimaryItemAction(it, insVer, ref[0]));
             }
         }
-        if (isDk && !busy && allowHostOps) {
+        if (isDk && !busy) {
             addActBtn(acts, c, theme, NativeTheme.t("本地文件…"), "ghost", cb::onPickLocalDevkit);
+        }
+        if (isCli && NativeTheme.isCodex() && !busy) {
+            addActBtn(acts, c, theme, NativeTheme.t("本地文件…"), "ghost", cb::onPickLocalCodex);
         }
         if (isCli && !busy && !NativeTheme.isCodex()) {
             addActBtn(acts, c, theme, NativeTheme.t("版本…"), "ghost", cb::onOpenCliVersions);
@@ -136,8 +140,8 @@ final class UpdateSettingsHelper {
             ref[0] = addActBtn(acts, c, theme, NativeTheme.t("重新安装"), "ghost",
                 () -> cb.onPrimaryItemAction(it, "", ref[0]));
         }
-        if ((isDk || isCli) && !it.current().isEmpty() && !busy && allowHostOps) {
-            addActBtn(acts, c, theme, NativeTheme.t("卸载"), "danger", () -> cb.onUninstallItem(it.id()));
+        if ((isDk || isCli) && !it.current().isEmpty() && !busy) {
+            addActBtn(acts, c, theme, UiCopy.uninstall(), "danger", () -> cb.onUninstallItem(it.id()));
         }
         if (acts.getChildCount() > 0) {
             acts.setPadding(0, theme.dp(8), 0, 0);
@@ -200,6 +204,10 @@ final class UpdateSettingsHelper {
         return NativeTheme.isCodex()
             ? NativeTheme.t("从本地文件安装开发工具包？\n\n选一个已发布的开发工具包压缩包（.tar.gz 或 .tar），可在 GitHub 发布页下载。装之前会核对它是不是已发布的版本；装的时候暂停服务 1–2 分钟。\n你用 pip / npm -g 装进工具包的东西会被保留。")
             : NativeTheme.t("从本地文件安装开发工具包？\n\n选一个 devkit-ha.chi.neo.tar.gz（或 .tar），可以在 GitHub 发布页或 hachineo.net 下载。装之前会核对它是不是已发布的版本；装的时候暂停服务 1–2 分钟。\n你用 pip / npm -g 装进工具包的东西会被保留。");
+    }
+
+    static String localCodexBody() {
+        return NativeTheme.t("从本地文件安装 Codex CLI？\n\n选一个官方 Codex 离线包（.zip，内含 manifest.json 与 .zst 程序包）。装之前会完整核验官方 Ed25519 签名与双 SHA-256 校验和；装好后下一轮对话生效，不会打断当前会话。");
     }
 
     static String uninstallBody(String itemId) {

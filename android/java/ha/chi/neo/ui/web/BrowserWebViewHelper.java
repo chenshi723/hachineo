@@ -30,7 +30,7 @@ import ha.chi.neo.ui.model.ToolBrowserPolicy;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeCompactDialog;
 import ha.chi.neo.ui.theme.ThemeDialogControls;
-
+import ha.chi.neo.ui.theme.UiCopy;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -181,8 +181,8 @@ public final class BrowserWebViewHelper {
             );
             ref[0] = gate;
             pendingJs.add(gate);
-            if (!isAlert) dlg.addFooterButton(NativeTheme.t("取消"), "ghost", gate::cancelAndDismiss);
-            dlg.addFooterButton(NativeTheme.t("确定"), "primary", gate::confirmAndDismiss);
+            if (!isAlert) dlg.addFooterButton(UiCopy.cancel(), "ghost", gate::cancelAndDismiss);
+            dlg.addFooterButton(UiCopy.confirm(), "primary", gate::confirmAndDismiss);
             dlg.dialog().setOnCancelListener(d -> gate.onDismissed());
             showManaged(dlg.dialog(), gate::onDismissed);
         }
@@ -202,7 +202,7 @@ public final class BrowserWebViewHelper {
                     : (NativeTheme.t("打开外部链接") + " (" + scheme + ":)\n\n" + cap(fullUri, MAX_EXT_URL)))
                 : (offlinePreview ? (cap(fullUri, MAX_EXT_URL) + "\n\n" + offlineNote)
                     : (NativeTheme.t("确认后会用系统浏览器打开这个地址。不认识就拒绝。") + "\n\n" + formatExternalWebTarget(fullUri)));
-            Dialog dlg = ThemeCompactDialog.buildConfirm(ctx, theme, title, msg, NativeTheme.t("打开"), false, () -> {
+            Dialog dlg = ThemeCompactDialog.buildConfirm(ctx, theme, title, msg, UiCopy.open(), false, () -> {
                 if (!canShow()) return;
                 try { ctx.startActivity(intent); } catch (RuntimeException e) { if (onFailed != null) onFailed.run(); }
             });

@@ -58,7 +58,7 @@ function isDangerFullAccessSandbox(val) {
   return false;
 }
 
-/** 严格核验 thread/start、thread/resume、thread/fork 回显的审批/复核/沙箱/目录策略，缺失或不匹配一律拒绝 */
+/** 严格核验 thread/start、thread/resume 回显的审批/复核/沙箱/目录策略，缺失或不匹配一律拒绝 */
 export function verifyCodexPolicyEcho(res, expectedCwd = "") {
   const policy = res?.approvalPolicy ?? res?.thread?.approvalPolicy;
   const reviewer = res?.approvalsReviewer ?? res?.thread?.approvalsReviewer;
@@ -355,7 +355,7 @@ export function makeApprovalDispatcher({
       } else {
         const isBypass = mode === "bypassPermissions";
         const isDontAsk = mode === "dontAsk";
-        const isNonInteractive = Boolean(run?.unattended || run?.sched || (run?.auto && run.auto !== "bg"));
+        const isNonInteractive = Boolean(run?.unattended || (run?.auto && run.auto !== "bg"));
         const isYoloCtrlBypass = Boolean(isYoloCtrl && isBypass && !isNonInteractive);
         const isNoGuardNow = (m) => Boolean(!isNonInteractive && typeof askPermission === "function" && m === "bypassPermissions" && typeof getNoGuardBypass === "function" && getNoGuardBypass());
         const hasAllowedList = Array.isArray(allowedTools) && allowedTools.length > 0;

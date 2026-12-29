@@ -41,17 +41,13 @@ export function codexActiveOriginRuns() {
   }
   return [...out.entries()];
 }
-
 export {
   CODEX_PROTOCOL_VERSION, buildCodexTurnInput, buildForbiddenRoots, cleanupCodexLegacyGuards, codexPoolSessionForPid,
   ensureCustomModelCatalog, isBuiltinCodexModelSlug, isCodexToolAllowed, isCodexToolDisallowed,
   mapCodexGuardMode, matchCodexToolRule, resolveCodexReasoningEffort, stripSystemReminders,
 };
-
 // ── 1. 配置锁、标题客户端、空闲中止、后台停止与遗留清理 ──────────────
-
 let settingsLockTail = Promise.resolve();
-
 /** 串行化 Codex 配置/目录写操作，防止并发覆盖 */
 export function withCodexSettingsLock(fn) {
   const prev = settingsLockTail;
@@ -59,10 +55,8 @@ export function withCodexSettingsLock(fn) {
   settingsLockTail = new Promise((r) => { release = r; });
   return prev.then(async () => { try { return await fn(); } finally { release(); } });
 }
-
 /** 为自动起标题提供的轻量一次性 Codex 客户端 */
 export const createCodexTitleClient = (opts = {}) => createCodexClient({ ...opts, extraArgs: Array.isArray(opts.extraArgs) ? opts.extraArgs : [] });
-
 /** 中止正在进行中的 Codex 空闲冲刷 */
 export function abortCodexIdleBurst(idOrSid = null, pool = DEFAULT_CODEX_POOL) {
   let stopped = false;
@@ -92,7 +86,7 @@ export function stopCodexBgTask(sessionId, taskId = null, pool = DEFAULT_CODEX_P
 
 export const releaseCodexIdleGate = (sessionId, pool = DEFAULT_CODEX_POOL) => { if (sessionId) pool.notifyIdleSettled(String(sessionId)); };
 
-const makeAbortedResult = (sessionId, t0, evState = null, extra = {}) => ({ ok: false, interrupted: true, sessionId: sessionId || null, turnId: null, resultText: evState?.text || "", thinking: evState?.thinking || "", usage: evState?.usage || null, toolCount: evState?.tools?.size || 0, durationMs: Date.now() - t0, sawCompacted: Boolean(evState?.sawCompacted), timedOut: false, ...extra });
+const makeAbortedResult = (sessionId, t0, evState = null, extra = {}) => ({ ok: false, interrupted: true, promptSent: false, sessionId: sessionId || null, turnId: null, resultText: evState?.text || "", thinking: evState?.thinking || "", usage: evState?.usage || null, toolCount: evState?.tools?.size || 0, durationMs: Date.now() - t0, sawCompacted: Boolean(evState?.sawCompacted), timedOut: false, ...extra });
 
 // ── 2. 主回合编排 runCodexTurn ────────────────────────────────────────
 
@@ -113,9 +107,7 @@ export async function runCodexTurn({
     if (pre.blocked) {
       effectiveTrusted = false;
       emit({ type: "note", kind: "preflight_warning", riskLevel: pre.riskLevel, findings: pre.findings });
-      if (strictPreFlight) {
-        return makeAbortedResult(sessionId, t0, null, { interrupted: false, error: "PREFLIGHT_BLOCKED", findings: pre.findings });
-      }
+      if (strictPreFlight) return makeAbortedResult(sessionId, t0, null, { interrupted: false, error: "PREFLIGHT_BLOCKED", findings: pre.findings });
     }
   }
 
@@ -127,7 +119,7 @@ export async function runCodexTurn({
   if (!ctx.ok) {
     if (ctx.aborted) return makeAbortedResult(sessionId, t0);
     emit({ type: "error", code: ctx.code || "CODEX_CONFIG_ERROR", message: ctx.error });
-    return { ok: false, sessionId: sessionId || null, turnId: null, resultText: "", thinking: "", usage: null, toolCount: 0, durationMs: Date.now() - t0, error: ctx.error };
+    return { ok: false, promptSent: false, sessionId: sessionId || null, turnId: null, resultText: "", thinking: "", usage: null, toolCount: 0, durationMs: Date.now() - t0, error: ctx.error };
   }
   if (run?.aborted || run?.ended) return makeAbortedResult(sessionId, t0);
   const {
@@ -147,6 +139,9 @@ export async function runCodexTurn({
     }
   };
   if (pool) TRACKED_POOLS.add(pool);
+  const permRankOf = (m) => ({ bypassPermissions: 4, auto: 3, acceptEdits: 2, default: 1, dontAsk: 0, plan: 0 }[m] ?? 1);
+  if (run) currentPermMode = safeModePerm(run.permMode || currentPermMode);
+  const preAcquirePerm = currentPermMode;
   const shard = await pool.acquireShard({
     trustDomain, providerKey, authIdentity: effAuthIdentity,
     generationId: codexGeneration?.generationId || "",
@@ -160,7 +155,14 @@ export async function runCodexTurn({
     onNotification: (method, params) => { forwardMcpNotif(method, params); effClientOptions.onNotification?.(method, params); },
     clientOptions: Object.keys(effClientOptions).length ? effClientOptions : null,
   });
-  if (run) run.preSpawn = false;
+  if (run) {
+    run.preSpawn = false;
+    const postAcquirePerm = safeModePerm(run.permMode || currentPermMode);
+    if (postAcquirePerm !== currentPermMode) {
+      currentPermMode = postAcquirePerm; shard.permMode = postAcquirePerm;
+      if (permRankOf(postAcquirePerm) < permRankOf(preAcquirePerm) || permRankOf(postAcquirePerm) === 0) { run._policyEpoch = (run._policyEpoch || 0) + 1; run.guardOk?.clear(); }
+    }
+  }
   if (catalogMeta.catalogHash) {
     const localCat = path.join(shard.dirs.codexHome, "model_catalog.json");
     shard.catalogHash = catalogMeta.catalogHash; shard.modelCatalogJson = fs.existsSync(localCat) ? localCat : catalogMeta.catalogPath;
@@ -176,10 +178,8 @@ export async function runCodexTurn({
   const baselineChildPids = [...baselineChildMap.keys()];
   const isBaselineMatch = (p) => {
     if (!baselineChildMap.has(p)) return false;
-    const want = baselineChildMap.get(p);
-    if (!want) return true;
-    const st = readProcStat(p);
-    return !st || !st.startStr || st.startStr === want;
+    const want = baselineChildMap.get(p), st = want ? readProcStat(p) : null;
+    return !want || !st || !st.startStr || st.startStr === want;
   };
   if (run) Object.assign(run, { originRunId: shard.originRunId, turnStartTicks, childStart: shard.originStart ?? run.childStart ?? turnStartTicks, baselineChildPids });
   const boundEpoch = shard.epoch;
@@ -201,11 +201,17 @@ export async function runCodexTurn({
   const rawEmit = (ev) => { if (ev && (ev.type === "plan_steps" || ev.type === "plan_delta" || ev.type === "plan" || ev.type === "plan_mode")) applyPlanEvent(planState, ev); batcher.push(ev); };
 
   let activeThreadId = sessionId ? String(sessionId) : "", activeTurnId = "", userUuid = null;
-  let turnStarted = false, persisted = false, turnPhase = "STARTING", pendingAction = "NONE", mainTurnCompleted = false;
+  let turnStarted = false, turnStartDispatched = false, persisted = false, turnPhase = "STARTING", pendingAction = "NONE", mainTurnCompleted = false;
   let interruptInFlight = false, timedOut = false, turnError = null, forceCloseShard = false, authExpiredHandled = false;
-  let limitTimer = null, interruptTimer = null, escKillTimer = null, resolveTurnDone = null;
+  let limitTimer = null, interruptTimer = null, escKillTimer = null, resolveTurnDone = null, cancelPreStart = null;
   const completedTurnKeys = new Set();
   const turnDonePromise = new Promise((r) => { resolveTurnDone = r; });
+  const racePreStart = (p) => new Promise((res, rej) => {
+    const onAbort = () => rej(Object.assign(new Error("aborted before turn/start"), { code: "CODEX_PRE_DISPATCH_ABORT" }));
+    if (pendingAction === "INTERRUPT" || run?.aborted || run?.ended) return onAbort();
+    cancelPreStart = onAbort;
+    Promise.resolve(p).then((v) => { if (cancelPreStart === onAbort) cancelPreStart = null; res(v); }, (e) => { if (cancelPreStart === onAbort) cancelPreStart = null; rej(e); });
+  });
 
   const syncSubagentsToPool = () => {
     const sess = activeThreadId ? pool.sessions?.get?.(activeThreadId) : null;
@@ -237,11 +243,8 @@ export async function runCodexTurn({
   };
 
   const killTurnChildren = (signal) => {
-    const liveBase = baselineChildPids.filter(isBaselineMatch);
-    const excludeSet = new Set(liveBase);
-    for (const id of new Set([shard.originRunId, runId].filter(Boolean))) {
-      pool.killRunChildren(id, { signal, sinceTicks: turnStartTicks, excludePids: excludeSet, requireRunMark: true, killProcessGroups: true });
-    }
+    const liveBase = baselineChildPids.filter(isBaselineMatch), excludeSet = new Set(liveBase);
+    for (const id of new Set([shard.originRunId, runId].filter(Boolean))) pool.killRunChildren(id, { signal, sinceTicks: turnStartTicks, excludePids: excludeSet, requireRunMark: true, killProcessGroups: true });
     if (!(client?.pid > 1)) return 0;
     const { protectedPids, protectedPgids } = collectProtectedProcs([[client.pid], liveBase]);
     const extras = descendants(client.pid).filter((p) => !protectedPids.has(p) && !isBaselineMatch(p));
@@ -255,7 +258,11 @@ export async function runCodexTurn({
 
   const requestInterrupt = async (reason = "user_abort") => {
     if (turnPhase === "TERMINATED") return;
-    if (turnPhase === "STARTING" && !activeTurnId) { pendingAction = "INTERRUPT"; killTurnChildren("SIGTERM"); return; }
+    if (turnPhase === "STARTING" && !activeTurnId) {
+      pendingAction = "INTERRUPT"; killTurnChildren("SIGTERM");
+      if (!turnStartDispatched) { forceCloseShard = true; cancelPreStart?.(); try { client.close?.({ immediate: true }); } catch { /* 握手中断关闭客户端忽略 */ } }
+      return;
+    }
     if (interruptInFlight) return;
     interruptInFlight = true;
     turnPhase = "INTERRUPTING";
@@ -285,14 +292,13 @@ export async function runCodexTurn({
     run.child = client.child;
     run.cancelAcp = () => { requestInterrupt("cancelAcp"); };
     run.cancelCodex = () => { requestInterrupt("cancelCodex"); };
-    run.forceKillAcp = () => { forceCloseShard = true; killTurnChildren("SIGKILL"); finishTurnSignal("killed", new Error("force killed")); };
-    run.forceFinish = () => { forceCloseShard = true; killTurnChildren("SIGKILL"); finishTurnSignal("forced", new Error("force finished")); };
+    run.forceKillAcp = () => { forceCloseShard = true; killTurnChildren("SIGKILL"); try { client.close?.({ immediate: true }); } catch { /* 强停关闭连接可忽略 */ } finishTurnSignal("killed", new Error("force killed")); };
+    run.forceFinish = () => { forceCloseShard = true; killTurnChildren("SIGKILL"); try { client.close?.({ immediate: true }); } catch { /* 强停关闭连接可忽略 */ } finishTurnSignal("forced", new Error("force finished")); };
     run.setMode = (nextMode) => {
       const prevMode = currentPermMode, clamped = safeModePerm(nextMode || "default");
       currentPermMode = clamped; shard.permMode = clamped; run.permMode = clamped;
       if (activeThreadId) shard.loadedThreads?.delete(activeThreadId); else shard.loadedThreads?.clear();
-      const permRank = (m) => ({ bypassPermissions: 4, auto: 3, acceptEdits: 2, default: 1, dontAsk: 0, plan: 0 }[m] ?? 1);
-      if (permRank(clamped) < permRank(prevMode) || (clamped !== prevMode && permRank(clamped) === 0)) {
+      if (permRankOf(clamped) < permRankOf(prevMode) || (clamped !== prevMode && permRankOf(clamped) === 0)) {
         run._policyEpoch = (run._policyEpoch || 0) + 1; run.guardOk?.clear();
         try { run.cancelPerms?.(); } catch { /* 降权取消挂起审批失败由 policyEpoch 兜底 */ }
         forceCloseShard = true;
@@ -303,43 +309,40 @@ export async function runCodexTurn({
       }
       return true;
     };
-    run.inject = async (item) => {
-      if (isPeer) return { ok: false, error: "PEER_INJECT_DISABLED" };
-      if (!activeThreadId || !activeTurnId || turnPhase !== "RUNNING" || client.closed || run.aborted || shard.pendingApprovalCount > 0) {
-        return { ok: false, error: "TURN_NOT_STEERABLE" };
-      }
+    run.inject = (item) => {
+      if (isPeer || !activeThreadId || !activeTurnId || turnPhase !== "RUNNING" || client.closed || run.aborted || run.ended || shard.pendingApprovalCount > 0) return false;
       const prep = typeof prepareInject === "function"
         ? prepareInject(item)
         : { displayText: String(item?.message || ""), promptText: String(item?.message || ""), rawPrompt: String(item?.message || ""), isSlashCmd: String(item?.message || "").trim().startsWith("/"), images: item?.images || [], media: item?.media || [] };
-      if (!prep || prep.isSlashCmd || !String(prep.promptText || "").trim()) {
-        return { ok: false, error: "INVALID_STEER_INPUT" };
-      }
+      if (!prep || prep.isSlashCmd || !String(prep.promptText || "").trim()) return false;
       const tid = activeThreadId, turnId = activeTurnId, steerEpoch = run._policyEpoch || 0;
-      try {
-        const imgs = await Promise.resolve(typeof prep.resolveImages === "function" ? prep.resolveImages({}) : (prep.images || []));
-        if (turnPhase !== "RUNNING" || client.closed || run.aborted || run.ended || shard.pendingApprovalCount > 0 || (run._policyEpoch || 0) !== steerEpoch || activeThreadId !== tid || activeTurnId !== turnId) {
-          const raceErr = "TURN_ENDED_BEFORE_STEER";
-          rawEmit({ type: "error", kind: "steer_failed", recoverable: true, message: raceErr, ...(item?.cid ? { cid: item.cid } : {}) });
-          try { run.onSteerFailed?.(item, new Error(raceErr)); } catch { /* 失败回调异常忽略 */ }
-          return { ok: false, error: raceErr };
+      return (async () => {
+        try {
+          const imgs = await Promise.resolve(typeof prep.resolveImages === "function" ? prep.resolveImages({}) : (prep.images || []));
+          if (turnPhase !== "RUNNING" || client.closed || run.aborted || run.ended || shard.pendingApprovalCount > 0 || (run._policyEpoch || 0) !== steerEpoch || activeThreadId !== tid || activeTurnId !== turnId) {
+            prep.restoreNotes?.();
+            const raceErr = "TURN_ENDED_BEFORE_STEER";
+            rawEmit({ type: "error", kind: "steer_failed", recoverable: true, message: raceErr, ...(item?.cid ? { cid: item.cid } : {}) });
+            try { run.onSteerFailed?.(item, new Error(raceErr)); } catch { /* 失败回调异常忽略 */ }
+            return { ok: false, error: raceErr };
+          }
+          const steerClientId = crypto.randomUUID();
+          const steerInput = buildCodexTurnInput(prep.promptText, imgs, { forbiddenRoots, cwd, rawPrompt: prep.rawPrompt ?? prep.promptText, media: prep.media || [], inputModalities });
+          const res = await client.turnSteer({ threadId: tid, expectedTurnId: turnId, clientUserMessageId: steerClientId, input: steerInput });
+          const disp = String(prep.displayText || prep.promptText || "");
+          const steerTurnId = String(res?.turnId || res?.turn?.id || turnId);
+          evState.segments.push({ type: "user_inject", kind: "steer", isSteer: true, text: disp, engineTurnId: steerTurnId, clientUserMessageId: steerClientId, uuid: crypto.randomUUID(), timestamp: new Date().toISOString() });
+          rawEmit({ type: "inject", text: disp, ...(item?.cid ? { cid: item.cid } : {}) });
+          return { ok: true, result: res };
+        } catch (err) {
+          prep.restoreNotes?.();
+          const msg = redactLiveOutput(String(err?.message || err));
+          log(`[codex-turn] turn/steer 中途插话失败: ${msg}`);
+          rawEmit({ type: "error", kind: "steer_failed", recoverable: true, message: msg, ...(item?.cid ? { cid: item.cid } : {}) });
+          try { run.onSteerFailed?.(item, err); } catch { /* 失败回调异常忽略 */ }
+          return { ok: false, error: msg };
         }
-        const steerClientId = crypto.randomUUID();
-        const steerInput = buildCodexTurnInput(prep.promptText, imgs, {
-          forbiddenRoots, cwd, rawPrompt: prep.rawPrompt ?? prep.promptText, media: prep.media || [], inputModalities,
-        });
-        const res = await client.turnSteer({ threadId: tid, expectedTurnId: turnId, clientUserMessageId: steerClientId, input: steerInput });
-        const disp = String(prep.displayText || prep.promptText || "");
-        const steerTurnId = String(res?.turnId || res?.turn?.id || turnId);
-        evState.segments.push({ type: "user_inject", kind: "steer", isSteer: true, text: disp, engineTurnId: steerTurnId, clientUserMessageId: steerClientId, uuid: crypto.randomUUID(), timestamp: new Date().toISOString() });
-        rawEmit({ type: "inject", text: disp, ...(item?.cid ? { cid: item.cid } : {}) });
-        return { ok: true, result: res };
-      } catch (err) {
-        const msg = redactLiveOutput(String(err?.message || err));
-        log(`[codex-turn] turn/steer 中途插话失败: ${msg}`);
-        rawEmit({ type: "error", kind: "steer_failed", recoverable: true, message: msg, ...(item?.cid ? { cid: item.cid } : {}) });
-        try { run.onSteerFailed?.(item, err); } catch { /* 失败回调异常忽略 */ }
-        return { ok: false, error: msg };
-      }
+      })();
     };
   }
 
@@ -437,7 +440,6 @@ export async function runCodexTurn({
   }
 
   const clientUserMessageId = crypto.randomUUID();
-  let turnStartDispatched = false;
   const persistTurnOutcome = (interrupted = false, ok = !interrupted) => {
     if (!activeThreadId || persisted) return;
     persisted = true;
@@ -465,14 +467,10 @@ export async function runCodexTurn({
     const approvalPolicy = "untrusted";
     const threadPolicySig = `${approvalPolicy}:${currentPermMode}`;
     const recordThreadModel = (tid, res) => { const m = String(res?.model || res?.thread?.model || "").trim(); if (tid && m) shard.threadModels.set(tid, m); };
-    const assertPolicyEcho = (op, res) => {
-      const echo = verifyCodexPolicyEcho(res, cwd);
-      if (!echo.ok) { forceCloseShard = true; throw Object.assign(new Error(`CODEX_POLICY_ECHO_MISMATCH: ${op} (${echo.reason})`), { code: "CODEX_POLICY_ECHO_MISMATCH" }); }
-    };
+    const assertPolicyEcho = (op, res) => { const echo = verifyCodexPolicyEcho(res, cwd); if (!echo.ok) { forceCloseShard = true; throw Object.assign(new Error(`CODEX_POLICY_ECHO_MISMATCH: ${op} (${echo.reason})`), { code: "CODEX_POLICY_ECHO_MISMATCH" }); } };
     const startFreshThread = async () => {
-      const thRes = await client.threadStart({ cwd, sandbox: "danger-full-access", approvalPolicy, approvalsReviewer: "user" });
-      const tid = String(thRes?.thread?.id || "");
-      if (!tid) throw new Error("codex thread/start returned no thread id");
+      const thRes = await racePreStart(client.threadStart({ cwd, sandbox: "danger-full-access", approvalPolicy, approvalsReviewer: "user" }));
+      const tid = String(thRes?.thread?.id || ""); if (!tid) throw new Error("codex thread/start returned no thread id");
       assertPolicyEcho("thread/start", thRes); shard.loadedThreads?.set(tid, threadPolicySig); recordThreadModel(tid, thRes);
       return tid;
     };
@@ -481,7 +479,7 @@ export async function runCodexTurn({
     if (activeThreadId) {
       if (shard.loadedThreads?.get(activeThreadId) !== threadPolicySig) {
         try {
-          const rRes = await client.threadResume({ threadId: activeThreadId, cwd, sandbox: "danger-full-access", approvalPolicy, approvalsReviewer: "user", excludeTurns: true });
+          const rRes = await racePreStart(client.threadResume({ threadId: activeThreadId, cwd, sandbox: "danger-full-access", approvalPolicy, approvalsReviewer: "user", excludeTurns: true }));
           assertPolicyEcho("thread/resume", rRes); shard.loadedThreads?.set(activeThreadId, threadPolicySig); recordThreadModel(activeThreadId, rRes);
         } catch (resumeErr) {
           if (/no rollout found/i.test(String(resumeErr?.message || ""))) {
@@ -497,7 +495,7 @@ export async function runCodexTurn({
 
     if (switchedFrom && run?.peer?.expectResume) {
       run.peerConversationReset = true; forceCloseShard = true;
-      return { ok: false, interrupted: false, peerConversationReset: true, sessionId: activeThreadId, switchedFrom, turnId: null, resultText: "", thinking: "", usage: null, toolCount: 0, durationMs: Date.now() - t0, sawCompacted: false, timedOut: false, error: "peer_conversation_reset" };
+      return { ok: false, interrupted: false, promptSent: false, peerConversationReset: true, sessionId: activeThreadId, switchedFrom, turnId: null, resultText: "", thinking: "", usage: null, toolCount: 0, durationMs: Date.now() - t0, sawCompacted: false, timedOut: false, error: "peer_conversation_reset" };
     }
 
     evState.threadId = activeThreadId;
@@ -562,7 +560,7 @@ export async function runCodexTurn({
     persistTurnOutcome(interrupted, ok);
     if (!ok && outcome.error?.message && !evState.payloadTooLargeError) emit({ type: "error", message: outcome.error.message });
     return {
-      ok, interrupted, sessionId: activeThreadId, turnId: activeTurnId || null,
+      ok, interrupted, promptSent: true, sessionId: activeThreadId, turnId: activeTurnId || null,
       resultText: evState.text || evState.planText, thinking: evState.thinking, usage: evState.usage,
       toolCount: evState.tools.size, durationMs: Date.now() - t0, sawCompacted: evState.sawCompacted, timedOut, planState,
       subagentConvIds: subagentTracker.listAll().map((a) => a.threadId),
@@ -571,29 +569,31 @@ export async function runCodexTurn({
     };
   } catch (err) {
     batcher.flush();
+    if (!turnStartDispatched && (pendingAction === "INTERRUPT" || run?.aborted || err?.code === "CODEX_PRE_DISPATCH_ABORT")) {
+      if (userUuid && activeThreadId) { rollbackCodexUserTurn({ cwd, sessionId: activeThreadId, userUuid }); userUuid = null; persisted = true; }
+      return makeAbortedResult(activeThreadId, t0, evState);
+    }
     const uncertainAfterDispatch = turnStartDispatched && (err?.code === "CODEX_RPC_TIMEOUT" || err?.code === "CODEX_CLIENT_CLOSED" || err?.code === "CODEX_EXITED");
     if (uncertainAfterDispatch) forceCloseShard = true;
-    if (!turnStarted && !uncertainAfterDispatch && userUuid && activeThreadId) { rollbackCodexUserTurn({ cwd, sessionId: activeThreadId, userUuid }); userUuid = null; persisted = true; }
-    else persistTurnOutcome(Boolean(run?.aborted || uncertainAfterDispatch));
+    if (!run?.ended) {
+      if (!turnStarted && !uncertainAfterDispatch && userUuid && activeThreadId) { rollbackCodexUserTurn({ cwd, sessionId: activeThreadId, userUuid }); userUuid = null; persisted = true; }
+      else persistTurnOutcome(Boolean(run?.aborted || uncertainAfterDispatch));
+      emit({ type: "error", message: redactLiveOutput(String(err?.message || err)) });
+    }
     const errMsg = redactLiveOutput(String(err?.message || err));
-    emit({ type: "error", message: errMsg });
     return {
-      ok: false, interrupted: Boolean(run?.aborted), sessionId: activeThreadId || null, turnId: activeTurnId || null,
+      ok: false, interrupted: Boolean(run?.aborted), promptSent: Boolean(turnStarted || uncertainAfterDispatch), sessionId: activeThreadId || null, turnId: activeTurnId || null,
       resultText: evState.text || evState.planText, thinking: evState.thinking, usage: evState.usage,
       toolCount: evState.tools.size, durationMs: Date.now() - t0, sawCompacted: evState.sawCompacted, timedOut,
       subagentConvIds: subagentTracker.listAll().map((a) => a.threadId), error: errMsg,
     };
   } finally {
     if (limitTimer) clearTimeout(limitTimer); if (interruptTimer) clearTimeout(interruptTimer); if (escKillTimer) clearTimeout(escKillTimer);
-    if (run?.aborted || interruptInFlight || timedOut) {
-      killTurnChildren("SIGKILL");
-      if (client?.pid > 1 && descendants(client.pid).some((p) => !isBaselineMatch(p))) forceCloseShard = true;
-    }
+    if (run?.aborted || interruptInFlight || timedOut) { killTurnChildren("SIGKILL"); if (client?.pid > 1 && descendants(client.pid).some((p) => !isBaselineMatch(p))) forceCloseShard = true; }
     batcher.dispose();
     const keepPooled = !forceCloseShard && !timedOut && !isPeer && client?.pid > 0 && client.isAlive();
     if (run) Object.assign(run, { acpPooledPid: keepPooled ? client.pid : 0, child: null, cancelAcp: null, cancelCodex: null, forceKillAcp: null, forceFinish: null, inject: null, setMode: null });
-    try { client.setHandlers({ onNotification: prevHandlers?.onNotification || null, onRequest: prevHandlers?.onRequest || null, onClose: poolOnClose }); }
-    catch { /* 恢复分片池 onClose 句柄失败忽略 */ }
+    try { client.setHandlers({ onNotification: prevHandlers?.onNotification || null, onRequest: prevHandlers?.onRequest || null, onClose: poolOnClose }); } catch { /* 恢复分片池 onClose 句柄失败忽略 */ }
     pool.releaseShard(shard, { forceClose: forceCloseShard || timedOut || isPeer });
   }
 }

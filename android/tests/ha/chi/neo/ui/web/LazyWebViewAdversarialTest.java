@@ -175,12 +175,11 @@ public final class LazyWebViewAdversarialTest {
                     try {
                         go.await(3, TimeUnit.SECONDS);
                         for (int k = 0; k < opsPerThread; k++) {
-                            int op = r.nextInt(4);
+                            int op = r.nextInt(3);
                             switch (op) {
                                 case 0 -> ToolPanel.ensureWebViewHardened();
                                 case 1 -> ToolPanel.setWebContentsDebuggingDesired(true);
-                                case 2 -> ToolPanel.setWebContentsDebuggingDesired(false);
-                                default -> ToolPanel.initializeDevProcess();
+                                default -> ToolPanel.setWebContentsDebuggingDesired(false);
                             }
                         }
                     } catch (Throwable ex) {

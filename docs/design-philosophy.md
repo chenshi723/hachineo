@@ -21,7 +21,7 @@ That means more than "you can code offline":
 
 HachiNeo runs the official Antigravity CLI (`agy`) today, but the method underneath is general: a native toolchain, a system-call compatibility layer, a local gateway and a graphical shell. In principle, any AI agent delivered as a command-line program that runs on Linux arm64 can be brought to a phone the same way (Claude Code, Codex CLI or Kimi CLI, for example), and official mobile versions may well appear.
 
-We welcome that. This project is released under Apache-2.0, and both the methods and the pitfalls are documented in this repository. If it helps make on-device execution the norm, it has done its job.
+We welcome that. Since v0.4.2, this project is released under **GNU AGPL-3.0** (see [LICENSE](../LICENSE) and [NOTICE](../NOTICE); the inherited open-source baseline preserves its original Apache-2.0 text in [LICENSE-APACHE-2.0](../LICENSE-APACHE-2.0)), and both the methods and the pitfalls are documented in this repository. If it helps make on-device execution the norm, it has done its job.
 
 > For the record: this native architecture grew out of the open-source foundation first published on 2026-10-13, and HachiNeo carries it forward specifically for the official Antigravity CLI (`agy`).
 

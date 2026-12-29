@@ -204,13 +204,16 @@ public final class OklchMonetTest {
 
     private static void testThemePrefsAndFontSizing() {
         // Legacy preset migration
-        check(ThemePrefs.SKIN_NATIVE.equals(ThemePrefs.migrateLegacyPreset("PAPER")), "PAPER -> native");
+        check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.migrateLegacyPreset("PAPER")), "PAPER -> shise");
         check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.migrateLegacyPreset("MONET")), "MONET -> shise");
         check(ThemePrefs.SKIN_QIUSUO.equals(ThemePrefs.migrateLegacyPreset("MINIMAL")), "MINIMAL -> qiusuo");
         check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.migrateLegacyPreset("shise")), "shise passthrough");
-        check(ThemePrefs.SKIN_NATIVE.equals(ThemePrefs.migrateLegacyPreset("native")), "native passthrough");
+        check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.migrateLegacyPreset("native")), "removed native -> shise");
+        check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.normalizeSkin("native")), "normalizeSkin(native) -> shise");
         check(ThemePrefs.SKIN_QIUSUO.equals(ThemePrefs.migrateLegacyPreset("qiusuo")), "qiusuo passthrough");
         check(ThemePrefs.SKIN_ZHUYUE.equals(ThemePrefs.migrateLegacyPreset("zhuyue")), "zhuyue passthrough");
+        check(ThemePrefs.SKIN_SUJIAN.equals(ThemePrefs.migrateLegacyPreset("sujian")), "sujian passthrough");
+        check(ThemePrefs.SKIN_SUJIAN.equals(ThemePrefs.normalizeSkin("sujian")), "normalizeSkin(sujian)");
         check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.migrateLegacyPreset("goucheng")), "removed goucheng -> shise");
         check(ThemePrefs.SKIN_SHISE.equals(ThemePrefs.normalizeSkin("goucheng")), "normalizeSkin(goucheng) -> shise");
         ThemePrefs legacyGc = new ThemePrefs("goucheng", "light", "serif", "m", "", "");
@@ -244,7 +247,11 @@ public final class OklchMonetTest {
         check(ThemePrefs.useSystemUiFont("system"), "useSystemUiFont(system) == true");
 
         ThemePrefs base = new ThemePrefs("PAPER", "bad", "serif", "bad", null, null);
-        check(ThemePrefs.SKIN_NATIVE.equals(base.skin), "ctor migrates PAPER -> native");
+        check(ThemePrefs.SKIN_SHISE.equals(base.skin), "ctor migrates PAPER -> shise");
+        check("ss-auto".equals(base.encodeWebThemePref()), "shise encodes explicit ss- prefix");
+        check("qs-auto".equals(base.withSkin("qiusuo").encodeWebThemePref()), "qiusuo encodes explicit qs- prefix");
+        check("zy-auto".equals(base.withSkin("zhuyue").encodeWebThemePref()), "zhuyue encodes explicit zy- prefix");
+        check("sj-auto".equals(base.withSkin("sujian").encodeWebThemePref()), "sujian encodes explicit sj- prefix");
         check("auto".equals(base.mode), "ctor normalizes invalid mode -> auto");
         check("serif".equals(base.readfont), "ctor preserves serif");
         check("cc".equals(base.uifont), "6-arg ctor defaults uifont -> cc");
@@ -275,7 +282,7 @@ public final class OklchMonetTest {
             && "xl".equals(mutated.fs), "with* copy helpers update fields");
         check(ThemePrefs.SKIN_SHISE.equals(base.withSkin("goucheng").skin),
             "withSkin(goucheng) silently falls back to shise");
-        check("native".equals(base.skin) && "auto".equals(base.mode) && "cc".equals(base.uifont),
+        check("shise".equals(base.skin) && "auto".equals(base.mode) && "cc".equals(base.uifont),
             "with* keeps original immutable");
 
         check(ThemePrefs.isModeDark(null, "dark"), "isModeDark(null, dark) == true");

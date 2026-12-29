@@ -33,9 +33,9 @@ public final class SkinRulesRegressionTest {
     private static int passed = 0;
     private static final String[] SKINS = {
         ThemePrefs.SKIN_SHISE,
-        ThemePrefs.SKIN_NATIVE,
         ThemePrefs.SKIN_QIUSUO,
-        ThemePrefs.SKIN_ZHUYUE
+        ThemePrefs.SKIN_ZHUYUE,
+        ThemePrefs.SKIN_SUJIAN
     };
 
     private static void check(boolean cond, String msg) {
@@ -58,6 +58,7 @@ public final class SkinRulesRegressionTest {
         testSessionRowStyleMatrix();
         testCleanupAndDecentralizationGuards();
         testRefactoredHelperRuntimeContracts();
+        testDrawerHeaderBrandAndCollapseButtonContract();
 
         System.out.println("PASS SkinRulesRegressionTest (" + passed + " assertions)");
     }
@@ -77,19 +78,6 @@ public final class SkinRulesRegressionTest {
             }
         }
 
-        for (NativeTheme.Preset p : NativeTheme.Preset.values()) {
-            for (boolean dark : new boolean[] { false, true }) {
-                ThemeTokens lt = ThemePalettes.forLegacyPreset(p, dark);
-                check(lt != null && lt.rules != null, "forLegacyPreset propagates non-null rules for " + p + "/" + dark);
-                String expectedSkin = switch (p) {
-                    case PAPER -> ThemePrefs.SKIN_NATIVE;
-                    case MONET -> ThemePrefs.SKIN_SHISE;
-                    case MINIMAL -> ThemePrefs.SKIN_QIUSUO;
-                };
-                check(expectedSkin.equals(lt.rules.skin()), "forLegacyPreset maps " + p + " to " + expectedSkin);
-            }
-        }
-
         for (boolean dark : new boolean[] { false, true }) {
             ThemeTokens shise = OklchMonet.shiseScheme("#3b82f6", dark, 1.0f, true);
             check(shise != null && shise.rules != null && shise.rules.isSoftTonal(),
@@ -100,17 +88,17 @@ public final class SkinRulesRegressionTest {
         check(SkinRules.forSkin("goucheng").isSoftTonal()
                 && ThemePrefs.SKIN_SHISE.equals(SkinRules.forSkin("goucheng").skin()),
             "SkinRules.forSkin(goucheng) silently falls back to shise");
-        check(SkinRules.forSkin("PAPER").isPaper(), "SkinRules.forSkin(PAPER) maps to native");
+        check(SkinRules.forSkin("native").isSoftTonal()
+                && ThemePrefs.SKIN_SHISE.equals(SkinRules.forSkin("native").skin()),
+            "SkinRules.forSkin(native) silently falls back to shise");
+        check(SkinRules.forSkin("PAPER").isSoftTonal(), "SkinRules.forSkin(PAPER) maps to shise");
         check(SkinRules.forSkin("MINIMAL").isMinimal(), "SkinRules.forSkin(MINIMAL) maps to qiusuo");
     }
 
     private static void testQiusuoTopDividerAndComposerPillInvariants() {
         for (String skin : SKINS) {
             SkinRules r = SkinRules.forSkin(skin);
-            boolean isNative = ThemePrefs.SKIN_NATIVE.equals(skin);
             boolean isQiusuo = ThemePrefs.SKIN_QIUSUO.equals(skin);
-            check(r.showComposerTopBorder() == isNative,
-                "showComposerTopBorder() true ONLY for native (" + skin + ")");
             check(r.usePlainTopbarBg() == isQiusuo,
                 "usePlainTopbarBg() true ONLY for qiusuo (" + skin + ")");
             check(r.useSingleLayerPermStrip() == isQiusuo,
@@ -176,7 +164,6 @@ public final class SkinRulesRegressionTest {
             "android/java/ha/chi/neo/ui/composer/ComposerCompletionView.java",
             "android/java/ha/chi/neo/ui/composer/ComposerPlusSheet.java",
             "android/java/ha/chi/neo/ui/drawer/DrawerChromeViews.java",
-            "android/java/ha/chi/neo/ui/drawer/DrawerSearchFilterBar.java",
             "android/java/ha/chi/neo/ui/drawer/DrawerRowStyleHelper.java",
             "android/java/ha/chi/neo/ui/widgets/CodeBlockView.java",
             "android/java/ha/chi/neo/ui/chat/blocks/PermCardBinder.java",
@@ -230,24 +217,10 @@ public final class SkinRulesRegressionTest {
         checkClose(shPill.strokeDp(), 0f, "shise composerPill strokeDp == 0f");
         checkClose(shPill.cornerDp(), 28f, "shise composerPill cornerDp == 28f");
 
-        // native
-        ThemeTokens naT = ThemePalettes.forWebSkin(ThemePrefs.SKIN_NATIVE, "#4285f4", false, 1.0f, false);
-        SkinRules na = naT.rules;
-        check(na.isPaper(), "native isPaper()");
-        checkClose(na.toolCardCornerDp(), 10f, "native toolCardCornerDp() == 10f");
-        checkClose(na.tableCornerDp(), 0f, "native tableCornerDp() == 0f");
-        checkClose(na.drawerRightRoundingDp(), 0f, "native docked drawer stays straight 0f");
-        checkClose(na.overlayDrawerRightRoundingDp(), 21f, "native overlay drawer rounds outer corners to 21f");
         checkClose(SkinRules.forSkin(ThemePrefs.SKIN_QIUSUO).overlayDrawerRightRoundingDp(), 21f,
             "qiusuo overlay drawer rounds outer corners to 21f");
         checkClose(SkinRules.forSkin(ThemePrefs.SKIN_ZHUYUE).overlayDrawerRightRoundingDp(), 21f,
             "zhuyue overlay drawer rounds outer corners to 21f");
-        check(!na.useSingleLayerPermStrip(), "native useSingleLayerPermStrip() == false");
-        checkClose(na.inlineCodeCornerDp(), 5f, "native inlineCodeCornerDp() == 5f");
-        SkinRules.ComposerPillStyle naPill = na.composerPillStyle(naT, false);
-        check(naPill.minHeightDp() == 48, "native composerPill minHeightDp == 48");
-        check(naPill.sendBtnSizeDp() == 34, "native composerPill sendBtnSizeDp == 34");
-        checkClose(naPill.cornerDp(), 18f, "native composerPill cornerDp == 18f");
 
         // zhuyue
         ThemeTokens zyT = ThemePalettes.forWebSkin(ThemePrefs.SKIN_ZHUYUE, "#4285f4", false, 1.0f, false);
@@ -272,6 +245,42 @@ public final class SkinRulesRegressionTest {
         check(zy.contextBarFillEnd(zyT) == SkinRules.mixColors(zyT.accent, zyT.bg4, 0.30f),
             "zhuyue contextBarFillEnd == mixColors(accent, bg4, 0.30f)");
 
+        // sujian: 100% zhuyue geometry + warm paper/charcoal palette (no stark #FFFFFF)
+        ThemeTokens sjLight = ThemePalettes.forWebSkin(ThemePrefs.SKIN_SUJIAN, "#4285f4", false, 1.0f, false);
+        ThemeTokens sjDark = ThemePalettes.forWebSkin(ThemePrefs.SKIN_SUJIAN, "#4285f4", true, 1.0f, false);
+        SkinRules sj = sjLight.rules;
+        check(sj.isWarmPaper() && !sj.isCrispMono() && !sj.isSoftTonal() && !sj.isMinimal(),
+            "sujian rules identity");
+        check("素笺".equals(sj.displayNameKey()), "sujian displayNameKey");
+        check(sj.topbarBorderDp() == zy.topbarBorderDp(), "sujian topbarBorderDp matches zhuyue");
+        checkClose(sj.toolCardCornerDp(), zy.toolCardCornerDp(), "sujian toolCardCornerDp matches zhuyue");
+        checkClose(sj.codeBlockCornerDp(), zy.codeBlockCornerDp(), "sujian codeBlockCornerDp matches zhuyue");
+        checkClose(sj.tableCornerDp(), zy.tableCornerDp(), "sujian tableCornerDp matches zhuyue");
+        checkClose(sj.inlineCodeCornerDp(), zy.inlineCodeCornerDp(), "sujian inlineCodeCornerDp matches zhuyue");
+        checkClose(sj.overlayDrawerRightRoundingDp(), zy.overlayDrawerRightRoundingDp(),
+            "sujian overlayDrawerRightRoundingDp matches zhuyue");
+        check(sj.drawerStyle().equals(zy.drawerStyle()), "sujian drawerStyle matches zhuyue");
+        check(sj.blockquoteHasCard() == zy.blockquoteHasCard(), "sujian blockquoteHasCard matches zhuyue");
+        check(sj.pageBgColor(sjLight, false) == sjLight.bg2 && sj.pageBgColor(sjDark, true) == sjDark.bg,
+            "sujian pageBgColor hierarchy matches zhuyue");
+        check(sj.panelBgColor(sjLight, false) == 0xFFFAF8F3 && sj.panelBgColor(sjDark, true) == sjDark.bg3,
+            "sujian panelBgColor uses warm ivory light & bg3 dark");
+        SkinRules.ComposerPillStyle sjPill = sj.composerPillStyle(sjLight, false);
+        check(sjPill.minHeightDp() == zyPill.minHeightDp()
+                && sjPill.sendBtnSizeDp() == zyPill.sendBtnSizeDp()
+                && sjPill.containerPadVDp() == zyPill.containerPadVDp()
+                && sjPill.inputPadVDp() == zyPill.inputPadVDp()
+                && sjPill.plusBtnBottomDp() == zyPill.plusBtnBottomDp()
+                && sjPill.interjectBtnBottomDp() == zyPill.interjectBtnBottomDp(),
+            "sujian composerPill geometry matches zhuyue exactly");
+        checkClose(sjPill.cornerDp(), zyPill.cornerDp(), "sujian composerPill cornerDp == 28f");
+        checkClose(sjPill.strokeDp(), zyPill.strokeDp(), "sujian composerPill strokeDp == 1f");
+        checkClose(sjPill.elevationDp(), zyPill.elevationDp(), "sujian composerPill elevationDp == 0f");
+        check(sjPill.bgColor() == 0xFFFAF8F3, "sujian light composerPill avoids stark white");
+        check(SkinPageMetrics.inputBgColor(sjLight, false) == 0xFFFAF8F3
+                && SkinPageMetrics.inputBgColor(sjDark, true) == sjDark.bg4,
+            "sujian inputBgColor avoids stark white and matches zhuyue dark bg4");
+
         // qiusuo shared card/inline corners & parity rules
         ThemeTokens qsLight = ThemePalettes.forWebSkin(ThemePrefs.SKIN_QIUSUO, "#4285f4", false, 1.0f, false);
         ThemeTokens qsDark = ThemePalettes.forWebSkin(ThemePrefs.SKIN_QIUSUO, "#4285f4", true, 1.0f, false);
@@ -283,8 +292,7 @@ public final class SkinRulesRegressionTest {
             "qiusuo listMarkerColor uses t.fg");
         check(qs.listMarkerColor(qsLight, "task", false, true) == qsLight.okColor,
             "qiusuo checked task listMarkerColor uses t.okColor");
-        check(!qs.blockquoteHasCard() && sh.blockquoteHasCard() && na.blockquoteHasCard()
-                && zy.blockquoteHasCard(),
+        check(!qs.blockquoteHasCard() && sh.blockquoteHasCard() && zy.blockquoteHasCard(),
             "blockquoteHasCard() false ONLY for qiusuo");
         check(qs.toolCardBorderColor(qsLight, false) == 0xFFEBEEF2,
             "qiusuo light toolCardBorderColor == 0xFFEBEEF2");
@@ -452,6 +460,61 @@ public final class SkinRulesRegressionTest {
         check(BlockBindContext.hasSelectionPayload(Arrays.asList("sel", "sel"))
                 && BlockBindContext.isSelectionOnlyPayload(Arrays.asList("sel", "sel")),
             "[\"sel\", \"sel\"] payloads -> (true, true)");
+    }
+
+    private static void testDrawerHeaderBrandAndCollapseButtonContract() throws IOException {
+        for (String skin : SKINS) {
+            for (boolean dark : new boolean[] { false, true }) {
+                ThemeTokens t = ThemePalettes.forWebSkin(skin, "#4285f4", dark, 1.0f, false);
+                int accent = t.rules.brandAccentColor(t);
+                int expected = ThemePrefs.SKIN_ZHUYUE.equals(skin) ? t.zyBlue : t.accent;
+                check(accent == expected, "brandAccentColor matches expected for " + skin + "/" + dark);
+                check(accent != t.fg, "brandAccentColor contrasts with primary fg for " + skin + "/" + dark);
+            }
+        }
+        check(Arrays.equals(SkinRules.brandAccentSpanRange("HachiNeo"), new int[] { 5, 8 }),
+            "brandAccentSpanRange highlights Neo in HachiNeo");
+        check(Arrays.equals(SkinRules.brandAccentSpanRange("HachiNeo dev"), new int[] { 5, 8 }),
+            "brandAccentSpanRange highlights Neo in HachiNeo dev");
+        check(Arrays.equals(SkinRules.brandAccentSpanRange("Codnexture"), new int[] { 3, 10 }),
+            "brandAccentSpanRange highlights nexture in Codnexture");
+        check(Arrays.equals(SkinRules.brandAccentSpanRange("Codnexture dev"), new int[] { 3, 10 }),
+            "brandAccentSpanRange highlights nexture in Codnexture dev");
+        check(Arrays.equals(SkinRules.brandAccentSpanRange("Custom"), new int[] { -1, -1 })
+                && Arrays.equals(SkinRules.brandAccentSpanRange(""), new int[] { -1, -1 })
+                && Arrays.equals(SkinRules.brandAccentSpanRange(null), new int[] { -1, -1 }),
+            "brandAccentSpanRange safely skips unknown/empty/null labels");
+
+        String chromeSrc = readRepoFile("android/java/ha/chi/neo/ui/drawer/DrawerChromeViews.java");
+        check(chromeSrc.contains("HEADER_BRAND_SP = 22f")
+                && chromeSrc.contains("OVERLAY_BRAND_SP = 18f")
+                && chromeSrc.contains("HEADER_MIN_HEIGHT_DP = 44"),
+            "DrawerChromeViews keeps 22sp docked brand title for tablets and scales overlay phone drawer down ~18% to 18sp");
+        check(chromeSrc.contains("dockedMode ? theme.uiBoldTypeface : theme.uiTypeface")
+                && chromeSrc.contains("applyBrandTitle();"),
+            "DrawerChromeViews lightens brand typeface weight in overlay drawer and refreshes on docked mode change");
+        check(chromeSrc.contains("SkinRules.brandAccentSpanRange(") && chromeSrc.contains("brandAccentColor("),
+            "DrawerChromeViews applies two-tone brand styling");
+        check(!chromeSrc.contains("GradientDrawable.OVAL")
+                && chromeSrc.contains("closeBtn.setVisibility(docked ? View.VISIBLE : View.GONE)")
+                && chromeSrc.contains("collapseIconColor(theme.tokens, theme.dark)"),
+            "DrawerChromeViews keeps bare muted double-chevron collapse button without oval backing and hides it in overlay drawer");
+
+        String drawerSrc = readRepoFile("android/java/ha/chi/neo/ui/drawer/SessionDrawerView.java");
+        check(drawerSrc.contains("public void setDockedMode(boolean docked)"),
+            "SessionDrawerView exposes setDockedMode");
+        String hostSrc = readRepoFile("android/java/ha/chi/neo/ui/shell/NativeWorkspaceDrawerHost.java");
+        check(hostSrc.contains("drawer.setDockedMode(false)") && hostSrc.contains("drawer.setDockedMode(docked)"),
+            "NativeWorkspaceDrawerHost syncs docked mode for both swipe-open and placement sync");
+        String shellSrc = readRepoFile("android/java/ha/chi/neo/ui/shell/NativeWorkspaceShell.java");
+        check(shellSrc.contains("drawerView.setDockedMode(docked)"),
+            "NativeWorkspaceShell propagates docked mode on column measurement");
+
+        String iconXml = readRepoFile("android/res/drawable/ic_sidebar_close.xml");
+        check(iconXml.contains("M11.5,17.5 L6,12 L11.5,6.5 M18,17.5 L12.5,12 L18,6.5")
+                && iconXml.contains("android:autoMirrored=\"true\"")
+                && iconXml.contains("android:strokeWidth=\"1.7\""),
+            "ic_sidebar_close uses minimal 1.7-stroke double-chevron vector with RTL autoMirrored");
     }
 
     private static Path resolveRepoPath(String relPath) throws IOException {

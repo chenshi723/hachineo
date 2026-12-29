@@ -1,18 +1,17 @@
 --------------------------- MODULE CrashRecovery ---------------------------
 (*
- * 1-to-1 TLA+ formal model of HachiNeo's dual-file + scheduler crash recovery
+ * 1-to-1 TLA+ formal model of HachiNeo's dual-file crash recovery
  * protocol under arbitrary SIGKILL and individual atomic write ENOSPC failures.
  *
  * Mapped directly to production code:
  *   - gateway/gw/queue.mjs  (RUN_MARK, INTR_FILE, saveRunMark, writeRunMark,
  *                            persistInterrupted, setInterrupted, clearInterrupted,
- *                            TRASH_HOOKS, recoverRunMark, enqueue/commitHandoff,
+ *                            TRASH_HOOKS, recoverRunMark, enqueue,
  *                            POST /api/chat, POST /api/interrupted/dismiss)
- *   - gateway/gw/sched.mjs  (DB.pending, store, retireOccurrence, settleHandoff,
- *                            fireNow -> enqueue(commitHandoff), RECOVER_HOOKS,
- *                            END_HOOKS, tick)
  *   - gateway/gw/run.mjs    (startRun, clearAcpTurnMarkers -> clearInterrupted)
  *   - gateway/server.mjs    (boot order: recoverRunMark after listen)
+ * (Note: mobile sched.mjs was uninstalled post-v0.2.16; historical job sc1 is retained
+ *  solely to reproduce the v0.2.16 CrashRecovery_NoReplayAfterDone witness.)
  *)
 EXTENDS Naturals, FiniteSets
 
@@ -805,17 +804,9 @@ NoSilentMessageLossAfterDurableAck ==
 NoResurrectedDismissal ==
   pc = "running" => (\A x \in dismissedCards : x \notin memIntr)
 
-\* 3a. Scheduled occurrence NEVER automatically executes twice (without manual ⚡ resume)!
-NoAutoDoubleScheduledDelivery ==
-  sc1AutoExecCount <= 1
-
-\* 3b. Scheduled occurrence NEVER executes again AFTER already completing endRun (sc1Done=TRUE),
+\* 3b. Held job NEVER executes again AFTER already completing endRun (sc1Done=TRUE),
 \*     even if user clicks ⚡ on a stale recovered queue item!
 NoReplayAfterCompletedSched ==
   ~sc1ExecAfterDone
-
-\* 3c. Strict: scheduled occurrence executes at most once total (even across crash + manual ⚡).
-NoDoubleScheduledDelivery ==
-  sc1ExecCount <= 1
 
 =============================================================================

@@ -14,7 +14,8 @@ import { PROVIDER, flushBill, hasAcpKeyChannel, isOpenAiConfiguredModel, keyOf, 
 import { getEngineName, proxyPort, titlePort, usagePort } from "./engine-port.mjs";
 import { defaultProviderId, engineProfile } from "./engine-catalog.mjs";
 import { cachedModels } from "./models.mjs";
-import { MISC, NAMES, findSessionFile, saveNames } from "./sessions.mjs";
+import { MISC, NAMES, findSessionFile } from "./sessions.mjs";
+import { setSessionName } from "./session-meta.mjs";
 import { isInjected } from "./integrity.mjs";
 import { publish } from "./bus.mjs";
 import { flushUsage } from "./usage.mjs";
@@ -187,8 +188,8 @@ async function askViaAcpOneShot(agyPrompt, { provider: P, model, systemAppend = 
       timer = setTimeout(() => {
         timedOut = true;
         if (client) {
-          try { killTree(client.child); } catch {}
-          try { client.close(); } catch {}
+          try { killTree(client.child); } catch { /* 标题生成子进程已提前退出 */ }
+          try { client.close(); } catch { /* ACP 客户端句柄已关闭 */ }
         }
         reject(new Error("timeout"));
       }, 180000);
@@ -289,8 +290,8 @@ async function askViaAcpOneShot(agyPrompt, { provider: P, model, systemAppend = 
   } finally {
     if (timer) clearTimeout(timer);
     if (client) {
-      try { client.close(); } catch {}
-      try { killTree(client.child); } catch {}
+      try { client.close(); } catch { /* 清理阶段 ACP 客户端已关闭 */ }
+      try { killTree(client.child); } catch { /* 清理阶段子进程已退出 */ }
     }
   }
 }
@@ -369,11 +370,11 @@ export async function ask(prompt, o = {}) {
         releaseLock();
         const cleanOut = stripAgyGlog(out), cleanErr = stripAgyGlog(err);
         let j = null;
-        try { j = JSON.parse(cleanOut); } catch {}
+        try { j = JSON.parse(cleanOut); } catch { /* 整段输出含非 JSON 前后缀，回退逐行解析 */ }
         if (!j) {
           for (const l of cleanOut.split("\n").reverse()) {
             if (!l.trim()) continue;
-            try { j = JSON.parse(l); break; } catch {}
+            try { j = JSON.parse(l); break; } catch { /* 跳过非 JSON 日志行，继续向前查找结果行 */ }
           }
         }
         const has = (k) => Object.prototype.hasOwnProperty.call(j, k);
@@ -417,8 +418,8 @@ export async function ask(prompt, o = {}) {
         if (done || exitTimer) return;
         // 子孙进程未关 stdio 时 close 永不触发：退出 2 秒后兜底收尾并销毁管道（P1-12）
         exitTimer = setTimeout(() => {
-          try { child.stdout?.destroy(); child.stderr?.destroy(); } catch {}
-          try { killTree(child); } catch {}
+          try { child.stdout?.destroy(); child.stderr?.destroy(); } catch { /* 超时收尾时输出流已销毁 */ }
+          try { killTree(child); } catch { /* 超时收尾时子进程已退出 */ }
           finishOutput(code);
         }, 2000);
         exitTimer.unref?.();
@@ -586,10 +587,8 @@ async function run(sid, P, model) {
     const v = validateTitle(got, LAST_LANG);
     if (v.ok) {
       if (!findSessionFile(sid) || titled(sid) || MISC[sid]) return;
-      NAMES[sid] = v.title;
-      const ok = saveNames();
-      if (!ok) delete NAMES[sid];
-      else publish({ type: "session_meta", sessionId: sid, op: "autotitle", title: v.title });
+      const ok = setSessionName(sid, v.title);
+      if (ok) publish({ type: "session_meta", sessionId: sid, op: "autotitle", title: v.title });
       log(`自动起名${ok ? "" : "没存上（已回滚）"}「${v.title}」（${m || "默认型号"}，${r.tin}/${r.tout} token）`);
       return;
     }

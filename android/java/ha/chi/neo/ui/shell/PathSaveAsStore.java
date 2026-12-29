@@ -77,7 +77,7 @@ public final class PathSaveAsStore {
         if (ctx != null) {
             try {
                 ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                    .edit().remove(KEY_PREF_SAVE_AS).commit();
+                    .edit().remove(KEY_PREF_SAVE_AS).apply();
             } catch (RuntimeException ignored) { /* 忽略测试/无效上下文清理异常 */ }
         }
     }
@@ -105,7 +105,7 @@ public final class PathSaveAsStore {
     static void handleLostState(Activity act, Intent data) {
         if (act == null) return;
         if (data != null && data.getData() != null) {
-            NativeSaveAsHelper.deleteIfEmpty(act.getContentResolver(), data.getData());
+            NativeSaveAsHelper.deleteIfEmptyAsync(act, data.getData());
         }
         UiToast.showLong(act, NativeTheme.t("导出状态已丢失，请重新保存"));
     }

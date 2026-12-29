@@ -311,7 +311,7 @@ function extractSearchCommandPaths(args, { allowRgExtra = false } = {}) {
     if (!sawDoubleDash && a === "--") { sawDoubleDash = true; continue; }
     if (!sawDoubleDash && a.startsWith("-")) {
       const fn = a.includes("=") ? a.slice(0, a.indexOf("=")) : a;
-      if (fn === "-e" || fn === "--regexp" || (a.length > 2 && a.startsWith("-e") && !a.startsWith("--"))) explicitPattern = true;
+      if (fn === "-e" || fn === "--regexp" || (a.length > 2 && a.startsWith("-e") && !a.startsWith("--")) || (allowRgExtra && fn === "--files")) explicitPattern = true;
       const needsVal = fn === "-e" || fn === "--regexp" || SEARCH_NUM_FLAGS.has(fn)
         || (allowRgExtra && (fn === "-g" || fn === "--glob" || fn === "-t" || fn === "--type" || fn === "-T" || fn === "--type-not" || fn === "--max-depth"));
       if (needsVal && !a.includes("=")) i++;
@@ -330,10 +330,12 @@ export function extractReadOnlyCommandPaths(cmdStr) {
   const bin = toks[0];
   const out = [];
   if (bin === "find") {
+    let sawPath = false;
     for (let i = 1; i < toks.length; i++) {
       const a = toks[i];
-      if (a === "--") continue;
+      if (!sawPath && (a === "-P" || a === "-H" || a === "-L" || a === "--")) continue;
       if (a.startsWith("-") || a === "!" || a === "(") break;
+      sawPath = true;
       out.push(a);
     }
     return out;

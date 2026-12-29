@@ -26,15 +26,15 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 顶栏 5 键分组拖拽重排控件（常驻 / 收进 ⋯ / 隐藏 + ic_drag_grip 组内拖拽 + 无障碍上移/下移回退）。
+ * 顶栏 4 键分组拖拽重排控件（常驻 / 收进 ⋯ / 隐藏 + ic_drag_grip 组内拖拽 + 无障碍上移/下移回退）。
  */
 public final class TopbarReorderWidget extends LinearLayout {
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT, WC = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final Consumer<TopbarConfig> onChange;
     private final GradientDrawable containerBg = new GradientDrawable();
-    private final List<RowHolder> rows = new ArrayList<>(5);
-    private final List<View> dividers = new ArrayList<>(4);
+    private final List<RowHolder> rows = new ArrayList<>(4);
+    private final List<View> dividers = new ArrayList<>(3);
 
     private NativeTheme theme;
     private TopbarConfig config = TopbarConfig.DEFAULT;
@@ -206,7 +206,8 @@ public final class TopbarReorderWidget extends LinearLayout {
             View v = rows.get(j).root;
             float y = (d.fromIdx < j && j <= d.toIdx) ? -d.stepPx : ((d.toIdx <= j && j < d.fromIdx) ? d.stepPx : 0f);
             v.animate().cancel();
-            if (animate) v.animate().translationY(y).setDuration(120L).start(); else v.setTranslationY(y);
+            if (animate) v.animate().translationY(y).setDuration(180L).setInterpolator(UiMotion.fastOutSlowIn()).start();
+            else v.setTranslationY(y);
         }
     }
 
@@ -261,14 +262,14 @@ public final class TopbarReorderWidget extends LinearLayout {
     static String labelKeyFor(String id) {
         return id == null ? "" : switch (id) {
             case "files" -> "文件浏览器"; case "term" -> "终端"; case "web" -> "浏览器";
-            case "palette" -> "命令面板"; case "new" -> "新会话"; default -> id;
+            case "new" -> "新会话"; default -> id;
         };
     }
 
     static String iconNameFor(String id) {
         return id == null ? "ic_settings" : switch (id) {
             case "files" -> "ic_folder"; case "term" -> "ic_term"; case "web" -> "ic_tool_web";
-            case "palette" -> "ic_palette"; case "new" -> "ic_plus"; default -> "ic_settings";
+            case "new" -> "ic_plus"; default -> "ic_settings";
         };
     }
 

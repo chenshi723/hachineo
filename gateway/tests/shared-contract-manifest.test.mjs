@@ -30,7 +30,6 @@ const { SETTINGS, routeSettings } = await import("../gw/settings.mjs");
 const { providerById, upsertProvider } = await import("../gw/providers.mjs");
 const { clampAutoCompact, effortLevelsOf, providerList } = await import("../gw/models.mjs");
 const { PROJECTS, projectSlug, routeProjects } = await import("../gw/projects.mjs");
-const { routeSched } = await import("../gw/sched.mjs");
 const { routeRun } = await import("../gw/run.mjs");
 const { createAcpPermissionHandler } = await import("../gw/run-permissions.mjs");
 const { makeApprovalDispatcher } = await import("../gw/codex-turn-approval.mjs");
@@ -310,7 +309,7 @@ export function verifyExecutionReceipt(manifest, receiptIds, side) {
   };
 }
 
-// ── 1. Manifest integrity & full Gateway provider receipt verification (80/80) ──
+// ── 1. Manifest integrity & full Gateway provider receipt verification (77/77) ──
 test("R-148：统一契约清单校验 + Gateway 提供方全量执行回执（blocks + stream_events + settings + projects + codex）", async () => {
   const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
   const mv = validateContractManifest(manifest, FIX_ROOT);
@@ -394,7 +393,7 @@ test("R-148：统一契约清单校验 + Gateway 提供方全量执行回执（b
     receipt.push(entry.id);
   }
 
-  // ── Domain 2: stream_events (28 passthrough + 8 control + 6 codex + 4 cross-page reconnect) ──
+  // ── Domain 2: stream_events (26 passthrough + 8 control + 6 codex + 4 cross-page reconnect) ──
   const nativeSrc = fs.readFileSync(NATIVE_MJS_PATH, "utf8");
   const passthroughSet = parseStringSetFromSource(nativeSrc, "PASSTHROUGH_TYPES");
   const gatedLiveSet = parseStringSetFromSource(nativeSrc, "GATED_LIVE_TYPES");
@@ -430,7 +429,7 @@ test("R-148：统一契约清单校验 + Gateway 提供方全量执行回执（b
     } else if (item.kindGroup === "codex") {
       const wantCat = `codex_${item.disposition}`;
       assert.equal(entry.category, wantCat, `${entry.id} category 必须匹配 disposition`);
-      assert.equal(passthroughSet.has(item.type), false, `${item.type} 不得污染 PASSTHROUGH_TYPES(28)`);
+      assert.equal(passthroughSet.has(item.type), false, `${item.type} 不得污染 PASSTHROUGH_TYPES(26)`);
       assert.equal(Boolean(item.inBlockBaseline), blockBaselineSet.has(item.type), `${item.type} BLOCK_BASELINE_TYPES 漂移`);
       if (item.emitsUiPatch) {
         const st = mod.createLiveTurnState(item.sample.runId || "r-cdx-1", item.sample.sessionId || "sess-cdx-1", 1, { compactToolPatches: true });
@@ -623,15 +622,6 @@ test("R-148：统一契约清单校验 + Gateway 提供方全量执行回执（b
       Object.assign(SETTINGS, prev);
       fs.rmSync(PATHS.settings, { force: true });
     }
-  }
-
-  // set-04: GET /api/sched returns fx:null in agy-only mode
-  {
-    const v = setById.get("set-04-sched-fx-null");
-    const r = await invokeRoute(routeSched, "GET", "/api/sched");
-    assert.equal(r.status, 200);
-    assert.equal(r.json.fx === null, v.expected.fxIsNull);
-    receipt.push(v.id);
   }
 
   // set-05: openai maxConcurrency omitted vs blank/null clear vs range & allowWorkflow absent
@@ -1220,7 +1210,7 @@ test("R-148：统一契约清单校验 + Gateway 提供方全量执行回执（b
     bindAgyEnginePorts();
   }
 
-  // Final provider receipt verification (80/80)
+  // Final provider receipt verification (77/77)
   const check = verifyExecutionReceipt(manifest, receipt, "provider");
   assert.equal(check.ok, true, `提供方执行回执校验失败:\n${check.errors.join("\n")}`);
   assert.equal(check.verifiedCount, manifest.entries.length, "提供方必须覆盖清单全部条目");

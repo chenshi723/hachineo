@@ -1,6 +1,5 @@
 package ha.chi.neo;
 
-import ha.chi.neo.ui.model.ChangelogModels;
 import ha.chi.neo.ui.model.CodexEffortResolver;
 import ha.chi.neo.ui.model.CodexLoginModels;
 import ha.chi.neo.ui.model.CodexLoginModels.DeviceCodePhase;
@@ -8,13 +7,13 @@ import ha.chi.neo.ui.model.CodexLoginModels.DeviceCodeState;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.ComposerQuotaCodec;
 import ha.chi.neo.ui.model.ContextUsageState;
-import ha.chi.neo.ui.model.HelpDocModel;
 import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.model.SettingsDeviceLabels;
 import ha.chi.neo.ui.model.SettingsGeneralModels;
 import ha.chi.neo.ui.model.SettingsProviderModels.AutoCompactMath;
 import ha.chi.neo.ui.model.SettingsProviderModels.ExtraModel;
 import ha.chi.neo.ui.model.SettingsProviderModels.ProviderEntry;
+import ha.chi.neo.ui.net.NativeExtClient;
 import ha.chi.neo.ui.net.SettingsLoginClient;
 import ha.chi.neo.ui.net.SettingsProviderClient.ModelOption;
 import ha.chi.neo.ui.net.SettingsProviderClient.ModelsCatalog;
@@ -66,7 +65,7 @@ public final class CodexUiAndBrandRegressionTest {
         testRateLimitsAndQuotaCodec();
         testProjectAndDeviceLabelsAndGeneralAccent();
         testNotifyQuestionTools();
-        testCodexDocsChangelogWhatsNewAndBuildScript();
+        testCodexBuildScriptLabel();
         testUiSourceContracts();
         testAudit4RelayHardeningAndLoopbackAlignment();
         testFix4ContextWindowAndAutoCompactLinkage();
@@ -231,52 +230,9 @@ public final class CodexUiAndBrandRegressionTest {
         check(!Notify.isQuestionTool("bash"), "bash is not a question tool");
     }
 
-    private static void testCodexDocsChangelogWhatsNewAndBuildScript() throws Exception {
-        check("https://github.com/chenshi723/codnexture".equals(HelpDocModel.communityRepo(true)),
-            "Codex communityRepo points to chenshi723/codnexture");
-        check("https://github.com/chenshi723/hachineo".equals(HelpDocModel.communityRepo(false)),
-            "AGY communityRepo stays chenshi723/hachineo");
-        check(HelpDocModel.contributingUrl("zh-CN", true).equals("https://github.com/chenshi723/codnexture/blob/main/CONTRIBUTING.zh-CN.md"),
-            "Codex zh contributingUrl points to codnexture");
-        check(HelpDocModel.contributingUrl("en", false).equals("https://github.com/chenshi723/hachineo/blob/main/CONTRIBUTING.md"),
-            "AGY en contributingUrl stays hachineo");
-
-        for (String[] pair : new String[][] { { "gateway/web/help-codex/zh.md", "zh" }, { "gateway/web/help-codex/en.md", "en" } }) {
-            String md = readRepoFile(pair[0]);
-            assertNoBrandBleed(md, pair[0]);
-            check(md.contains("Codnexture") && md.contains("AGENTS.md") && md.contains("~/.codex/skills") && md.contains("~/.agents/skills"),
-                pair[0] + " covers Codnexture, AGENTS.md, and both skill dirs");
-            HelpDocModel.HelpDoc doc = HelpDocModel.parse(md, pair[1]);
-            check(!doc.title().isEmpty() && doc.sections().size() >= 6, pair[0] + " parses title and >=6 sections");
-            boolean hasSteps = false, hasLegend = false, hasIssues = false;
-            for (HelpDocModel.HelpSection s : doc.sections()) {
-                for (HelpDocModel.SectionPart p : s.parts()) {
-                    if (p.kind() == HelpDocModel.PartKind.STEPS && !p.steps().isEmpty()) hasSteps = true;
-                    if (p.kind() == HelpDocModel.PartKind.LEGEND && !p.legend().isEmpty()) hasLegend = true;
-                    if (p.kind() == HelpDocModel.PartKind.ISSUES && !p.issues().isEmpty()) hasIssues = true;
-                }
-            }
-            check(hasSteps && hasLegend && hasIssues, pair[0] + " parses STEPS, LEGEND, and ISSUES parts");
-        }
-
-        for (String path : new String[] { "gateway/web/changelog-codex/zh.json", "gateway/web/changelog-codex/en.json" }) {
-            String json = readRepoFile(path);
-            assertNoBrandBleed(json, path);
-            List<ChangelogModels.ReleaseEntry> entries = ChangelogModels.parseJsonOrThrow(json);
-            boolean hasBase = entries.stream().anyMatch(e -> "0.3.4".equals(e.version()));
-            check(!entries.isEmpty() && hasBase && !entries.get(0).version().isEmpty(), path + " parses release entries including v0.3.4");
-        }
-
-        for (String path : new String[] { "android/assets/whatsnew-codex/v0.3.4.zh.md", "android/assets/whatsnew-codex/v0.3.4.en.md" }) {
-            String md = readRepoFile(path);
-            assertNoBrandBleed(md, path);
-            check(md.contains("Codnexture") && md.length() > 100, path + " non-empty Codnexture release notes");
-        }
-
+    private static void testCodexBuildScriptLabel() throws Exception {
         String buildSh = readRepoFile("scripts/build.sh");
         check(buildSh.contains("/android:label=\"HachiNeo\"/g"), "build.sh replaces all android:label=\"HachiNeo\" occurrences (/g)");
-        check(buildSh.contains("help-codex") && buildSh.contains("changelog-codex") && buildSh.contains("whatsnew-codex"),
-            "build.sh bundles codex help/changelog/whatsnew assets");
     }
 
     private static void testUiSourceContracts() throws Exception {
@@ -289,8 +245,32 @@ public final class CodexUiAndBrandRegressionTest {
         String ext = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtPageView.java");
         check(ext.contains("~/.codex/skills") && ext.contains("~/.agents/skills"),
             "ExtPageView guidance aligns ~/.codex/skills and ~/.agents/skills");
+        check(ext.contains("~/.gemini/config/skills") && !ext.contains("~/.claude/skills"),
+            "ExtPageView AGY empty copy points to ~/.gemini/config/skills, not legacy ~/.claude/skills");
+        check(ext.contains("loadIo") && ext.contains("actionIo") && ext.contains("pageWrap.getPaddingTop()"),
+            "ExtPageView splits loadIo/actionIo and includes pageWrap top padding on anchor scroll");
         String cmds = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtMcpCmdsSection.java");
-        check(cmds.contains(".codex/commands"), "ExtMcpCmdsSection shows .codex/commands under Codex");
+        check(cmds.contains(".codex/commands") && cmds.contains("正在读取 MCP 配置…"),
+            "ExtMcpCmdsSection shows .codex/commands and accurate Codex MCP loading text");
+        String mcpHelper = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtMcpCmdsHelper.java");
+        check(!mcpHelper.contains("\"sse\"") && mcpHelper.contains("已配置（下轮对话连接）"),
+            "ExtMcpCmdsHelper drops unsupported sse option and distinguishes configured unverified MCP");
+        String capsSec = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtCapabilitiesSection.java");
+        check(capsSec.contains("权限设置") && !capsSec.contains("编辑规则") && capsSec.contains("内置子代理"),
+            "ExtCapabilitiesSection renames button to 权限设置 and clarifies built-in subagents");
+        String extHelper = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtPageHelper.java");
+        check(!extHelper.contains("Claude 看不到它"),
+            "ExtPageHelper.offTip removes stale Claude brand leak");
+        String compViews = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtModulesCompViews.java");
+        check(compViews.contains("instReady = \"ok\".equals(st) || \"update\".equals(st)"),
+            "ExtModulesCompViews keeps gh auth card and installed size visible in update state");
+        String wsCtrl = readRepoFile("android/java/ha/chi/neo/ui/shell/NativeWorkspaceController.java");
+        check(wsCtrl.contains("apiPath.startsWith(\"/api/commands\")") && wsCtrl.contains("composer.invalidateSlashCache()")
+            && wsCtrl.contains("openCenterPage.accept(\"ext\", \"ucmd\")"),
+            "NativeWorkspaceController invalidates slash cache on /api/commands and opens ext/ucmd");
+        String compCtrl = readRepoFile("android/java/ha/chi/neo/ui/composer/ComposerCompletionController.java");
+        check(compCtrl.contains("callbacks.onOpenExtensionsCommands()"),
+            "ComposerCompletionController routes manage commands to onOpenExtensionsCommands");
         String relay = readRepoFile("android/java/ha/chi/neo/ui/settings/CodexRelayCard.java");
         check(relay.contains("clearApiKey") && relay.contains("清除 Key"), "CodexRelayCard wires Clear Key");
         String sw = readRepoFile("android/java/ha/chi/neo/ui/settings/ProviderEngineSwitchHelper.java");
@@ -730,5 +710,19 @@ public final class CodexUiAndBrandRegressionTest {
             && Boolean.TRUE.equals(mShouldRefresh.invoke(null, "/api/codex/provider"))
             && Boolean.FALSE.equals(mShouldRefresh.invoke(null, "/api/unrelated")),
             "P2-2: NativeSurfaceCoordinator.shouldRefreshAccountState matches /api/codex/provider");
+
+        // 6) L2 & L5: MCP 409 冲突仅在 notFound 时关闭弹窗；组件有更新时 buildCompDetail 保持显示命令
+        NativeExtClient.McpDetailResult detNf = new NativeExtClient.McpDetailResult(false, null, "not found", true);
+        NativeExtClient.McpDetailResult detNet = new NativeExtClient.McpDetailResult(false, null, "timeout");
+        check(detNf.notFound() && !detNet.notFound(), "L2: McpDetailResult distinguishes notFound from transient error");
+        String mcpSecSrc = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtMcpCmdsSection.java");
+        check(mcpSecSrc.contains("if (latestDet.notFound())") && mcpSecSrc.contains("配置已在别处修改，刷新最新内容失败：{0}（请重试）"),
+            "L2: ExtMcpCmdsSection only dismisses edit dialog on notFound and keeps dialog open on transient error");
+        String compViewSrc = readRepoFile("android/java/ha/chi/neo/ui/pages/ExtModulesCompViews.java");
+        int detailIdx = compViewSrc.indexOf("private static LinearLayout buildCompDetail");
+        String detailBody = compViewSrc.substring(detailIdx, compViewSrc.indexOf("private static void addCompBtns", detailIdx));
+        check(detailBody.contains("boolean instReady = \"ok\".equals(st) || \"update\".equals(st);")
+            && detailBody.contains("if (instReady && !c.bin().isEmpty())"),
+            "L5: buildCompDetail shows command binaries in both ok and update states");
     }
 }

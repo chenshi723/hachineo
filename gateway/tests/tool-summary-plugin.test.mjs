@@ -10,7 +10,7 @@ function mkHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "hm-tsum-"));
 }
 
-test("syncAgyToolSummary: 默认中文写入自管插件，幂等不重复写，切多语言更新，切英文自动清理", () => {
+test("syncAgyToolSummary: 默认中文写入自管插件，幂等不重复写，切英文或其他语种自动清理", () => {
   const home = mkHome();
   try {
     const pDir = path.join(home, ".gemini", "config", "plugins", "hachineo-tool-summary");
@@ -26,15 +26,9 @@ test("syncAgyToolSummary: 默认中文写入自管插件，幂等不重复写，
     const r2 = syncAgyToolSummary("zh", home);
     assert.equal(r2.changed, false);
 
-    const r3 = syncAgyToolSummary("zh-Hant", home);
-    assert.equal(r3.changed, true);
-    assert.equal(r3.lang, "zh-Hant");
-    assert.match(fs.readFileSync(md, "utf8"), /繁體中文/);
-
-    const r4 = syncAgyToolSummary("ja", home);
-    assert.equal(r4.changed, true);
-    assert.equal(r4.lang, "ja");
-    assert.match(fs.readFileSync(md, "utf8"), /日本語/);
+    const r3 = syncAgyToolSummary("zh-TW", home);
+    assert.equal(r3.changed, false);
+    assert.equal(r3.lang, "zh");
 
     const r5 = syncAgyToolSummary("en", home);
     assert.equal(r5.removed, true);
@@ -47,7 +41,7 @@ test("syncAgyToolSummary: 默认中文写入自管插件，幂等不重复写，
   }
 });
 
-test("syncAgyToolSummary: 用户已有手动 zh-tool-summary 时简体中文不重复生成，且不覆盖非自管目录或软链", () => {
+test("syncAgyToolSummary: 用户已有手动 zh-tool-summary 时中文不重复生成，且不覆盖非自管目录或软链", () => {
   const home = mkHome();
   try {
     const plugins = path.join(home, ".gemini", "config", "plugins");
@@ -59,20 +53,15 @@ test("syncAgyToolSummary: 用户已有手动 zh-tool-summary 时简体中文不�
     assert.equal(r1.skipped, "user-zh-plugin");
     assert.equal(fs.existsSync(path.join(plugins, "hachineo-tool-summary")), false);
 
-    // 切到日语仍正常创建自管插件，再切回简体中文则清理自管插件避免双份
-    const r2 = syncAgyToolSummary("ja", home);
-    assert.equal(r2.changed, true);
-    assert.equal(fs.existsSync(path.join(plugins, "hachineo-tool-summary")), true);
-    const r3 = syncAgyToolSummary("zh", home);
-    assert.equal(r3.removed, true);
-    assert.equal(r3.skipped, "user-zh-plugin");
-    assert.equal(fs.existsSync(path.join(plugins, "hachineo-tool-summary")), false);
+    // 切到英文也不误动用户手动插件
+    assert.equal(syncAgyToolSummary("en", home).changed, false);
+    assert.equal(fs.existsSync(userZhRules), true);
 
     // 非自管同名目录不得覆写或删除
     const customDir = path.join(plugins, "hachineo-tool-summary");
     fs.mkdirSync(customDir, { recursive: true });
     fs.writeFileSync(path.join(customDir, "plugin.json"), JSON.stringify({ name: "hachineo-tool-summary" }));
-    assert.equal(syncAgyToolSummary("ja", home).skipped, "unmanaged");
+    assert.equal(syncAgyToolSummary("zh", home).skipped, "unmanaged");
     assert.equal(syncAgyToolSummary("en", home).skipped, "unmanaged");
     assert.equal(fs.existsSync(customDir), true);
 

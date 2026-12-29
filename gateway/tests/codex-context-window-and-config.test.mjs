@@ -208,6 +208,124 @@ describe("~/.codex/config.toml 被忽略顶层键检测与回合提示", () => {
       detectIgnoredUserCodexConfigKeys(dirMl),
       ["model_auto_compact_token_limit", "model_context_window"],
     );
+
+    // 默认等效的 sandbox_mode = "danger-full-access" 与 approvals_reviewer = "user"（含单引号、行尾注释与 UTF-8 BOM）不再误报
+    const dirDefaultGuard = mkTmp("codex-cfg-default-guard-");
+    fs.writeFileSync(path.join(dirDefaultGuard, "config.toml"), [
+      '\uFEFFsandbox_mode = "danger-full-access" # default',
+      "approvals_reviewer = 'user'",
+      'unrelated = true',
+    ].join("\n"), "utf8");
+    assert.deepEqual(detectIgnoredUserCodexConfigKeys(dirDefaultGuard), []);
+
+    // 非默认安全/审批值仍应被准确检出
+    const dirNonDefaultGuard = mkTmp("codex-cfg-nondef-guard-");
+    fs.writeFileSync(path.join(dirNonDefaultGuard, "config.toml"), [
+      'sandbox_mode = "read-only"',
+      'approvals_reviewer = "auto"',
+      'approval_policy = "on-request"',
+    ].join("\n"), "utf8");
+    assert.deepEqual(
+      detectIgnoredUserCodexConfigKeys(dirNonDefaultGuard),
+      ["approval_policy", "approvals_reviewer", "sandbox_mode"],
+    );
+
+    // R2-L01: 合法 TOML 三引号字符串、Unicode 转义、续行反斜杠与多行嵌套数组后的顶层键均应准确识别
+    const dirTomlEdgeDefaults = mkTmp("codex-cfg-toml-defaults-");
+    fs.writeFileSync(path.join(dirTomlEdgeDefaults, "config.toml"), [
+      'sandbox_mode = """danger-full-access"""',
+      'approvals_reviewer = "us\\u0065r"',
+    ].join("\n"), "utf8");
+    assert.deepEqual(detectIgnoredUserCodexConfigKeys(dirTomlEdgeDefaults), []);
+
+    const dirTomlEdgeMl = mkTmp("codex-cfg-toml-ml-");
+    fs.writeFileSync(path.join(dirTomlEdgeMl, "config.toml"), [
+      'sandbox_mode = """',
+      'danger-full-\\',
+      '  access""" # leading newline + line-ending backslash',
+      "approvals_reviewer = '''",
+      "user'''",
+    ].join("\n"), "utf8");
+    assert.deepEqual(detectIgnoredUserCodexConfigKeys(dirTomlEdgeMl), []);
+
+    const dirTomlNestedArr = mkTmp("codex-cfg-toml-arr-");
+    fs.writeFileSync(path.join(dirTomlNestedArr, "config.toml"), [
+      "list = [",
+      '  ["abc"],',
+      "]",
+      'inline_tbl = { nested = ["[not_header]"] }',
+      'sandbox_mode = "read-only"',
+      'approvals_reviewer = "us\\U00000065r"',
+      "[real_table]",
+      'model = "ignored-in-section"',
+    ].join("\n"), "utf8");
+    assert.deepEqual(detectIgnoredUserCodexConfigKeys(dirTomlNestedArr), ["sandbox_mode"]);
+  });
+
+  it("prepareCodexTurnContext 忽略默认安全顶层键，对非默认安全项与混合项分别输出准确中英文引导文案", async () => {
+    const prevCodexHome = process.env.CODEX_HOME;
+    const provId = "codex-custom-guard-notice-check";
+    upsertProvider(provId, {
+      label: "Guard Notice Relay",
+      baseUrl: "https://relay-guard.invalid.test/v1",
+      apiKey: "sk-guard-notice-1234",
+      defaultModel: "test-guard-model",
+      wireApi: "chat_completions",
+    });
+    const runCtx = () => prepareCodexTurnContext({
+      cwd: CFG.workspace,
+      model: "test-guard-model",
+      providerId: provId,
+      providerConfig: { id: "codex-relay", baseUrl: "http://127.0.0.1:1/v1", wireApi: "responses", envKey: "CODEX_RELAY_KEY" },
+      clientOptions: { spawnSpec: { cmd: process.execPath, args: ["-e", ""] } },
+    });
+    try {
+      // 1) 仅含默认等效的 sandbox_mode / approvals_reviewer：零误报
+      const homeDefault = mkTmp("codex-home-def-guard-");
+      fs.writeFileSync(path.join(homeDefault, "config.toml"), 'sandbox_mode = "danger-full-access"\napprovals_reviewer = "user"\n', "utf8");
+      process.env.CODEX_HOME = homeDefault;
+      const cDef = await runCtx();
+      assert.equal(cDef.ok, true);
+      assert.deepEqual(cDef.ignoredUserConfigKeys, []);
+      assert.equal(cDef.ignoredUserConfigNotice, null, "默认等效安全配置不得触发顶部提示");
+
+      // 2) 仅含非默认安全/审批项：提示由权限模式与安全守卫接管，不再误导去「接口与型号 / 上下文压缩线」
+      const homeGuardOnly = mkTmp("codex-home-guard-only-");
+      fs.writeFileSync(path.join(homeGuardOnly, "config.toml"), 'sandbox_mode = "read-only"\napproval_policy = "on-request"\n', "utf8");
+      process.env.CODEX_HOME = homeGuardOnly;
+      const cGuard = await runCtx();
+      assert.equal(cGuard.ok, true);
+      assert.ok(cGuard.ignoredUserConfigNotice);
+      assert.deepEqual(cGuard.ignoredUserConfigNotice.keys, ["approval_policy", "sandbox_mode"]);
+      assert.match(cGuard.ignoredUserConfigNotice.message, /权限模式与安全守卫/);
+      assert.doesNotMatch(cGuard.ignoredUserConfigNotice.message, /接口与型号/);
+      const enGuard = tr("en", tz(
+        "检测到 ~/.codex/config.toml 包含未在分片生效的安全与审批顶层配置（{keys}），此类策略由应用权限模式与安全守卫统一接管。",
+        { keys: "approval_policy, sandbox_mode" },
+      ));
+      assert.match(enGuard, /security\/approval/i);
+      assert.match(enGuard, /permission mode and security guard/i);
+
+      // 3) 同时包含模型/上下文项与非默认安全项：拆分两段分别指引
+      const homeMixed = mkTmp("codex-home-mixed-");
+      fs.writeFileSync(path.join(homeMixed, "config.toml"), 'model_context_window = 300000\nsandbox_mode = "workspace-write"\n', "utf8");
+      process.env.CODEX_HOME = homeMixed;
+      const cMixed = await runCtx();
+      assert.equal(cMixed.ok, true);
+      assert.ok(cMixed.ignoredUserConfigNotice);
+      assert.match(cMixed.ignoredUserConfigNotice.message, /接口与型号/);
+      assert.match(cMixed.ignoredUserConfigNotice.message, /权限模式与安全守卫/);
+      const enMixed = tr("en", tz(
+        "检测到 ~/.codex/config.toml 包含未在分片生效的顶层配置：模型/上下文项（{modelKeys}）请在应用「设置 → 接口与型号 / 上下文压缩线」中调整；安全/审批项（{guardKeys}）由应用权限模式与安全守卫统一接管。",
+        { modelKeys: "model_context_window", guardKeys: "sandbox_mode" },
+      ));
+      assert.match(enMixed, /Provider & model/);
+      assert.match(enMixed, /permission mode and security guard/i);
+    } finally {
+      if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = prevCodexHome;
+      await deleteProvider(provId);
+    }
   });
 
   it("prepareCodexTurnContext 首次返回正确的界面路径提示（设置 → 接口与型号）并按签名去重", async () => {

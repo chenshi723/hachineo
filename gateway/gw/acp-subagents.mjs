@@ -10,6 +10,7 @@ import { UUID_EXACT_RE, UUID_IN_STR_RE, countFailedInvokeSubagents, emitShellSub
 import { collectPendingChildConvs, scanSubagentChildConvs, statDescendantTranscriptActivity } from "./acp-bgtasks.mjs";
 import { removeBgTaskAndDependents } from "./acp-pool.mjs";
 import { registerBrainParent } from "./agy-usage.mjs";
+import { readChildTranscriptHeader } from "./acp-store.mjs";
 import { discoverWorkflowBindings, findFinishedShellTasks, isSubagentWorkflowCallAsync, matchFinishedWorkflow } from "./acp-workflows.mjs";
 
 /** 从子代理已解析的尾部 transcript 帧提取真实汇报摘要与正文（用于 ag:done why 与 report.md） */
@@ -19,7 +20,7 @@ function extractSubagentReport(parsed, parentSessionId = "") {
   const stripJsonQuotes = (v) => {
     const s = String(v ?? "");
     if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
-      try { const p = JSON.parse(s); if (typeof p === "string") return p; } catch {}
+      try { const p = JSON.parse(s); if (typeof p === "string") return p; } catch { /* 非标准 JSON 引号串，回退去首尾引号 */ }
       return s.slice(1, -1);
     }
     return s;
@@ -237,7 +238,7 @@ export function reconcileFinishedSubagents({
   const emitDone = (rec, status, why, report, fallbackName) => {
     let reportFile = null;
     if (cwd && sessionId) {
-      try { reportFile = acpAgentDone(cwd, sessionId, { id: rec.id, dir: agentDirs?.get(rec.id) || null, name: rec.name || fallbackName, status, why, report }); } catch { /* 写联络簿失败可忽略 */ }
+      try { reportFile = acpAgentDone(cwd, sessionId, { id: rec.id, dir: agentDirs?.get(rec.id) || null, name: rec.name || fallbackName, status, why, report, convId: rec.convId || null, logPath: rec.logPath || null }); } catch { /* 写联络簿失败可忽略 */ }
     }
     const agEv = { type: "ag", ...(runId ? { runId } : {}), sessionId, k: "done", id: rec.id, name: rec.name || fallbackName, by: rec.by || "main", status, why, ...(reportFile ? { file: reportFile } : {}), at: now };
     if (emitAg) emitAg(agEv);
@@ -324,7 +325,7 @@ export function discoverSubagentBindings({
             if (bi && !bi.logPath) bi.logPath = lp;
             changed = true;
           }
-        } catch {}
+        } catch { /* 子代理 transcript 尚未落盘，待下轮轮询补绑 */ }
       }
     }
   }
@@ -394,7 +395,7 @@ export function discoverSubagentBindings({
                   start += n;
                   cur.offset = start;
                   parseLines([maybe]);
-                } catch {}
+                } catch { /* 文件尾半行尚未写完合法 JSON，下轮续读 */ }
               }
               break;
             }
@@ -414,10 +415,10 @@ export function discoverSubagentBindings({
           parseLines(lines);
         }
       } finally {
-        if (fd !== null) try { fs.closeSync(fd); } catch {}
+        if (fd !== null) try { fs.closeSync(fd); } catch { /* 父 transcript 只读句柄关闭兜底 */ }
       }
     }
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[acp-subagents] 读取父会话 transcript 失败：${e?.message || e}`); }
   if (!cur.discovered.size) return changed;
 
   // 先为已有 convId 但缺 logPath 的代理从 cur.discovered 回填 logPath
@@ -433,45 +434,12 @@ export function discoverSubagentBindings({
             if (bi && !bi.logPath) bi.logPath = info.logPath;
             changed = true;
           }
-        } catch {}
+        } catch { /* 发现的候选子代理日志尚不可访问，待后续重试 */ }
       }
     }
   }
 
   const boundConvs = new Set([...agents.values()].map((r) => (r?.convId ? String(r.convId).toLowerCase() : "")).filter(Boolean));
-  const readChildHeader = (lp) => {
-    let fd = null;
-    try {
-      const st = fs.statSync(lp);
-      if (!st.isFile() || st.size <= 0) return null;
-      const len = Math.min(st.size, 32768);
-      fd = fs.openSync(lp, "r");
-      const buf = Buffer.allocUnsafe(len);
-      const n = fs.readSync(fd, buf, 0, len, 0);
-      const head = buf.subarray(0, n).toString("utf8");
-      const firstLine = head.split(/\r?\n/).find((x) => x.trim());
-      if (!firstLine) return null;
-      let content = firstLine;
-      let hdrTs = 0;
-      try {
-        const j = JSON.parse(firstLine);
-        if (typeof j?.content === "string") content = j.content;
-        hdrTs = Date.parse(j?.created_at || j?.timestamp || "") || 0;
-      } catch {}
-      const mSender = /\bsender=([0-9a-f-]{8,})\b/i.exec(content);
-      const mContent = /\bcontent=([\s\S]+)$/.exec(content);
-      const promptRaw = mContent ? mContent[1].replace(/\s*<\/SYSTEM_MESSAGE>\s*$/i, "").trim() : "";
-      return {
-        sender: mSender ? mSender[1].toLowerCase() : "",
-        prompt: promptRaw,
-        createdAt: hdrTs || st.birthtimeMs || 0,
-      };
-    } catch {
-      return null;
-    } finally {
-      if (fd !== null) try { fs.closeSync(fd); } catch {}
-    }
-  };
   const wantParent = String(sessionId).toLowerCase();
   const candidates = [];
   for (const [cl, info] of cur.discovered) {
@@ -480,7 +448,7 @@ export function discoverSubagentBindings({
       ? path.join(brainDir, info.convId, ".system_generated", "logs", "transcript.jsonl")
       : null);
     if (!lp) continue;
-    const hdr = readChildHeader(lp);
+    const hdr = readChildTranscriptHeader(lp);
     if (!hdr || hdr.sender !== wantParent) continue;
     registerBrainParent(info.convId, sessionId);
     candidates.push({ ...info, logPath: lp, prompt: hdr.prompt, createdAt: info.createdAt || hdr.createdAt || 0 });

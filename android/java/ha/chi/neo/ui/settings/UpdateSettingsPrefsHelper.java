@@ -9,6 +9,7 @@ import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -197,7 +198,7 @@ final class UpdateSettingsPrefsHelper {
         if (val.equals(prev)) return;
         if (!"auto".equals(val) && st != null && !val.equals(st.flavor())) {
             host.showModal(NativeTheme.t("安装包方案"), UpdateSettingsHelper.switchFlavorBody(val),
-                NativeTheme.t("确定"), false, () -> commitFlavor(val, prev), () -> flavorSeg.setSelected(prev));
+                UiCopy.confirm(), false, () -> commitFlavor(val, prev), () -> flavorSeg.setSelected(prev));
             return;
         }
         commitFlavor(val, prev);

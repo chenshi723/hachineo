@@ -8,15 +8,18 @@ import android.widget.TextView;
 
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.MiniJson;
+import ha.chi.neo.ui.model.PreviewHandoffPolicy;
 import ha.chi.neo.ui.model.ToolBrowserPolicy;
 import ha.chi.neo.ui.model.ToolDocument;
 import ha.chi.neo.ui.net.ToolGatewayClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeCompactDialog;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -59,9 +63,9 @@ public final class BrowserPreviewController {
     private volatile boolean pageNetAllowed;
     private String previewCap = "";
     private double mtime;
-    private long generation;
+    private long generation, externalOpenGen;
     private int blockedCount, capGoneRetries;
-    private boolean blockedNotified, visible = true, disposed;
+    private boolean blockedNotified, externalOpening, visible = true, disposed;
 
     BrowserPreviewController(
         Context ctx, Handler ui, ToolDocument file, TextView netBtn,
@@ -91,7 +95,10 @@ public final class BrowserPreviewController {
     void setPageNetAllowed(boolean allowed) {
         boolean changed = pageNetAllowed != allowed;
         pageNetAllowed = allowed;
-        if (changed) ui.post(() -> { if (!disposed) syncNetButton(); });
+        if (changed) {
+            invalidateExternalOpen();
+            ui.post(() -> { if (!disposed) syncNetButton(); });
+        }
     }
 
     boolean matchesVirtualOrigin(String url) {
@@ -149,18 +156,95 @@ public final class BrowserPreviewController {
     }
 
     void setVisible(boolean next) {
+        boolean hiding = visible && !next;
         visible = next;
+        if (hiding) invalidateExternalOpen();
         schedulePoll();
+    }
+
+    void invalidateExternalOpen() {
+        externalOpenGen++;
+        externalOpening = false;
+    }
+
+    /** 为当前本地 HTML 预览页签发独立短时回环只读能力 URL（绝不携带网关主凭据），供外部系统浏览器打开；离线页先弹风险确认。 */
+    void openInExternalBrowser(NativeTheme theme, String activeUrl, Consumer<String> onReadyUrl, Runnable onFailed) {
+        if (disposed || !visible || externalOpening || file == null || file.path().isEmpty()) return;
+        final long confirmGen = ++externalOpenGen;
+        final URI confirmPage = virtualPageUrl;
+        final boolean confirmNet = pageNetAllowed;
+        if (!confirmNet) {
+            if (!dialogs.canShow()) return;
+            Dialog dlg = ThemeCompactDialog.buildConfirm(
+                ctx, theme, NativeTheme.t("用系统浏览器打开"),
+                NativeTheme.t("用系统浏览器打开此离线预览？\n\n外部浏览器无法拦截页面自跳转，该页可读取上层（最多三层）邻近目录文件，仅对可信网页打开。"),
+                UiCopy.open(), false, () -> launchExternalPreview(confirmGen, confirmPage, confirmNet, activeUrl, onReadyUrl, onFailed));
+            dialogs.showManaged(dlg, null);
+            return;
+        }
+        launchExternalPreview(confirmGen, confirmPage, confirmNet, activeUrl, onReadyUrl, onFailed);
+    }
+
+    private void launchExternalPreview(
+        long reqGen, URI reqPage, boolean allowNet, String activeUrl, Consumer<String> onReadyUrl, Runnable onFailed
+    ) {
+        if (externalOpening || file == null || file.path().isEmpty()) return;
+        if (!PreviewHandoffPolicy.canCommitExternalOpen(disposed, visible, reqGen, externalOpenGen, reqPage, virtualPageUrl, allowNet, pageNetAllowed)) {
+            return;
+        }
+        externalOpening = true;
+        final URI vOrigin = virtualOrigin;
+        final String curUrl = activeUrl == null ? "" : activeUrl;
+        final String curVirtualPath = PreviewHandoffPolicy.extractVirtualPreviewPath(vOrigin, curUrl);
+        try {
+            io.execute(() -> {
+                String target = null;
+                try (ToolGatewayClient client = new ToolGatewayClient(ctx)) {
+                    Map<String, Object> reqBody = new HashMap<>();
+                    reqBody.put("path", file.path());
+                    reqBody.put("net", allowNet);
+                    reqBody.put("external", true);
+                    if (curVirtualPath != null) reqBody.put("currentPath", curVirtualPath);
+                    var reply = client.json("POST", "/api/preview", reqBody, 10000);
+                    Map<String, Object> obj = reply.ok() ? reply.object() : null;
+                    URI granted = obj == null ? null : ToolBrowserPolicy.externalPreviewGrant(
+                        MiniJson.str(obj, "url", ""), NativeHostBridge.gatewayPort());
+                    if (obj != null && MiniJson.bool(obj, "resolvedCurrentPath", false)) {
+                        target = PreviewHandoffPolicy.attachQueryAndFragment(granted, vOrigin, curUrl);
+                    } else {
+                        target = ToolBrowserPolicy.buildExternalPreviewTarget(granted, vOrigin, curUrl);
+                    }
+                } catch (IOException | RuntimeException ignored) {
+                    /* 网关暂不可用或能力校验未通过时交由主线程统一提示 */
+                }
+                final String ready = target;
+                ui.post(() -> {
+                    if (reqGen == externalOpenGen) externalOpening = false;
+                    if (!PreviewHandoffPolicy.canCommitExternalOpen(
+                            disposed, visible, reqGen, externalOpenGen, reqPage, virtualPageUrl, allowNet, pageNetAllowed)) {
+                        return;
+                    }
+                    if (ready != null && !ready.isEmpty()) {
+                        if (onReadyUrl != null) onReadyUrl.accept(ready);
+                    } else if (onFailed != null) {
+                        onFailed.run();
+                    }
+                });
+            });
+        } catch (RejectedExecutionException ignored) {
+            if (reqGen == externalOpenGen) externalOpening = false;
+        }
     }
 
     void load(Boolean netOverride) {
         if (disposed) return;
         ui.removeCallbacks(pollTask);
+        invalidateExternalOpen();
         long ticket = ++generation;
         if (gateway != null) { gateway.close(); gateway = null; }
         ToolGatewayClient binding = new ToolGatewayClient(ctx);
         gateway = binding;
-        onStatus.accept(NativeTheme.t("加载中…"), false);
+        onStatus.accept(UiCopy.loading(), false);
         Map<String, Object> body = netOverride == null
             ? Map.of("path", file.path())
             : Map.of("path", file.path(), "net", netOverride);
@@ -210,7 +294,7 @@ public final class BrowserPreviewController {
         Dialog dlg = ThemeCompactDialog.buildConfirm(
             ctx, theme, NativeTheme.t("联网"),
             NativeTheme.t("允许此网页联网？\n\n联网后脚本可将上层（最多三层）邻近目录文件外发，仅对可信网页开启。"),
-            NativeTheme.t("允许"), false, () -> { if (!disposed) load(true); });
+            UiCopy.allow(), false, () -> { if (!disposed) load(true); });
         dialogs.showManaged(dlg, null);
     }
 
@@ -312,6 +396,7 @@ public final class BrowserPreviewController {
         if (disposed) return;
         disposed = true;
         generation++;
+        invalidateExternalOpen();
         ui.removeCallbacks(pollTask);
         teardownProxy();
         virtualOrigin = null;

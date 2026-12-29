@@ -17,6 +17,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.SettingsDeviceModels;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -221,7 +222,7 @@ public final class RunSettingsPane extends FrameLayout implements SettingsCatPan
         parallelRow.setTitle(NativeTheme.t("最多同时跑几个会话"));
         parallelRow.setDescription(NativeTheme.t("不同会话可并行运行（每个约占数百 MB 内存；设为 1 则串行）。"));
         parallelSeg.setOptions(new String[] { "1", "2", "3", "4", "__more" }, new String[] { "1", "2", "3", "4", NativeTheme.t("更多") });
-        parallelSaveBtn.setText(NativeTheme.t("保存"));
+        parallelSaveBtn.setText(UiCopy.save());
         execSection.refreshTexts();
         memSection.refreshTexts();
     }
@@ -255,7 +256,7 @@ public final class RunSettingsPane extends FrameLayout implements SettingsCatPan
         int visit = activeVisit;
         submitIo(() -> {
             SettingsCoreClient.OpResult r = SettingsCoreClient.openAppSettings(appCtx);
-            if (!r.ok()) mainHandler.post(() -> toastIfVisible(visit, NativeTheme.f("操作失败：{0}", r.message().isEmpty() ? "?" : r.message())));
+            if (!r.ok()) mainHandler.post(() -> toastIfVisible(visit, UiCopy.opFailed(r.message().isEmpty() ? "?" : r.message())));
         });
     }
 
@@ -271,7 +272,7 @@ public final class RunSettingsPane extends FrameLayout implements SettingsCatPan
                     frozenGuide = r.status() != null ? r.status().frozen() : SettingsDeviceModels.BgFreezeGuide.NONE;
                     bgFreezeCard.render(frozenGuide);
                 } else {
-                    toastIfVisible(visit, NativeTheme.f("操作失败：{0}", r.error().isEmpty() ? "?" : r.error()));
+                    toastIfVisible(visit, UiCopy.opFailed(r.error().isEmpty() ? "?" : r.error()));
                 }
             });
         });
@@ -339,13 +340,13 @@ public final class RunSettingsPane extends FrameLayout implements SettingsCatPan
                     parallelCustomOpen = settings.maxParallel() > 4;
                     paintParallel();
                     host.onDataMutated("/api/settings");
-                    toastIfVisible(visit, NativeTheme.t("已保存"));
+                    toastIfVisible(visit, UiCopy.saved());
                 } else {
                     if (parallelGen.get() == myGen) {
                         parallelCustomOpen = settings.maxParallel() > 4;
                         paintParallel();
                     }
-                    toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error());
+                    toastIfVisible(visit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error());
                 }
             });
         });
@@ -376,7 +377,7 @@ public final class RunSettingsPane extends FrameLayout implements SettingsCatPan
                 } else {
                     if (!stale && onRevert != null) onRevert.run();
                     if (host.isCatVisible("run", visit)) {
-                        memSection.setMemResult("err", "✗ " + (res.error().isEmpty() ? NativeTheme.t("失败") : res.error()));
+                        memSection.setMemResult("err", "✗ " + (res.error().isEmpty() ? UiCopy.failed() : res.error()));
                     }
                 }
             });
@@ -393,7 +394,7 @@ public final class RunSettingsPane extends FrameLayout implements SettingsCatPan
         tv.setLineSpacing(theme.dpF(3f), 1f);
         tv.setText(bodyText);
         dlg.body().addView(tv, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(okLabel, "primary", () -> {
             confirmed[0] = true;
             dlg.dismiss();

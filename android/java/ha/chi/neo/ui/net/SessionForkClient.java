@@ -9,21 +9,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 会话分叉（POST /api/session/:id/fork）与按轮撤回（POST /api/session/:id/rewind）客户端。
+ * 按轮撤回（POST /api/session/:id/rewind）与历史事务对账客户端。
  * 零 Android View 依赖，统一经 DevBridgeClient 签名请求网关。
  */
 public final class SessionForkClient {
-    public record ForkResult(
-        boolean ok,
-        int statusCode,
-        String sessionId,
-        String title,
-        String cwd,
-        boolean truncatedEarlier,
-        boolean engineTruncated,
-        String message
-    ) {}
-
     public record RewindResult(
         boolean ok,
         int statusCode,
@@ -56,46 +45,6 @@ public final class SessionForkClient {
 
     private SessionForkClient() {}
 
-    public static ForkResult forkSession(
-        Context ctx,
-        String sessionId,
-        String userText,
-        int after,
-        String uuid
-    ) {
-        if (sessionId == null || sessionId.isEmpty()) {
-            return new ForkResult(false, 400, "", "", "", false, false, "会话为空");
-        }
-        Map<String, Object> body = buildTurnBody(userText, after, uuid);
-        DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
-            ctx, "/api/session/" + Uri.encode(sessionId) + "/fork", body, 35000);
-        if (!res.ok()) {
-            boolean engineTruncated = false;
-            try { engineTruncated = MiniJson.bool(MiniJson.asObj(MiniJson.parse(res.body())), "engineTruncated", false); }
-            catch (Exception ignored) { /* 忽略非 JSON 错误体 */ }
-            return new ForkResult(false, res.statusCode(), "", "", "", false, engineTruncated, extractErr(res));
-        }
-        try {
-            Map<String, Object> m = MiniJson.asObj(MiniJson.parse(res.body()));
-            String newId = MiniJson.str(m, "sessionId", "");
-            if (newId.isEmpty()) {
-                return new ForkResult(false, res.statusCode(), "", "", "", false, false, extractErr(res));
-            }
-            return new ForkResult(
-                true,
-                res.statusCode(),
-                newId,
-                MiniJson.str(m, "title", ""),
-                MiniJson.str(m, "cwd", ""),
-                MiniJson.bool(m, "truncatedEarlier", false),
-                MiniJson.bool(m, "engineTruncated", false),
-                ""
-            );
-        } catch (Exception e) {
-            return new ForkResult(false, res.statusCode(), "", "", "", false, false, e.getMessage());
-        }
-    }
-
     public static RewindResult rewindTurn(
         Context ctx,
         String sessionId,
@@ -104,7 +53,7 @@ public final class SessionForkClient {
         String uuid
     ) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new RewindResult(false, 400, "", "", 0, false, "", "", "", "会话为空");
+            return new RewindResult(false, 400, "", "", 0, false, "", "", "", DevBridgeClient.errEmptySession());
         }
         Map<String, Object> body = buildTurnBody(userText, after, uuid);
         DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
@@ -142,7 +91,7 @@ public final class SessionForkClient {
 
     public static ReconcileResult reconcileHistoryTx(Context ctx, String sessionId) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new ReconcileResult(false, 400, "", false, "会话为空");
+            return new ReconcileResult(false, 400, "", false, DevBridgeClient.errEmptySession());
         }
         DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
             ctx, "/api/session/" + Uri.encode(sessionId) + "/reconcile", new LinkedHashMap<>(), 15000);
@@ -159,7 +108,7 @@ public final class SessionForkClient {
 
     public static HistoryTxResult fetchHistoryTx(Context ctx, String sessionId) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new HistoryTxResult(false, 400, false, false, "", "会话为空");
+            return new HistoryTxResult(false, 400, false, false, "", DevBridgeClient.errEmptySession());
         }
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
             ctx, "/api/session/" + Uri.encode(sessionId) + "/tx", 8000);
@@ -191,6 +140,6 @@ public final class SessionForkClient {
             String serverMsg = MiniJson.str(MiniJson.asObj(MiniJson.parse(res.body())), "message", "");
             if (!serverMsg.isEmpty()) msg = serverMsg;
         } catch (Exception ignored) { /* 非 JSON 错误体沿用原生 error */ }
-        return msg.isEmpty() ? "操作失败" : msg;
+        return msg.isEmpty() ? DevBridgeClient.errOpFailed() : msg;
     }
 }

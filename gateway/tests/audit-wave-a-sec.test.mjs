@@ -25,27 +25,27 @@ bindAgyEnginePorts();
 
 const REPO = path.resolve(import.meta.dirname, "../..");
 
-test("P0-01: setPermMode 绝不提权无人值守/定时轮次，但允许降权", () => {
+test("P0-01: setPermMode 绝不提权无人值守/非后台自动轮次，但允许降权", () => {
   const calls = [];
   const rUnattended = { id: "r-unatt", unattended: true, permMode: "default", log: [{ type: "init", permissionMode: "default" }], setMode: (m) => { calls.push(["unatt", m]); rUnattended.permMode = m; } };
-  const rSched = { id: "r-sched", sched: { taskId: "t1" }, permMode: "acceptEdits", log: [{ type: "init", permissionMode: "acceptEdits" }], setMode: (m) => { calls.push(["sched", m]); rSched.permMode = m; } };
+  const rAutoIdle = { id: "r-auto-idle", auto: "idle", permMode: "acceptEdits", log: [{ type: "init", permissionMode: "acceptEdits" }], setMode: (m) => { calls.push(["auto-idle", m]); rAutoIdle.permMode = m; } };
   const rNormal = { id: "r-norm", permMode: "default", log: [{ type: "init", permissionMode: "default" }], setMode: (m) => { calls.push(["norm", m]); rNormal.permMode = m; } };
   RUNS.set(rUnattended.id, rUnattended);
-  RUNS.set(rSched.id, rSched);
+  RUNS.set(rAutoIdle.id, rAutoIdle);
   RUNS.set(rNormal.id, rNormal);
   const oldPerm = SETTINGS.permissionMode;
   try {
     setPermMode("bypassPermissions", { persist: false });
     assert.equal(rNormal.permMode, "bypassPermissions", "普通交互轮次应收到提权");
     assert.equal(rUnattended.permMode, "default", "无人值守轮次不得被全局广播提权");
-    assert.equal(rSched.permMode, "acceptEdits", "定时轮次不得被全局广播提权");
+    assert.equal(rAutoIdle.permMode, "acceptEdits", "非后台自动轮次不得被全局广播提权");
 
     setPermMode("default", { persist: false });
-    assert.equal(rSched.permMode, "default", "降权时定时轮次应被收紧到 default");
+    assert.equal(rAutoIdle.permMode, "default", "降权时非后台自动轮次应被收紧到 default");
     assert.equal(rNormal.permMode, "default");
   } finally {
     RUNS.delete(rUnattended.id);
-    RUNS.delete(rSched.id);
+    RUNS.delete(rAutoIdle.id);
     RUNS.delete(rNormal.id);
     SETTINGS.permissionMode = oldPerm;
   }

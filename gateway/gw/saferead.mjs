@@ -18,7 +18,7 @@ export function readSmallFile(file, max = 64 << 10, enc = "utf8") {
     }
     return enc ? buf.subarray(0, off).toString(enc) : buf.subarray(0, off);
   } catch { return null; }
-  finally { if (fd >= 0) try { fs.closeSync(fd); } catch {} }
+  finally { if (fd >= 0) try { fs.closeSync(fd); } catch { /* 安全读取结束后释放只读文件句柄 */ } }
 }
 
 /** 只读开头 max 字节（说明文件 frontmatter、输出风格摘要用）：文件更大也返回前 max 字节，不返回 null */
@@ -38,5 +38,5 @@ export function readHeadFile(file, max = 64 << 10, enc = "utf8") {
     }
     return enc ? buf.subarray(0, off).toString(enc) : buf.subarray(0, off);
   } catch { return null; }
-  finally { if (fd >= 0) try { fs.closeSync(fd); } catch {} }
+  finally { if (fd >= 0) try { fs.closeSync(fd); } catch { /* 安全读取结束后释放只读文件句柄 */ } }
 }

@@ -7,11 +7,11 @@ import ha.chi.neo.ui.model.NativeStreamEvent;
 import ha.chi.neo.ui.theme.NativeTheme;
 
 /**
- * 原生中栏管理整页统一生命周期契约（9 页共享）。
+ * 原生中栏管理整页统一生命周期契约（5 页共享）。
  * 所有实现必须遵循 144Hz 规则：列表项禁 setTextIsSelectable / notifyDataSetChanged，切页暂停轮询。
  */
 public interface CenterPageView {
-    /** 页面稳定路由标识（bookmarks / caps / help / changelog / sessions / projects / sched / usage / ext）。 */
+    /** 页面稳定路由标识（sessions / projects / bookmarks / ext / usage）。 */
     String pageId();
 
     /** 挂载到中栏槽位的根视图。 */
@@ -47,7 +47,7 @@ public interface CenterPageView {
     /** 额度/账单推送更新。 */
     default void onQuotaSignal() {}
 
-    /** 网关 SSE 增量事件透传（BookmarksChanged / SessionsChanged / SchedSignal / CapsUpdated 等）。 */
+    /** 网关 SSE 增量事件透传（BookmarksChanged / SessionsChanged / CapsUpdated 等）。 */
     default void onStreamEvent(NativeStreamEvent event) {}
 
     /** 语言切换时重建本地化文案与文档。 */

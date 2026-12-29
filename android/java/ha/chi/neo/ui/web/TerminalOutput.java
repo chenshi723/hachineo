@@ -13,6 +13,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -31,7 +32,7 @@ final class TerminalOutput {
     private final Consumer<String> post;
     private final Listener listener;
     private final ThreadPoolExecutor reader = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS,
-        new ArrayBlockingQueue<>(1), r -> new Thread(r, "native-terminal-output"));
+        new ArrayBlockingQueue<>(4), r -> new Thread(r, "native-terminal-output"));
     private Run current;
 
     TerminalOutput(Handler ui, TerminalGatewayClient gateway, Consumer<String> post, Listener listener) {
@@ -50,8 +51,17 @@ final class TerminalOutput {
 
     void subscribe(long generation) {
         Run run = current;
-        if (run != null && run.generation == generation && run.task == null) {
+        if (run == null || run.generation != generation || run.task != null || reader.isShutdown()) return;
+        try {
             run.task = reader.submit(() -> read(run));
+        } catch (RejectedExecutionException rejected) {
+            reader.purge();
+            if (reader.isShutdown() || current != run) return;
+            try {
+                run.task = reader.submit(() -> read(run));
+            } catch (RejectedExecutionException ignored) {
+                ui.post(() -> signal(run, State.FAILED));
+            }
         }
     }
 

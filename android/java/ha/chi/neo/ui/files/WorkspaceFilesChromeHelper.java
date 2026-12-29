@@ -21,6 +21,7 @@ import ha.chi.neo.ui.model.WorkspaceFiles;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -85,7 +86,7 @@ final class WorkspaceFilesChromeHelper {
 
         searchClear = new ImageView(ctx);
         searchClear.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        searchClear.setContentDescription(NativeTheme.t("清空"));
+        searchClear.setContentDescription(UiCopy.clear());
         searchClear.setVisibility(View.GONE);
         searchClear.setOnClickListener(v -> filterInput.setText(""));
         searchBox.addView(searchClear, new LinearLayout.LayoutParams(theme.dp(24), theme.dp(24)));
@@ -143,8 +144,8 @@ final class WorkspaceFilesChromeHelper {
         prevShareBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         int sp = theme.dp(6);
         prevShareBtn.setPadding(sp, sp, sp, sp);
-        prevShareBtn.setContentDescription(NativeTheme.t("分享"));
-        prevShareBtn.setTooltipText(NativeTheme.t("分享"));
+        prevShareBtn.setContentDescription(UiCopy.share());
+        prevShareBtn.setTooltipText(UiCopy.share());
         prevShareBtn.setFocusable(true);
         prevShareBtn.setOnClickListener(v -> actions.shareSelected());
         previewCard.addView(prevShareBtn, lpStart(theme.dp(28), theme.dp(28), 4));

@@ -89,6 +89,7 @@ echo "# Scratch: $SCRATCH"
 echo "# Mode:    $([ "$STRICT" = "1" ] && echo strict || echo report) | Steps: ${PBT_STEPS:-default}"
 echo "# Seeds:   BlockReducer=$SEED_BLOCK Anchor=$SEED_ANCHOR PermMode=$SEED_PERM"
 echo "#          AcpEvents=$SEED_ACP QueueBusSched=$SEED_QBS"
+echo "#          CodexPool=$SEED_CODEX_POOL CodexEvents=$SEED_CODEX_EVENTS"
 echo "############################################################"
 
 # ── 1. Compile Java PBT harnesses (matching scripts/java-tests.sh) ───
@@ -148,7 +149,7 @@ UI_ALL_JAVA=$(find "$ROOT/android/java/ha/chi/neo/ui" -name '*.java')
 PBT_JAVA=$(find "$ROOT/verify/pbt/java" -name '*.java')
 
 echo ""
-echo "[1/5] Compiling Android Java targets + PBT harnesses..."
+echo "[Compile] Compiling Android Java targets + PBT harnesses..."
 javac --release 17 -encoding UTF-8 -nowarn -d "$CLASSES" -cp "$AJAR:$LIBS" \
   "$CLASSES/stub-src/ha/chi/neo/AppConfig.java" \
   "$CLASSES/stub-src/ha/chi/neo/R.java" \
@@ -201,23 +202,23 @@ run_suite() {
 }
 
 echo ""
-echo "[2/5] Running Java PBT: BlockReducer + ChatState + PageWindowReducer..."
+echo "[1/7] Running Java PBT: BlockReducer + ChatState + PageWindowReducer..."
 run_suite "BlockReducerPbt" \
   java -cp "$CLASSES:$AJAR:$LIBS" ha.chi.neo.pbt.BlockReducerPbt --seed "$SEED_BLOCK"
 
 echo ""
-echo "[3/5] Running Java PBT: ChatExpandAnchorHelper + ChatPaginationController..."
+echo "[2/7] Running Java PBT: ChatExpandAnchorHelper + ChatPaginationController..."
 run_suite "ChatExpandAnchorPbt" \
   java -cp "$CLASSES:$AJAR:$LIBS" ha.chi.neo.pbt.ChatExpandAnchorPbt --seed "$SEED_ANCHOR"
 
 echo ""
-echo "[4/5] Running Java PBT: PermModeScopeTracker..."
+echo "[3/7] Running Java PBT: PermModeScopeTracker..."
 run_suite "PermModeScopeTrackerPbt" \
   java -cp "$CLASSES:$AJAR:$LIBS" ha.chi.neo.pbt.PermModeScopeTrackerPbt --seed "$SEED_PERM"
 
 # ── 2. Run Node.js PBT suites under isolated CCAPP_HOME ──────────────
 echo ""
-echo "[5/5] Running Node.js PBT suites (isolated CCAPP_HOME, CCAPP_TEST=1)..."
+echo "[4/7] Running Node.js PBT: acp-events.pbt.mjs (isolated CCAPP_HOME, CCAPP_TEST=1)..."
 
 HOME_ACP="$SCRATCH/ccapp-home-acp"
 rm -rf "$HOME_ACP"
@@ -230,6 +231,9 @@ run_suite "acp-events.pbt.mjs" \
     CCAPP_WORKSPACE="$HOME_ACP/workspace" CCAPP_CLAUDE="$HOME_ACP/no-claude" TZ=UTC \
     node "$ROOT/verify/pbt/node/acp-events.pbt.mjs" --seed "$SEED_ACP"
 
+echo ""
+echo "[5/7] Running Node.js PBT: queue-bus-sched.pbt.mjs (isolated CCAPP_HOME, CCAPP_TEST=1)..."
+
 HOME_QBS="$SCRATCH/ccapp-home-qbs"
 rm -rf "$HOME_QBS"
 mkdir -p "$HOME_QBS/workspace"
@@ -241,6 +245,9 @@ run_suite "queue-bus-sched.pbt.mjs" \
     CCAPP_WORKSPACE="$HOME_QBS/workspace" CCAPP_CLAUDE="$HOME_QBS/no-claude" TZ=UTC \
     node "$ROOT/verify/pbt/node/queue-bus-sched.pbt.mjs" --seed "$SEED_QBS"
 
+echo ""
+echo "[6/7] Running Node.js PBT: codex-pool.pbt.mjs (isolated CCAPP_HOME, CCAPP_TEST=1)..."
+
 HOME_CXP="$SCRATCH/ccapp-home-codex-pool"
 rm -rf "$HOME_CXP"
 mkdir -p "$HOME_CXP/workspace"
@@ -251,6 +258,9 @@ run_suite "codex-pool.pbt.mjs" \
     XDG_CACHE_HOME="$HOME_CXP/.cache" XDG_STATE_HOME="$HOME_CXP/.local/state" \
     CCAPP_WORKSPACE="$HOME_CXP/workspace" CCAPP_CLAUDE="$HOME_CXP/no-claude" TZ=UTC \
     node "$ROOT/verify/pbt/node/codex-pool.pbt.mjs" --seed "$SEED_CODEX_POOL"
+
+echo ""
+echo "[7/7] Running Node.js PBT: codex-events.pbt.mjs (isolated CCAPP_HOME, CCAPP_TEST=1)..."
 
 HOME_CXE="$SCRATCH/ccapp-home-codex-events"
 rm -rf "$HOME_CXE"

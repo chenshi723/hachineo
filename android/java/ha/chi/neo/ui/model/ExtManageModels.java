@@ -48,34 +48,41 @@ public final class ExtManageModels {
     }
 
     public record McpItem(
-        String name, String target, boolean ok, String status, boolean cloud, boolean user, String hdr, boolean disabled
+        String name, String target, boolean ok, String status, boolean cloud, boolean user, String hdr, boolean disabled, boolean liveVerified
     ) {
-        public boolean isRemote() {
-            String t = target == null ? "" : target.trim().toLowerCase(Locale.ROOT);
-            return t.startsWith("http://") || t.startsWith("https://");
+        public McpItem(String name, String target, boolean ok, String status, boolean cloud, boolean user, String hdr, boolean disabled) {
+            this(name, target, ok, status, cloud, user, hdr, disabled, false);
         }
+        public boolean isRemote() { String t = target == null ? "" : target.trim().toLowerCase(Locale.ROOT); return t.startsWith("http://") || t.startsWith("https://"); }
+        public boolean isConfiguredUnverified() { return !cloud && !disabled && !ok && !liveVerified && "configured".equalsIgnoreCase(status); }
         public List<String> tags() {
             if (cloud) return List.of("cloud");
             if (disabled) return List.of("off");
-            return List.of(ok ? "ok" : "bad", isRemote() ? "remote" : "local");
+            String st = isConfiguredUnverified() ? "cfg" : (ok ? "ok" : "bad");
+            return List.of(st, isRemote() ? "remote" : "local");
         }
         public boolean matches(String tag, String lowerQuery) {
             if (tag != null && !tag.isEmpty() && !"all".equals(tag) && !tags().contains(tag)) return false;
             if (lowerQuery == null || lowerQuery.isEmpty()) return true;
-            return containsLower(name, lowerQuery) || containsLower(target, lowerQuery)
-                || containsLower(status, lowerQuery) || containsLower(hdr, lowerQuery);
+            return containsLower(name, lowerQuery) || containsLower(target, lowerQuery) || containsLower(status, lowerQuery) || containsLower(hdr, lowerQuery);
         }
     }
 
     public record McpListResponse(boolean ok, String message, List<McpItem> items, String revision) {
         public McpListResponse(boolean ok, String message, List<McpItem> items) { this(ok, message, items, ""); }
     }
-    public record McpDetail(boolean ok, String message, String name, String transport, String target, List<String> envNames, List<String> headerNames, String revision) {
+    public record McpDetail(boolean ok, String message, String name, String transport, String target, List<String> envNames, List<String> headerNames, String revision, boolean notFound) {
+        public McpDetail(boolean ok, String message, String name, String transport, String target, List<String> envNames, List<String> headerNames, String revision) {
+            this(ok, message, name, transport, target, envNames, headerNames, revision, false);
+        }
         public McpDetail(boolean ok, String message, String name, String transport, String target, List<String> envNames, List<String> headerNames) {
-            this(ok, message, name, transport, target, envNames, headerNames, "");
+            this(ok, message, name, transport, target, envNames, headerNames, "", false);
         }
     }
-    public record ParsedKv(List<String> envLike, List<String> hdrLike) { public static final ParsedKv EMPTY = new ParsedKv(List.of(), List.of()); }
+    public record ParsedKv(List<String> envLike, List<String> hdrLike, List<String> invalidLines) {
+        public static final ParsedKv EMPTY = new ParsedKv(List.of(), List.of(), List.of());
+        public ParsedKv(List<String> envLike, List<String> hdrLike) { this(envLike, hdrLike, List.of()); }
+    }
     public record McpValidation(boolean ok, String errorKey, String errorArg) { public static final McpValidation VALID = new McpValidation(true, "", ""); }
 
     private ExtManageModels() {}
@@ -147,18 +154,18 @@ public final class ExtManageModels {
             String name = MiniJson.str(m, "name", "");
             if (!name.isEmpty()) out.add(new McpItem(name, MiniJson.str(m, "target", ""), MiniJson.bool(m, "ok", false),
                 MiniJson.str(m, "status", ""), MiniJson.bool(m, "cloud", false), MiniJson.bool(m, "user", false),
-                MiniJson.str(m, "hdr", ""), MiniJson.bool(m, "disabled", false)));
+                MiniJson.str(m, "hdr", ""), MiniJson.bool(m, "disabled", false), MiniJson.bool(m, "liveVerified", false)));
         }
         return new McpListResponse(true, "", List.copyOf(out), MiniJson.str(root, "revision", ""));
     }
 
     public static McpDetail parseMcpDetail(String json) {
         Map<String, Object> root = MiniJson.asObj(MiniJson.parse(json));
-        if (!MiniJson.bool(root, "ok", false)) return new McpDetail(false, MiniJson.str(root, "message", ""), "", "stdio", "", List.of(), List.of());
-        String tr = MiniJson.str(root, "transport", "stdio");
-        if (!"http".equals(tr) && !"sse".equals(tr)) tr = "stdio";
+        if (!MiniJson.bool(root, "ok", false)) return new McpDetail(false, MiniJson.str(root, "message", ""), "", "stdio", "", List.of(), List.of(), "", MiniJson.bool(root, "notFound", false));
+        String rawTr = MiniJson.str(root, "transport", "stdio").trim().toLowerCase(Locale.ROOT);
+        String tr = ("http".equals(rawTr) || "sse".equals(rawTr) || "streamable-http".equals(rawTr)) ? "http" : "stdio";
         return new McpDetail(true, "", MiniJson.str(root, "name", ""), tr, MiniJson.str(root, "target", ""),
-            strList(root.get("envNames")), strList(root.get("headerNames")), MiniJson.str(root, "revision", ""));
+            strList(root.get("envNames")), strList(root.get("headerNames")), MiniJson.str(root, "revision", ""), false);
     }
 
     public static List<McpItem> filterMcp(List<McpItem> items, String tag, String query) {
@@ -169,18 +176,18 @@ public final class ExtManageModels {
         return Collections.unmodifiableList(out);
     }
 
-    /** 环境变量 / 请求头切分：含换行按行切，否则按逗号切，区分 KEY=VAL 与 Header: VAL。 */
+    /** 环境变量 / 请求头切分：统一按行分隔（不按逗号腰斩值），非法非空行收入 invalidLines。 */
     public static ParsedKv parseEnvOrHeaders(String raw) {
         if (raw == null || raw.trim().isEmpty()) return ParsedKv.EMPTY;
-        String[] parts = raw.indexOf('\n') >= 0 ? raw.split("\n") : raw.split(",");
-        List<String> envs = new ArrayList<>(), hdrs = new ArrayList<>();
-        for (String p : parts) {
+        List<String> envs = new ArrayList<>(), hdrs = new ArrayList<>(), bad = new ArrayList<>();
+        for (String p : raw.split("\\r?\\n")) {
             String s = p.trim();
             if (s.isEmpty()) continue;
             if (ENV_KV_RE.matcher(s).matches()) envs.add(s);
             else if (s.indexOf(':') > 0) hdrs.add(s);
+            else bad.add(s);
         }
-        return new ParsedKv(List.copyOf(envs), List.copyOf(hdrs));
+        return new ParsedKv(List.copyOf(envs), List.copyOf(hdrs), List.copyOf(bad));
     }
 
     /** 检测远程 MCP 地址是否为 RFC1918 私网 / 链路本地局域网 IPv4（排除 127.x 回环）。 */
@@ -204,8 +211,12 @@ public final class ExtManageModels {
         return ("stdio".equals(transport) || kv == null || kv.envLike().isEmpty()) ? "" : kv.envLike().get(0);
     }
 
-    public static List<String> droppedHeadersOnStdioSwitch(String transport, List<String> fullHeaders, Set<String> dropHeaders) {
-        return "stdio".equals(transport) ? remainingKeys(fullHeaders, dropHeaders) : List.of();
+    public static List<String> droppedHeadersOnStdioSwitch(String transport, List<String> fullHeaders, Set<String> dropHeaders) { return "stdio".equals(transport) ? remainingKeys(fullHeaders, dropHeaders) : List.of(); }
+    public static List<String> droppedEnvOnHttpSwitch(String transport, List<String> fullEnv, Set<String> dropEnv) { return !"stdio".equals(transport) ? remainingKeys(fullEnv, dropEnv) : List.of(); }
+    public static String normalizeWorkspaceKey(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        while (s.length() > 1 && s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        return s;
     }
 
     public static List<String> remainingKeys(List<String> fullKeys, Set<String> dropped) {
@@ -218,28 +229,25 @@ public final class ExtManageModels {
     public static McpValidation validateMcpForm(String rawName, String transport, String rawTarget, ParsedKv kv) {
         String name = rawName == null ? "" : rawName.trim();
         if (!MCP_NAME_RE.matcher(name).matches() || name.startsWith("-")) return new McpValidation(false, "名字只能用字母、数字、点、下划线、横线", "");
-        String tr = ("http".equals(transport) || "sse".equals(transport)) ? transport : "stdio";
+        if ("sse".equalsIgnoreCase(transport)) return new McpValidation(false, "当前引擎不支持 SSE 传输，请改用 http 或 stdio", "");
+        String tr = "http".equals(transport) ? "http" : "stdio";
         String target = rawTarget == null ? "" : rawTarget.trim();
         if (target.isEmpty()) return new McpValidation(false, "缺少命令或地址", "");
-        if (!"stdio".equals(tr) && (target.startsWith("-") || !HTTP_URL_RE.matcher(target).matches())) {
-            return new McpValidation(false, "地址要以 http:// 或 https:// 开头", "");
-        }
+        if (!"stdio".equals(tr) && (target.startsWith("-") || !HTTP_URL_RE.matcher(target).matches())) return new McpValidation(false, "地址要以 http:// 或 https:// 开头", "");
+        if (kv != null && !kv.invalidLines().isEmpty()) return new McpValidation(false, "格式不对：{0}（每行一条，环境变量写 KEY=值，请求头写 Header: 值）", kv.invalidLines().get(0));
         String badEnv = firstRemoteEnvViolation(tr, kv);
-        if (!badEnv.isEmpty()) {
-            return new McpValidation(false, "远程 MCP 要填请求头：把 {0} 改成冒号写法，例如 Authorization: Bearer 你的令牌", badEnv);
-        }
+        if (!badEnv.isEmpty()) return new McpValidation(false, "远程 MCP 要填请求头：把 {0} 改成冒号写法，例如 Authorization: Bearer 你的令牌", badEnv);
+        if ("stdio".equals(tr) && kv != null && !kv.hdrLike().isEmpty()) return new McpValidation(false, "本地 stdio 不支持请求头：{0}（请改成 KEY=值 环境变量）", kv.hdrLike().get(0));
         return McpValidation.VALID;
     }
 
     public static Map<String, Object> buildAddMcpPayload(String name, String transport, String target, ParsedKv kv) {
-        String tr = ("http".equals(transport) || "sse".equals(transport)) ? transport : "stdio";
+        String tr = "http".equals(transport) ? "http" : "stdio";
         ParsedKv safe = kv == null ? ParsedKv.EMPTY : kv;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("name", name == null ? "" : name.trim());
-        out.put("transport", tr);
+        out.put("name", name == null ? "" : name.trim()); out.put("transport", tr);
         out.put("target", target == null ? "" : target.trim());
-        out.put("env", safe.envLike());
-        out.put("headers", safe.hdrLike());
+        out.put("env", safe.envLike()); out.put("headers", safe.hdrLike());
         return out;
     }
 

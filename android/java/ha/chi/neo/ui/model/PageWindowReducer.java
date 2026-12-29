@@ -68,10 +68,7 @@ public final class PageWindowReducer {
         for (UiBlock b : page.blocks()) tailIds.add(b.blockId());
         int cut = nonLive.size();
         for (int i = 0; i < nonLive.size(); i++) {
-            if (tailIds.contains(nonLive.get(i).blockId())) {
-                cut = i;
-                break;
-            }
+            if (tailIds.contains(nonLive.get(i).blockId())) { cut = i; break; }
         }
         if (s.pages().size() > 1 && cut == nonLive.size()) {
             String lastCur = s.pages().get(s.pages().size() - 1).pageCursor();
@@ -91,17 +88,12 @@ public final class PageWindowReducer {
                     || !finalGapPages.equals(s.pages());
                 long nextBlocksSeq = changed ? (s.blocksSeq() + 1L) : s.blocksSeq();
                 int nextDropped = Math.max(1, s.droppedFromBottom() + 1);
-                String gapNextCur = !s.nextCursor().isEmpty()
-                    ? s.nextCursor()
-                    : (!lastCur.isEmpty() ? lastCur : page.cursor());
+                String gapNextCur = !s.nextCursor().isEmpty() ? s.nextCursor() : (!lastCur.isEmpty() ? lastCur : page.cursor());
                 boolean gapMoreNewer = s.hasMoreNewer() || !gapNextCur.isEmpty();
                 return new ChatState(
-                    s.viewGen(), nextSid, nextTitle, nextCwd, nextEpoch,
-                    corrExisting, finalGapPages, prunedTr,
+                    s.viewGen(), nextSid, nextTitle, nextCwd, nextEpoch, corrExisting, finalGapPages, prunedTr,
                     s.oldestCursor(), s.hasMoreOlder(), false, s.loadingOlder(), false, s.sseConnected(), "",
-                    s.expandedToolIds(), nextBlocksSeq, s.prependSeq(), nextDropped, nextCtx, nextDur, nextOut,
-                    gapNextCur, gapMoreNewer
-                );
+                    s.expandedToolIds(), nextBlocksSeq, s.prependSeq(), nextDropped, nextCtx, nextDur, nextOut, gapNextCur, gapMoreNewer);
             }
         }
         List<UiBlock> merged = new ArrayList<>(cut + page.blocks().size());
@@ -125,35 +117,38 @@ public final class PageWindowReducer {
             ? trimPagesFromTop(correlated, nextPages, nextOldest, nextMoreOlder, ChatState.UI_MAX_CACHED_PAGES)
             : new BlockReducer.PagedWindow(correlated, Collections.unmodifiableList(nextPages), nextOldest, nextMoreOlder, 0);
         java.util.Map<String, ToolResultPatch> prunedTr = BlockReducer.pruneToolResults(
-            correlated, trimmed.blocks(), combined, BlockReducer.MAX_UNMATCHED_TOOL_RESULTS
-        );
+            correlated, trimmed.blocks(), combined, BlockReducer.MAX_UNMATCHED_TOOL_RESULTS);
         boolean changed = !trimmed.blocks().equals(s.blocks()) || !prunedTr.equals(s.toolResults())
             || !trimmed.pages().equals(s.pages());
         long nextBlocksSeq = changed ? (s.blocksSeq() + 1L) : s.blocksSeq();
         return new ChatState(
-            s.viewGen(), nextSid, nextTitle, nextCwd, nextEpoch,
-            trimmed.blocks(), trimmed.pages(), prunedTr,
+            s.viewGen(), nextSid, nextTitle, nextCwd, nextEpoch, trimmed.blocks(), trimmed.pages(), prunedTr,
             trimmed.oldestCursor(), trimmed.hasMoreOlder(), false, s.loadingOlder(), streaming, s.sseConnected(), "",
             s.expandedToolIds(), nextBlocksSeq, s.prependSeq(), s.droppedFromBottom(), nextCtx, nextDur, nextOut,
-            s.nextCursor(), s.hasMoreNewer()
-        );
+            s.nextCursor(), s.hasMoreNewer());
     }
 
     /** #18：按 ?after= 顺序向最新方向续读一页（去重合并并在超限时从顶部裁剪，不增加 prependSeq）。 */
     public static ChatState appendNewerPage(ChatState s, NativeSessionPage newer) {
-        boolean needGuard = s.droppedFromBottom() > 0 || (s.nextCursor() != null && !s.nextCursor().isEmpty());
-        boolean contiguous = cursorsContiguous(
-            s.nextCursor(), newer.cursor(), newer.nextCursor(), newer.hasMoreNewer(), s.droppedFromBottom() > 0
-        );
-        if (needGuard && !contiguous) {
-            return s;
-        }
-        java.util.LinkedHashMap<String, ToolResultPatch> combined = new java.util.LinkedHashMap<>(s.toolResults());
-        combined.putAll(newer.toolResults());
         // 仅在持久化（非 live:*）块之上拼接新页，避免 persisted 块落在 live:* 之后并破坏页计数守恒（PBT-P1-4）
         List<UiBlock> nonLive = filterNonLive(s.blocks());
         java.util.HashSet<String> seen = new java.util.HashSet<>(nonLive.size() * 2);
         for (UiBlock b : nonLive) seen.add(b.blockId());
+        int newerNonLiveCount = 0;
+        boolean hasOverlap = false;
+        for (UiBlock b : newer.blocks()) {
+            if (b.msgId().startsWith("live:") || b.blockId().startsWith("live:")) continue;
+            newerNonLiveCount++;
+            if (seen.contains(b.blockId())) hasOverlap = true;
+        }
+        boolean needGuard = s.droppedFromBottom() > 0 || (s.nextCursor() != null && !s.nextCursor().isEmpty());
+        String lastSliceCursor = s.pages().isEmpty() ? s.oldestCursor() : s.pages().get(s.pages().size() - 1).pageCursor();
+        if (needGuard && !cursorsContiguous(
+            s.nextCursor(), newer.cursor(), newer.nextCursor(), newer.hasMoreNewer(),
+            s.droppedFromBottom() > 0, newerNonLiveCount, hasOverlap, lastSliceCursor
+        )) return s;
+        java.util.LinkedHashMap<String, ToolResultPatch> combined = new java.util.LinkedHashMap<>(s.toolResults());
+        combined.putAll(newer.toolResults());
         List<UiBlock> merged = new ArrayList<>(nonLive.size() + newer.blocks().size());
         merged.addAll(nonLive);
         List<UiBlock> newerLive = null;
@@ -240,17 +235,25 @@ public final class PageWindowReducer {
     }
 
     private static boolean cursorsContiguous(
-        String expectedNext, String actualCursor, String newerNextCursor, boolean newerHasMore, boolean strictSameOffset
+        String expectedNext, String actualCursor, String newerNextCursor, boolean newerHasMore,
+        boolean strictSameOffset, int newerNonLiveCount, boolean hasOverlap, String lastSliceCursor
     ) {
         if (expectedNext == null || expectedNext.isEmpty()) return false;
         if (expectedNext.equals(actualCursor)) return true;
         long[] p1 = parseCompoundCursor(expectedNext);
         long[] p2 = parseCompoundCursor(actualCursor);
         if (p1 == null || p2 == null) return false;
-        if (p1[0] == p2[0]) return p2[1] <= p1[1];
+        long[] pLast = parseCompoundCursor(lastSliceCursor);
+        boolean strictlyAfterLastSlice = pLast != null && p2[0] > pLast[0];
+        if (p1[0] == p2[0]) {
+            if (p2[1] > p1[1]) return false;
+            return hasOverlap
+                || saturatingAdd(p2[1], Math.max(0, newerNonLiveCount)) >= p1[1]
+                || (!newerHasMore && (newerNonLiveCount <= 0 || (strictSameOffset && strictlyAfterLastSlice)));
+        }
         if (strictSameOffset || p2[0] > p1[0]) return false;
-        // 未丢弃底部页时，允许与当前窗口前向重叠的页（actual < expected <= end），仍拒绝前向断层或倒退的旧页
-        if (!newerHasMore) return true;
+        // 未丢弃底部页时，到达 EOF 的回退页必须与当前窗口重叠、为空页，或严格晚于末页起点，绝不把 0:0 等旧页误拼到底部（R2-H04 / R3-H03）
+        if (!newerHasMore) return hasOverlap || newerNonLiveCount <= 0 || strictlyAfterLastSlice;
         long[] pEnd = parseCompoundCursor(newerNextCursor);
         return pEnd != null && (pEnd[0] > p1[0] || (pEnd[0] == p1[0] && pEnd[1] >= p1[1]));
     }
@@ -269,19 +272,15 @@ public final class PageWindowReducer {
     }
 
     private static long saturatingAdd(long a, long b) {
-        if (b <= 0L) return a;
-        return a > Long.MAX_VALUE - b ? Long.MAX_VALUE : a + b;
+        return b <= 0L ? a : (a > Long.MAX_VALUE - b ? Long.MAX_VALUE : a + b);
     }
 
     private static long[] parseCompoundCursor(String c) {
         if (c == null || c.isEmpty()) return null;
         int colon = c.indexOf(':');
         if (colon <= 0 || colon >= c.length() - 1) return null;
-        long off = parseNonNegDecimal(c, 0, colon);
-        if (off < 0L) return null;
-        long idx = parseNonNegDecimal(c, colon + 1, c.length());
-        if (idx < 0L) return null;
-        return new long[] { off, idx };
+        long off = parseNonNegDecimal(c, 0, colon), idx = parseNonNegDecimal(c, colon + 1, c.length());
+        return (off < 0L || idx < 0L) ? null : new long[] { off, idx };
     }
 
     private static long parseNonNegDecimal(String s, int start, int end) {
@@ -289,8 +288,7 @@ public final class PageWindowReducer {
         long val = 0L;
         for (int i = start; i < end; i++) {
             char ch = s.charAt(i);
-            if (ch < '0' || ch > '9') return -1L;
-            if (val > (Long.MAX_VALUE - 9L) / 10L) return -1L;
+            if (ch < '0' || ch > '9' || val > (Long.MAX_VALUE - 9L) / 10L) return -1L;
             val = val * 10L + (ch - '0');
         }
         return val;

@@ -4,10 +4,8 @@ import { CFG, PREFIX, log, tz } from "./config.mjs";
 import { NEXT, readBodyBuf, readJsonObj, sendJson } from "./http.mjs";
 import { COMP_DIR, compIndex, compIndexCache, compRecord } from "./components.mjs";
 import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
-import { readSmallFile } from "./saferead.mjs";
 import { extIdOk, extOff, saveExtOff } from "./extoff.mjs";
 import { modulesInfo } from "./module-catalog.mjs";
-import { writeAtomic } from "./statefile.mjs";
 import {
   addMcp, currentCodexExtRevision, disableMcp, editMcp, enableMcp, forgetMcp, getMcp, listMcp, listPlugins,
   mcpAddArgs, parseStdioTarget, pluginOp, quoteStdioArg, removeMcp, resetPluginStateFlight, withExtLock,
@@ -22,20 +20,13 @@ export { addMcp, editMcp, getMcp, parseStdioTarget, quoteStdioArg, removeMcp } f
 export { SKILLS_DIR, resolveSkillRoots, skillMeta } from "./skill-meta.mjs";
 
 // ── 扩展：技能目录、停用联动与 /api/ext/* 路由（插件/MCP 命令及 EXT_LOCK 在 ext-cli.mjs） ──
-const USER_SETTINGS = () => path.join(CFG.home, ".claude", "settings.json");
-function readSettingsFile(file) {
-  // FIFO/设备/软链不能裸读：会同步阻塞或无限读（审查 11-05）
-  const txt = readSmallFile(file, 1 << 20);
-  if (txt == null) { try { fs.lstatSync(file); return { error: "unreadable or not a regular file", exists: true }; } catch { return { j: {}, exists: false }; } }
-  if (!txt.trim()) return { j: {}, exists: true };
-  try {
-    const j = JSON.parse(txt);
-    if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("not an object");
-    return { j, exists: true };
-  } catch (e) { return { error: e.message, badJson: true, exists: true }; }
-}
-
 const agentsSkillsDirPath = () => path.join(CFG.home, ".agents", "skills");
+
+function evictAgyPoolIfNeeded(reason) {
+  if (engineProfile(getEngineName()).isCodex) return;
+  try { poolPort().reloadMcpServers?.()?.catch?.((e) => log(`[ext] 扩展变更回收 AGY 空闲进程失败 (${reason})：${e?.message || e}`)); }
+  catch (e) { log(`[ext] 扩展变更回收 AGY 空闲进程失败 (${reason})：${e?.message || e}`); }
+}
 
 function listDirSkillNames(baseDir) {
   let ents = [];
@@ -53,6 +44,20 @@ function listEditableSkillDirs() {
 function listToggleableSkillDirs() {
   return poolPort().listToggleableSkillDirs();
 }
+function skillModeForDir(ov, dirName, fullDir) {
+  if (!ov) return "on";
+  const byPath = ov.__byPath;
+  if (byPath && fullDir) {
+    const abs = path.resolve(fullDir).replace(/\/+$/, "");
+    let rp = "";
+    try { rp = path.resolve(fs.realpathSync(fullDir)).replace(/\/+$/, ""); } catch { /* 路径不存在时按绝对路径与名称回退 */ }
+    for (const cand of [rp, abs, rp ? path.join(rp, "SKILL.md") : "", abs ? path.join(abs, "SKILL.md") : ""]) {
+      if (cand && Object.prototype.hasOwnProperty.call(byPath, cand)) return byPath[cand] === false ? "off" : "on";
+    }
+  }
+  return SKILL_MODES.includes(ov[dirName]) ? ov[dirName] : "on";
+}
+
 function listSkillsFromDir(baseDir, source, seen, { ov = null, toggleable = false, requireMeta = false } = {}) {
   let ents = [];
   try {
@@ -73,10 +78,11 @@ function listSkillsFromDir(baseDir, source, seen, { ov = null, toggleable = fals
         continue;
       }
     }
-    const m = skillMeta(path.join(baseDir, d.name));
+    const fullDir = path.join(baseDir, d.name);
+    const m = skillMeta(fullDir);
     if (requireMeta && !m) continue;
     seen.add(d.name);
-    const mode = toggleable && ov && SKILL_MODES.includes(ov[d.name]) ? ov[d.name] : "on";
+    const mode = toggleable ? skillModeForDir(ov, d.name, fullDir) : "on";
     items.push({
       dir: d.name,
       name: m?.name || d.name,
@@ -94,7 +100,7 @@ function listSkillsFromDir(baseDir, source, seen, { ov = null, toggleable = fals
   }
   return items;
 }
-function listSkills() {
+function listSkills(ovOverride = null) {
   const rootsCfg = resolveSkillRoots(getEngineName(), CFG.home);
   const baseDir = rootsCfg.primary;
   const baseSource = rootsCfg.primarySource;
@@ -105,7 +111,7 @@ function listSkills() {
     /* 可编辑技能目录不存在或不可读时继续扫描外部技能目录 */
   }
   // 哪些是组件带来的：组件的安装记录里有 skill 名（分类索引条分「组件自带 / 自己装的」）
-  const fromComp = new Map(), ov = skillOverrides();
+  const fromComp = new Map(), ov = ovOverride || skillOverrides();
   try {
     for (const f of fs.readdirSync(COMP_DIR)) {
       if (f.endsWith(".json")) { const r = compRecord(f.slice(0, -5)); if (r && r.skill) fromComp.set(r.skill, f.slice(0, -5)); }
@@ -115,18 +121,22 @@ function listSkills() {
   }
   const seen = new Set();
   const items = [];
+  const isCodex = engineProfile(getEngineName()).isCodex;
+  const toggleableSet = isCodex ? new Set(listToggleableSkillDirs()) : null;
   for (const d of ents) {
     if (d.name.startsWith(".")) continue;
     if (!d.isDirectory() && !d.isSymbolicLink()) continue;
     seen.add(d.name);
-    const m = skillMeta(path.join(baseDir, d.name));
+    const fullDir = path.join(baseDir, d.name);
+    const m = skillMeta(fullDir);
     // 组件技能的 SKILL.md 是中文写的（给模型看的触发说明）：非中文界面显示组件索引里的英文简介
     const cid = fromComp.get(d.name) || "", ce = cid && compIndexCache.data && compIndexCache.data.components[cid];
     // 没有 SKILL.md 的目录也列出来（orphan）：官方目录里同名安装会提示「已有同名技能」，这里不列就删不掉，
     // 用户在「显示未安装 / 安装说同名」之间打转（195-J.10）
-    const mode = SKILL_MODES.includes(ov[d.name]) ? ov[d.name] : "on";
-    if (!m) items.push({ dir: d.name, name: d.name, description: "", descEn: "", component: cid, official: false, orphan: true, source: baseSource, readonly: false, deletable: true, mode });
-    else items.push({ dir: d.name, name: m.name || d.name, description: m.description, descEn: (ce && ce.desc && ce.desc.en) || "", component: cid, official: false, source: baseSource, readonly: false, deletable: true, mode });
+    const mode = skillModeForDir(ov, d.name, fullDir);
+    const toggleable = isCodex && toggleableSet.has(d.name);
+    if (!m) items.push({ dir: d.name, name: d.name, description: "", descEn: "", component: cid, official: false, orphan: true, source: baseSource, readonly: false, deletable: true, toggleable, mode });
+    else items.push({ dir: d.name, name: m.name || d.name, description: m.description, descEn: (ce && ce.desc && ce.desc.en) || "", component: cid, official: false, source: baseSource, readonly: false, deletable: true, toggleable, mode });
   }
   for (const extra of rootsCfg.extra) {
     items.push(...listSkillsFromDir(extra.dir, extra.source, seen, {
@@ -151,45 +161,140 @@ export function skillOverrides() {
   return poolPort().skillOverrides();
 }
 async function setSkillMode(dir, mode, opts = {}) {
+  if (!engineProfile(getEngineName()).isCodex) return poolPort().setSkillMode(dir, mode, opts);
   if (!dir || dir.startsWith(".") || dir === ".system") return { ok: false, message: "bad name" };
   if (!skillDirOk(dir, listToggleableSkillDirs())) return { ok: false, message: "bad name" };
   if (!SKILL_MODES.includes(mode)) return { ok: false, message: "bad mode" };
   return poolPort().setSkillMode(dir, mode, opts);
 }
 
-/** 组件 / 工具包模块：只记名单（命令文件不动）；组件自带的技能跟着关 / 开。
- *  与 MCP 停用/忘记共用同一 EXT_LOCK，锁内调 toggleComponentSkill 避免重入与回滚覆盖并发修改。 */
-function setOff(kind, id, on) {
-  if (!extIdOk(id)) return Promise.resolve({ ok: false, message: "bad id" });
-  return withExtLock(() => {
-    let skill = "";
+// 按资源键（组件/模块 id 与共享 MCP 名）严格字典序串行化整笔启停事务，
+// 防止同 ID 或共享 MCP 的并发失败回滚越过后续成功写入，且绝不在非重入 EXT_LOCK 内重入。
+const SET_OFF_QUEUES = new Map();
+function withResourceQueues(rawKeys, fn) {
+  const keys = [...new Set(rawKeys.filter(Boolean))].sort();
+  const acquire = (idx) => {
+    if (idx >= keys.length) return Promise.resolve().then(fn);
+    const key = keys[idx];
+    const prev = SET_OFF_QUEUES.get(key) || Promise.resolve();
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const tail = prev.then(() => gate);
+    SET_OFF_QUEUES.set(key, tail);
+    return prev.then(() => acquire(idx + 1)).finally(() => {
+      release();
+      if (SET_OFF_QUEUES.get(key) === tail) SET_OFF_QUEUES.delete(key);
+    });
+  };
+  return acquire(0);
+}
+
+/** 组件 / 工具包模块：只记名单（命令文件不动）；组件自带的技能与 MCP 按归属校验后事务联动。 */
+async function setOff(kind, id, on) {
+  if (!extIdOk(id)) return { ok: false, message: "bad id" };
+  const initialRec = kind === "comp" ? compRecord(id) : null;
+  const initialMcp = initialRec && typeof initialRec.mcp === "string" && extIdOk(initialRec.mcp) ? initialRec.mcp : "";
+  return withResourceQueues([`${kind}:${id}`, initialMcp ? `mcp:${initialMcp}` : ""], async () => {
+    let rec = null, skill = "", mcpName = "";
     if (kind === "comp") {
-      const rec = compRecord(id);
+      rec = compRecord(id);
       if (!rec) return { ok: false, message: tz("没装这个组件") };
       skill = typeof rec.skill === "string" && extIdOk(rec.skill) ? rec.skill : "";
+      mcpName = typeof rec.mcp === "string" && extIdOk(rec.mcp) ? rec.mcp : "";
     } else if (kind === "mod") {
       const mj = modulesInfo();
       const m = mj && (mj.modules || []).find((x) => x && x.id === id);
       if (!m || m.required || m.kind === "shared") return { ok: false, message: tz("这个模块不能停用") };
     } else return { ok: false, message: "bad kind" };
-    const off = extOff(), prevKind = [...off[kind]], set = new Set(off[kind]);
-    if (on) set.delete(id); else set.add(id);
-    off[kind] = [...set];
-    if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") };
-    const skillRoot = activeSkillsDir();
-    if (skill && fs.existsSync(path.join(skillRoot, skill))) {
-      try {
-        poolPort().toggleComponentSkill(skill, on);
-      } catch (e) {
-        const cur = extOff();
-        cur[kind] = prevKind;
-        saveExtOff(cur);
-        return { ok: false, message: e.message || tz("技能开关没写进去") };
+
+    // H03 + H08：改写 extOff / 技能前先在 MCP 写锁内复核所有权与可预检拒绝条件（如 tools 子表）
+    let effectiveMcp = mcpName;
+    let mcpSkippedOwnerMismatch = false;
+    if (effectiveMcp) {
+      const pre = on
+        ? await enableMcp(effectiveMcp, { verifyComponentOwner: rec, precheckOnly: true })
+        : await disableMcp(effectiveMcp, { verifyComponentOwner: rec, precheckOnly: true });
+      if (pre?.ownerMismatch) {
+        effectiveMcp = "";
+        mcpSkippedOwnerMismatch = true;
+        log(`[ext] 组件 ${id} 跳过联动 MCP ${mcpName}：目标配置已不再归属该组件`);
+      } else if (pre?.notFound || pre?.reason === "not_found") {
+        effectiveMcp = "";
+      } else if (pre && !pre.ok) {
+        return { ok: false, ...(pre.reason ? { reason: pre.reason } : {}), message: pre.message || tz("联动 MCP 切换失败") };
+      }
+    }
+
+    const step = await withExtLock(() => {
+      const off = extOff(), set = new Set(off[kind]), wasOff = set.has(id);
+      if (on) set.delete(id); else set.add(id);
+      off[kind] = [...set];
+      if (!saveExtOff(off)) return { ok: false, message: tz("停用名单写不进去") };
+      const skillRoot = activeSkillsDir();
+      let skillToggled = false, skillSnapshot = null;
+      if (skill && fs.existsSync(path.join(skillRoot, skill))) {
+        try {
+          const skRes = poolPort().toggleComponentSkill(skill, on);
+          if (skRes && skRes.ok === false) throw new Error(skRes.message || tz("技能开关没写进去"));
+          skillToggled = true;
+          skillSnapshot = skRes?.snapshot || null;
+        } catch (e) {
+          const cur = extOff(), curSet = new Set(cur[kind]);
+          if (wasOff) curSet.add(id); else curSet.delete(id);
+          cur[kind] = [...curSet];
+          const rbOk = saveExtOff(cur);
+          return {
+            ok: false,
+            ...(rbOk ? {} : { rollbackFailed: true }),
+            message: rbOk ? (e.message || tz("技能开关没写进去")) : tz("技能开关没写进去，且停用名单回滚失败，请重试"),
+          };
+        }
+      }
+      return { ok: true, wasOff, skill: skillToggled ? skill : "", skillSnapshot };
+    });
+    if (!step.ok) return step;
+
+    if (effectiveMcp) {
+      const rev = poolPort().currentExtRevision();
+      const mcpOpts = { verifyComponentOwner: rec, ...(rev ? { expectedRevision: rev } : {}) };
+      const mr = on ? await enableMcp(effectiveMcp, mcpOpts) : await disableMcp(effectiveMcp, mcpOpts);
+      if (mr?.ownerMismatch) {
+        mcpSkippedOwnerMismatch = true;
+        log(`[ext] 组件 ${id} 跳过联动 MCP ${effectiveMcp}：目标配置已不再归属该组件`);
+      } else if (mr && !mr.ok && !mr.notFound && mr.reason !== "not_found") {
+        const rb = await withExtLock(() => {
+          const cur = extOff(), curSet = new Set(cur[kind]);
+          if (step.wasOff) curSet.add(id); else curSet.delete(id);
+          cur[kind] = [...curSet];
+          const offRestored = saveExtOff(cur);
+          let skillRestored = true, skillErr = "";
+          if (step.skill) {
+            try {
+              const rr = poolPort().toggleComponentSkill(step.skill, !on, step.skillSnapshot ? { restoreSnapshot: step.skillSnapshot } : {});
+              if (rr && rr.ok === false) { skillRestored = false; skillErr = rr.message || rr.reason || "skill_restore_failed"; }
+            } catch (err) {
+              skillRestored = false;
+              skillErr = err?.message || String(err);
+            }
+          }
+          publishToolSnapshot();
+          return { ok: offRestored && skillRestored, offRestored, skillRestored, skillErr };
+        });
+        if (!rb.ok) {
+          log(`[ext] 组件 ${id} 联动 MCP 失败后回滚未完成：offRestored=${rb.offRestored} skillRestored=${rb.skillRestored} ${rb.skillErr}`);
+          return {
+            ok: false,
+            rollbackFailed: true,
+            rollbackError: rb.skillErr || (!rb.offRestored ? "extoff_restore_failed" : "rollback_failed"),
+            message: tz("联动 MCP 切换失败，且状态回滚未完成，请刷新后重试"),
+          };
+        }
+        return { ok: false, ...(mr.reason ? { reason: mr.reason } : {}), message: mr.message || tz("联动 MCP 切换失败") };
       }
     }
     publishToolSnapshot();
     log(`${kind === "comp" ? "组件" : "模块"} ${id} ${on ? "已启用" : "已停用"}`);
-    return { ok: true };
+    return { ok: true, ...(mcpSkippedOwnerMismatch ? { mcpSkippedOwnerMismatch: true } : {}) };
   });
 }
 
@@ -205,6 +310,7 @@ function deleteSkill(dir) {
   const ucb = ucAppBegin();
   fs.rmSync(p, { recursive: true, force: true });
   ucAppWrote([`${resolveSkillRoots(getEngineName(), CFG.home).primaryRel}/${dir}`], ucb);
+  evictAgyPoolIfNeeded("skill-delete");
   return { ok: true };
 }
 
@@ -223,11 +329,6 @@ export async function routeExtensions(req, res, u, p) {
       if (req.method === "GET" && p === "/api/ext/plugins") {
         return sendJson(res, 200, await listPlugins());
       }
-      if (req.method === "POST" && p === "/api/ext/plugins/install") {
-        const r = await pluginOp("install", String(body.id || ""));
-        if (r.ok) log(`装了插件 ${body.id}`);
-        return sendJson(res, 200, r);
-      }
       const op = p.match(/^\/api\/ext\/plugins\/(uninstall|enable|disable)$/);
       if (req.method === "POST" && op) {
         const r = await pluginOp(op[1], String(body.id || ""));
@@ -236,8 +337,10 @@ export async function routeExtensions(req, res, u, p) {
       }
       const extStatus = (r) => (r && (r.status === 409 || r.code === "REVISION_CONFLICT" || r.reason === "revision_conflict" || r.reason === "revision_required") ? 409 : 200);
       if (req.method === "GET" && p === "/api/ext/mcp") {
-        const rev = poolPort().currentExtRevision();
-        return sendJson(res, 200, { items: await listMcp(), ...(rev ? { revision: rev } : {}) });
+        const mcpRes = await listMcp();
+        if (mcpRes && !Array.isArray(mcpRes) && mcpRes.ok === false) return sendJson(res, 200, mcpRes);
+        const rev = (mcpRes && typeof mcpRes.__revision === "string" && mcpRes.__revision) || poolPort().currentExtRevision();
+        return sendJson(res, 200, { items: Array.isArray(mcpRes) ? mcpRes : [], ...(rev ? { revision: rev } : {}) });
       }
       if (req.method === "GET" && p === "/api/ext/mcp/get") return sendJson(res, 200, await getMcp({ name: u.searchParams.get("name") }));
       if (req.method === "POST" && p === "/api/ext/mcp/edit") { const r = await editMcp(body, { requireExpectedRevision: true }); return sendJson(res, extStatus(r), r); }
@@ -255,17 +358,48 @@ export async function routeExtensions(req, res, u, p) {
       if (req.method === "POST" && p === "/api/ext/off") return sendJson(res, 200, await setOff(String(body.kind || ""), String(body.id || ""), !!body.on));
       if (req.method === "GET" && p === "/api/ext/skills") {
         if (PREFIX) await compIndex(false).catch(() => { /* 离线时沿用已有索引缓存 */ });   // 组件技能的英文简介来自索引（有缓存，一般不联网）
-        const rev = poolPort().currentExtRevision();
+        const isCodex = engineProfile(getEngineName()).isCodex;
+        const ov = skillOverrides();
+        if (isCodex && ov && ov.__snapshotError) {
+          return sendJson(res, 200, {
+            ok: false,
+            transientError: true,
+            reason: ov.__snapshotError.reason || "read_failed",
+            message: tz("配置文件暂时无法读取或格式异常，请稍后重试"),
+          });
+        }
+        const rev = isCodex ? (typeof ov?.__revision === "string" ? ov.__revision : poolPort().currentExtRevision("skills")) : "";
         return sendJson(res, 200, {
-          items: listSkills(),
+          items: listSkills(ov),
           dir: activeSkillsDir(),
-          ...(engineProfile(getEngineName()).isCodex ? { agentsDir: agentsSkillsDirPath(), revision: rev } : {}),
+          ...(isCodex ? { agentsDir: agentsSkillsDirPath(), revision: rev } : {}),
           sealed: false,
         });
       }
       if (req.method === "POST" && p === "/api/ext/skills/delete") return sendJson(res, 200, deleteSkill(String(body.dir || "")));
-      if (req.method === "POST" && p === "/api/ext/skills/import") return sendJson(res, 200, await importSkill(await readBodyBuf(req, 64 * 1024 * 1024)));
-    } catch (e) { return sendJson(res, 200, { ok: false, message: e.message }); }
+      if (req.method === "POST" && p === "/api/ext/skills/import") {
+        const ac = new AbortController();
+        const onDisconnect = () => { if (!res.writableFinished) ac.abort(new Error("client disconnected")); };
+        if (typeof req?.once === "function") req.once("aborted", onDisconnect);
+        if (typeof res?.once === "function") res.once("close", onDisconnect);
+        let committedAny = false;
+        try {
+          const buf = await readBodyBuf(req, 64 * 1024 * 1024, { signal: ac.signal });
+          if (ac.signal.aborted || res.writableEnded || res.destroyed) return;
+          const r = await importSkill(buf, { signal: ac.signal, onCommitted: () => { committedAny = true; } });
+          if (r && r.ok) committedAny = true;
+          if (res.writableEnded || res.destroyed) return;
+          return sendJson(res, 200, r);
+        } finally {
+          if (committedAny) evictAgyPoolIfNeeded("skill-import");
+          if (typeof req?.off === "function") req.off("aborted", onDisconnect);
+          if (typeof res?.off === "function") res.off("close", onDisconnect);
+        }
+      }
+    } catch (e) {
+      if (res.writableEnded || res.destroyed) return;
+      return sendJson(res, 200, { ok: false, message: e.message });
+    }
     return sendJson(res, 404, { error: "not found" });
   }
   return NEXT;

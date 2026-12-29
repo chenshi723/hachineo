@@ -10,42 +10,27 @@
 //    POST /api/codex/provider/models
 //    POST /api/codex/install
 // ─────────────────────────────────────────────────────────────────────
-import { log } from "./config.mjs";
+import { log, tz } from "./config.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { getEngineName, poolPort, proxyPort } from "./engine-port.mjs";
+import { RUNS, isSessionMutating, runOfSession, tryLockSessionMutating, unlockSessionMutating } from "./runs.mjs";
+import { isHistoryTxLocked } from "./session-history-tx.mjs";
 import { providerById } from "./providers.mjs";
 import { expireModelCache, fetchModels } from "./models.mjs";
 import { clearCodexOfficialModelCache } from "./codex-models.mjs";
 import { getLastCodexRateLimits, noteCodexRateLimits } from "./codex-usage.mjs";
 import {
-  CODEX_MANIFEST_PUBKEY_PEM,
-  DEFAULT_CODEX_RELEASE_BASE,
-  codexBinaryPath,
-  createCodexInstallProbes,
-  installCodexBinary,
-  isCodexInstalled,
-  readCodexInstallState,
-  verifyCodexBinarySeal,
+  CODEX_MANIFEST_PUBKEY_PEM, DEFAULT_CODEX_RELEASE_BASE, codexBinaryPath, createCodexInstallProbes,
+  installCodexBinary, isCodexInstalled, readCodexInstallState, verifyCodexBinarySeal,
 } from "./install-codex.mjs";
 import { redactSecrets } from "./codex-guard.mjs";
 import {
-  DEVICE_LOGIN_STATES,
-  cancelDeviceCodeLogin,
-  clearCodexCredentials,
-  clearDeviceCodeLoginFlows,
-  defaultCodexHome,
-  getActiveCodexLogin,
-  getDeviceCodeLoginState,
-  handleLoginCompletedNotification,
-  pollDeviceCodeLogin,
-  readCodexAccountStatus,
-  startBrowserOAuthLogin,
-  startDeviceCodeLogin,
+  DEVICE_LOGIN_STATES, cancelDeviceCodeLogin, clearCodexCredentials, clearDeviceCodeLoginFlows,
+  defaultCodexHome, getActiveCodexLogin, getDeviceCodeLoginState, handleLoginCompletedNotification,
+  pollDeviceCodeLogin, readCodexAccountStatus, startBrowserOAuthLogin, startDeviceCodeLogin,
 } from "./codex-auth.mjs";
 import { DEFAULT_CODEX_POOL } from "./codex-pool.mjs";
-import {
-  handleCodexProviderModels, handleCodexProviderSave, handleCodexProviderTest,
-} from "./codex-routes-provider.mjs";
+import { handleCodexProviderModels, handleCodexProviderSave, handleCodexProviderTest } from "./codex-routes-provider.mjs";
 import { recoverOversizedCodexSession } from "./codex-recovery.mjs";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -247,6 +232,19 @@ async function resolveCodexRateLimits({ client = null, refresh = false } = {}) {
   return getLastCodexRateLimits() || null;
 }
 
+function hasActiveCodexOAuthRun() {
+  for (const r of RUNS.values()) {
+    if (r.ended) continue;
+    const pid = String(r.provider || r.exec?.provider || "").trim();
+    if (!pid) continue;
+    if (pid === "codex-chatgpt" || providerById(pid)?.login) return true;
+  }
+  for (const s of DEFAULT_CODEX_POOL.shards?.values?.() || []) {
+    if (s && s.isOAuthShard === true && s.state !== "CLOSING" && Number(s.activeTurnCount) > 0) return true;
+  }
+  return false;
+}
+
 async function performCodexLogout() {
   unpinShardForLogin({ all: true });
   const liveOAuthShards = [...(DEFAULT_CODEX_POOL.shards?.values?.() || [])].filter((s) => Boolean(
@@ -379,6 +377,7 @@ export async function handleCodexRoutes(req, res, u, p) {
     return sendJson(res, 200, { ok: true });
   }
   if (p === "/api/login/logout" && req.method === "POST") {
+    if (hasActiveCodexOAuthRun()) return sendJson(res, 409, { ok: false, error: "busy", message: tz("这一轮还在生成，等它跑完再退出登录。") });
     const deleted = await performCodexLogout();
     return sendJson(res, 200, { ok: true, deleted, message: deleted ? "已退出 ChatGPT / Codex 登录。" : "当前没有本地登录凭据。" });
   }
@@ -425,6 +424,7 @@ export async function handleCodexRoutes(req, res, u, p) {
   }
 
   if (p === "/api/codex/login/logout" && req.method === "POST") {
+    if (hasActiveCodexOAuthRun()) return sendJson(res, 409, { ok: false, error: "busy", message: tz("这一轮还在生成，等它跑完再退出登录。") });
     const deleted = await performCodexLogout();
     return sendJson(res, 200, { ok: true, deleted, message: "logged out" });
   }
@@ -495,18 +495,23 @@ export async function handleCodexRoutes(req, res, u, p) {
   if (p === "/api/codex/session/recover" && req.method === "POST") {
     const body = await readJsonObj(req, res);
     if (!body) return;
+    const sid = String(body.sessionId || body.id || "").trim();
+    const mode = String(body.mode || "auto").trim() || "auto";
+    const needLock = Boolean(sid && mode !== "new_session");
+    if (needLock && (runOfSession(sid) || isHistoryTxLocked(sid) || isSessionMutating(sid) || poolPort().hasIdleBurst?.(sid) || !tryLockSessionMutating(sid))) {
+      return sendJson(res, 409, { ok: false, error: "busy", message: tz("这个会话正在生成中。") });
+    }
     const abortCtrl = new AbortController();
     const onClose = () => { if (!res.writableFinished) abortCtrl.abort(); };
     res.once?.("close", onClose);
     req.once("aborted", onClose);
     try {
       const out = await recoverOversizedCodexSession({
-        sessionId: body.sessionId || body.id || "", mode: body.mode || "auto",
-        cwd: body.cwd || "", providerId: body.providerId || body.provider || "", model: body.model || "", signal: abortCtrl.signal,
+        sessionId: sid, mode, cwd: body.cwd || "", providerId: body.providerId || body.provider || "", model: body.model || "", signal: abortCtrl.signal,
       });
       const st = out.cancelled ? 499 : (out.ok ? 200 : (out.error === "invalid_session_id" ? 400 : (out.error === "session_not_found" ? 404 : 422)));
       return sendJson(res, st, out);
-    } finally { res.off?.("close", onClose); req.off("aborted", onClose); }
+    } finally { if (needLock) unlockSessionMutating(sid); res.off?.("close", onClose); req.off("aborted", onClose); }
   }
 
   if (p === "/api/codex/install" && req.method === "POST") {

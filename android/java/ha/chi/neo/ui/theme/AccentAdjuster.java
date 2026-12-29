@@ -49,6 +49,13 @@ public final class AccentAdjuster {
         return 0xFF000000 | (clampByte(r) << 16) | (clampByte(g) << 8) | clampByte(b);
     }
 
+    /** 为任意色块背景挑选更高对比度的前景墨色（纯白 vs 近黑）。 */
+    public static int contrastInk(int bgArgb) {
+        return ThemeTokens.contrastRatio(UiColorTokens.INK_WHITE, bgArgb)
+                >= ThemeTokens.contrastRatio(UiColorTokens.INK_NEAR_BLACK, bgArgb)
+            ? UiColorTokens.INK_WHITE : UiColorTokens.INK_NEAR_BLACK;
+    }
+
     public static ThemeTokens applyCustomAccent(ThemeTokens base, String skin, boolean dark, String accentHex) {
         if (base == null) return null;
         String norm = normalizeHex6(accentHex);
@@ -57,14 +64,14 @@ public final class AccentAdjuster {
             return OklchMonet.shiseScheme(norm, dark, base.fontScale, base.useSerif);
         }
         int adj = readableColor(ThemeTokens.parseHex(norm), base.bg, 4.5);
-        int on = ThemeTokens.contrastRatio(0xFFFFFFFF, adj) >= ThemeTokens.contrastRatio(0xFF141414, adj)
-            ? 0xFFFFFFFF : 0xFF141414;
+        int on = contrastInk(adj);
         int soft = mixColor(adj, base.bg, relLum(base.bg) > 0.4 ? 0.12 : 0.20);
         int sel = ThemeTokens.withAlpha(adj, 0x44);
 
         return ThemeTokens.builder()
             .surfaces(base.bg, base.bg2, base.bg3, base.bg4, base.surface, base.surfaceAlt,
                 base.userBubble, base.userBorder, base.border, base.borderSubtle, base.divider)
+            .liftedBg(base.liftedBg)
             .textAccent(base.fg, base.fgSub, base.fg3Decor, base.fgMuted,
                 adj, adj, on, soft,
                 adj, on, soft, base.fg, soft, base.fg, sel)

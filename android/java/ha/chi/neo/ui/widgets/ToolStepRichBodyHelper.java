@@ -14,6 +14,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.ToolStepPreview;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -168,7 +169,7 @@ public final class ToolStepRichBodyHelper {
 
             if ("failed".equals(it.status())) {
                 TextView tag = new TextView(ctx);
-                tag.setText(NativeTheme.t("失败"));
+                tag.setText(UiCopy.failed());
                 tag.setTextColor(theme.errColor);
                 tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(11f));
                 tag.setTypeface(theme.uiTypeface);

@@ -23,7 +23,6 @@ public final class SkinVisuals {
     public static int errBgColor(SkinRules r, ThemeTokens t, boolean dark) {
         SkinRules sr = resolveRules(r, t);
         if (sr.isMinimal()) return dark ? 0xFF3C1F1B : 0xFFFDECEA;
-        if (sr.isPaper()) return dark ? 0xFF311D1A : 0xFFFCEFEC;
         if (sr.isCrispMono()) return dark ? 0xFF3A1D1D : 0xFFFDECEA;
         return OklchMonet.tone(ERR_RAD, 0.17, dark ? 25.0 : 92.0);
     }
@@ -35,7 +34,6 @@ public final class SkinVisuals {
     public static int errLineColor(SkinRules r, ThemeTokens t, boolean dark) {
         SkinRules sr = resolveRules(r, t);
         if (sr.isMinimal()) return dark ? 0xFF6B2B25 : 0xFFF5C2BB;
-        if (sr.isPaper()) return dark ? 0xFF6B3229 : 0xFFEFC0B6;
         if (sr.isCrispMono()) return dark ? 0xFF6B2B2B : 0xFFF5C2BB;
         return OklchMonet.tone(ERR_RAD, 0.17, dark ? 35.0 : 80.0);
     }
@@ -47,7 +45,6 @@ public final class SkinVisuals {
     public static int errFgColor(SkinRules r, ThemeTokens t, boolean dark) {
         SkinRules sr = resolveRules(r, t);
         if (sr.isMinimal()) return dark ? 0xFFF8A8A0 : 0xFFBA2723;
-        if (sr.isPaper()) return dark ? 0xFFF3B1A6 : 0xFF9E2A1C;
         if (sr.isCrispMono()) return dark ? 0xFFF6A6A0 : 0xFFBA2723;
         return OklchMonet.tone(ERR_RAD, 0.17, dark ? 90.0 : 25.0);
     }
@@ -58,7 +55,7 @@ public final class SkinVisuals {
 
     public static int purpleColor(SkinRules r, ThemeTokens t, boolean dark) {
         SkinRules sr = resolveRules(r, t);
-        if (sr.isMinimal() || sr.isPaper()) return dark ? 0xFFB49AE0 : 0xFF7650C0;
+        if (sr.isMinimal()) return dark ? 0xFFB49AE0 : 0xFF7650C0;
         if (sr.isCrispMono()) return dark ? 0xFFA78BFA : 0xFF7650C0;
         return OklchMonet.tone(PURP_RAD, 0.11, dark ? 80.0 : 40.0);
     }
@@ -70,7 +67,6 @@ public final class SkinVisuals {
     public static int sysBgColor(SkinRules r, ThemeTokens t, boolean dark) {
         SkinRules sr = resolveRules(r, t);
         if (sr.isMinimal()) return dark ? 0xFF1F222B : 0xFFF5F6FA;
-        if (sr.isPaper()) return dark ? 0xFF25232A : 0xFFF8F5FB;
         if (sr.isCrispMono()) return dark ? 0xFF1A1A1A : 0xFFF5F5F5;
         return t != null ? t.bg2 : (dark ? 0xFF1E1E22 : 0xFFF4F5F8);
     }
@@ -98,8 +94,8 @@ public final class SkinVisuals {
     public static int cardShadowColor(SkinRules r, boolean dark) {
         if (dark) return 0x55000000;
         if (r == null || r.isMinimal()) return 0x180F1115;
-        if (r.isPaper()) return 0x2429261F;
         if (r.isCrispMono()) return 0x14000000;
+        if (r.isWarmPaper()) return 0x141F1D1A;
         return 0x26000000;
     }
 

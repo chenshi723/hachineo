@@ -62,6 +62,7 @@ public final class NativeWorkspaceShell extends FrameLayout {
     private boolean overlayDrawerOpen, inMeasure, destroyed, hostResumed = true;
     private int sysL, sysT, sysR, sysB;
     private WorkspaceGeometry.Plan observedPlan;
+    private String lastAccountLang = "";
 
     public NativeWorkspaceShell(Activity act) {
         super(act);
@@ -77,20 +78,21 @@ public final class NativeWorkspaceShell extends FrameLayout {
         final NativeWorkspaceController[] ctrlRef = new NativeWorkspaceController[1];
         chatView = new NativeChatView(act, theme, this::toggleDrawer);
         chatColumn.addView(chatView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        composerView = new ComposerView(act, theme, ShellLayoutHelper.composerProxy(ctrlRef));
+        composerView = new ComposerView(act, theme, ShellLayoutHelper.composerProxy(() -> ctrlRef[0]));
         chatColumn.addView(composerView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         centerPageSlot = new FrameLayout(act);
         centerPageSlot.setVisibility(View.GONE);
         centerStack.addView(centerPageSlot, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         chatView.topBarView().addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> syncCenterPageTopMargin());
 
-        drawerView = new SessionDrawerView(act, theme, NativeHostBridge.appLabel(), ShellLayoutHelper.drawerProxy(ctrlRef));
+        drawerView = new SessionDrawerView(act, theme, NativeHostBridge.appLabel(),
+            ShellLayoutHelper.drawerProxy(() -> ctrlRef[0] == null ? null : ctrlRef[0].drawerCallbacks()));
 
         files = new WorkspaceFilesController(act, theme,
             ShellLayoutHelper.fileSource(new WorkspaceFileClient(act)), () -> setFilesOpen(false));
 
         columns = new WorkspaceColumns(act, theme, drawerHost.dockedDrawerSlot, centerStack, files.view(),
-            drawerHost.overlayLayer, this::onColumnsMeasured);
+            drawerHost.overlayLayer, ShellLayoutHelper.resolveInitialDrawerWidthDp(act, theme), this::onColumnsMeasured);
         addView(columns, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         settingsOverlaySlot = new FrameLayout(act) {
@@ -104,7 +106,6 @@ public final class NativeWorkspaceShell extends FrameLayout {
         tools = new NativeWorkspaceTools(act, theme, columns, files, composerView, chatView,
             () -> chatView.controller().store().getState(), this::prepareTool, this::revealFiles, cwd -> showTerminal(cwd, ""));
         chatView.setBrowserAction(tools::browser);
-        chatView.setPaletteAction(this::openCommandPaletteFromTopbar);
 
         controller = new NativeWorkspaceController(act, drawerView, chatView, composerView, this::closeOverlayDrawer, tools);
         controller.setOnWorkingDirChanged(files::setWorkingDirectory);
@@ -113,6 +114,7 @@ public final class NativeWorkspaceShell extends FrameLayout {
             @Override public void onAccountMenuStateChanged(boolean loginMode, Boolean loggedIn, int updateCount) {
                 if (entryRef[0] != null) {
                     entryRef[0].updateAccountState(loginMode, loggedIn, updateCount);
+                    lastAccountLang = NativeHostBridge.lang();
                     drawerView.setAccountActions(entryRef[0].actions());
                 }
             }
@@ -123,11 +125,12 @@ public final class NativeWorkspaceShell extends FrameLayout {
             tools, controller, uiSync, createSurfaceHooks());
         settings = new NativeSettingsEntry(surfaces, uiSync, chatView, this::openDiagnosticConsole);
         entryRef[0] = settings;
+        lastAccountLang = NativeHostBridge.lang();
         drawerView.setAccountActions(settings.actions());
-        controller.setSurfaceHooks(surfaces::openCenterPage, surfaces::closeCenterPageThen, this::revealFiles, uiSync::saveNavPins, surfaces::updateLiveSnapshot, surfaces::notifyQuotaUpdated, p -> surfaces.onOpenPath(p, 0));
+        controller.setSurfaceHooks(surfaces::openCenterPage, surfaces::closeCenterPageThen, this::revealFiles, surfaces::updateLiveSnapshot, surfaces::notifyQuotaUpdated, p -> surfaces.onOpenPath(p, 0));
         controller.setOnOpenLoginTerminal(method -> showTerminal("", method));
         tools.setPickSystemFileAction(controller::onPickFiles);
-        chatView.configureWelcome(() -> surfaces.openSettings("provider", false, false), tools::browser, () -> surfaces.openCenterPage("help", "community"));
+        chatView.configureWelcome(() -> surfaces.openSettings("provider", false, false), tools::browser);
         bridgeEvents = new NativeBridgeEventsHelper(act, columns, chatView, composerView, controller, uiSync);
         drawerView.setChromeActions(this::toggleDrawer, () -> surfaces.openSettings("", false, false));
         ctrlRef[0] = controller;
@@ -199,12 +202,6 @@ public final class NativeWorkspaceShell extends FrameLayout {
             @Override public void onOpenFileSource(String path) { openFilesFromSurface(path, true); }
             @Override public void onOpenTerminalAt(String cwd) { showTerminal(cwd, ""); }
             @Override public void onOpenTerminalAt(String cwd, String login) { showTerminal(cwd, login); }
-            @Override public void onOpenDrawerForPinEdit() {
-                if (observedPlan != null && observedPlan.canDockDrawer()) {
-                    dockedDrawerOpen = true; columns.setDrawerOpen(true);
-                } else if (!overlayDrawerOpen) openOverlayDrawer();
-                drawerView.enterNavPinEditMode();
-            }
             @Override public void onCloseOverlayDrawer() { closeOverlayDrawer(); }
             @Override public void onHideKeyboard() { hideKeyboard(); }
             @Override public void onEvictHiddenTerminal() { if (terminal != null) terminal.releaseHiddenCanvas(); }
@@ -233,14 +230,6 @@ public final class NativeWorkspaceShell extends FrameLayout {
         }
     }
 
-    private void openCommandPaletteFromTopbar() {
-        surfaces.closeCenterPageThen(() -> {
-            if (destroyed) return;
-            String cur = composerView.currentInputText();
-            composerView.setInputText(cur.startsWith("/") ? cur : ("/" + cur), true);
-        });
-    }
-
     private void onSystemInsets(int l, int t, int r, int b) {
         int nl = Math.max(0, l), nt = Math.max(0, t), nr = Math.max(0, r), nb = Math.max(0, b);
         if (nl == sysL && nt == sysT && nr == sysR && nb == sysB) return;
@@ -265,6 +254,7 @@ public final class NativeWorkspaceShell extends FrameLayout {
         observedPlan = plan;
         boolean docked = plan.drawerDocked();
         NativeChatChrome.setDockedForHost(chatView, docked);
+        drawerView.setDockedMode(docked);
         chatView.setFilesOpen(plan.files().width() > 0);
         boolean layoutChanged = previous == null || !ShellLayoutHelper.samePlacement(previous, plan) || geometryChanged;
         if (layoutChanged && previous != null) post(files::onGeometryChanged);
@@ -290,35 +280,37 @@ public final class NativeWorkspaceShell extends FrameLayout {
         if (!destroyed) { syncToolHostActive(); surfaces.notifyStop(); }
     }
     public void onHostResume() {
-        hostResumed = true;
-        onHostConfigChanged();
-        controller.onHostResume();
-        surfaces.notifyResume();
-        syncToolHostActive();
-        uiSync.refreshAll();
-        chatView.refreshWelcomeAndNotices();
+        hostResumed = true; onHostConfigChanged(); controller.onHostResume(); surfaces.notifyResume();
+        syncToolHostActive(); uiSync.refreshAll(); chatView.refreshWelcomeAndNotices();
     }
     private void syncToolHostActive() {
-        if (destroyed || tools == null) return;
-        if (tools.current() instanceof ToolPanel tp) {
+        if (!destroyed && tools != null && tools.current() instanceof ToolPanel tp) {
             tp.setHostActive(hostResumed && settingsOverlaySlot.getVisibility() != View.VISIBLE);
         }
     }
 
     public void onHostConfigChanged() {
-        NativeTheme next = NativeTheme.defaultTheme(act);
-        if (next != null && next != theme) chatView.applySelectedTheme(next);
-        requestApplyInsets();
-        columns.requestLayout();
-        schedulePlacementSync();
+        if (destroyed) return;
+        String curLang = NativeHostBridge.lang();
+        if (!curLang.equals(lastAccountLang)) {
+            surfaces.onLanguageChanged(null);
+        } else {
+            NativeTheme next = NativeTheme.defaultTheme(act);
+            if (next != null && next != theme) chatView.applySelectedTheme(next);
+        }
+        requestApplyInsets(); columns.requestLayout(); schedulePlacementSync();
     }
 
     public void onSaveInstanceState(Bundle out) { surfaces.onSaveInstanceState(out); }
     public void onRestoreInstanceState(Bundle in) { surfaces.onRestoreInstanceState(in); }
     public void onTrimMemory(int level) { if (!destroyed) surfaces.onTrimMemory(level); }
-    public void showWhatsNew(String rawJson, Runnable onShown) { NativeWhatsNewDialog.show(act, theme, rawJson, () -> surfaces.openCenterPage("changelog", ""), () -> surfaces.openCenterPage("help", "community"), onShown); }
     public boolean onActivityResult(int req, int res, Intent data) {
         return surfaces.onActivityResult(req, res, data) || tools.onActivityResult(req, res, data) || controller.onActivityResult(req, res, data);
+    }
+
+    static boolean shouldHandleFilesBack(WorkspaceGeometry.Plan plan, boolean hasFileOverlay) { return shouldHandleFilesBack(plan, hasFileOverlay, null); }
+    static boolean shouldHandleFilesBack(WorkspaceGeometry.Plan plan, boolean hasFileOverlay, Boolean requestedFilesOpen) {
+        return requestedFilesOpen != null ? requestedFilesOpen : (hasFileOverlay || (plan != null && (plan.files().width() > 0 || plan.filesOpen())));
     }
 
     public boolean onBackPressed() {
@@ -327,8 +319,11 @@ public final class NativeWorkspaceShell extends FrameLayout {
         if (overlayDrawerOpen || drawerHost.isSwipeActive()) { closeOverlayDrawer(); return true; }
         if (tools.back()) return true;
         if (terminalOpen()) { terminal.hide(false); return true; }
-        if (observedPlan != null && observedPlan.files().width() > 0 && files.back()) return true;
-        if (columns.hasFileOverlay()) { setFilesOpen(false); return true; }
+        if (shouldHandleFilesBack(observedPlan, columns.hasFileOverlay(), columns.requestedFilesOpen())) {
+            if (files.back()) return true;
+            setFilesOpen(false);
+            return true;
+        }
         if (surfaces.isCenterPageOpen()) return surfaces.onBackPressed();
         return false;
     }
@@ -397,7 +392,6 @@ public final class NativeWorkspaceShell extends FrameLayout {
         if (observedPlan == null) return;
         if (observedPlan.canDockDrawer()) {
             dockedDrawerOpen = !dockedDrawerOpen;
-            if (!dockedDrawerOpen) drawerView.exitNavPinEditMode();
             columns.setDrawerOpen(dockedDrawerOpen);
         } else if (overlayDrawerOpen) closeOverlayDrawer();
         else openOverlayDrawer();
@@ -412,7 +406,7 @@ public final class NativeWorkspaceShell extends FrameLayout {
         drawerSwipe.cancel();
         if (!overlayDrawerOpen && !drawerHost.isSwipeActive()) return;
         if (drawerHost.isSwipeActive()) drawerHost.finishSwipe(false);
-        drawerView.dismissAccountActions(); drawerView.exitNavPinEditMode();
+        drawerView.dismissAccountActions();
         overlayDrawerOpen = false; syncDrawerPlacement();
     }
 
@@ -435,14 +429,10 @@ public final class NativeWorkspaceShell extends FrameLayout {
     }
 
     private void applyShellTheme(NativeTheme nextTheme) {
-        this.theme = nextTheme;
-        setBackgroundColor(theme.bg);
-        drawerHost.applyTheme(theme);
-        files.applyTheme(theme);
+        this.theme = nextTheme; setBackgroundColor(theme.bg);
+        drawerHost.applyTheme(theme); files.applyTheme(theme);
         if (terminal != null) terminal.applyTheme(theme);
-        tools.applyTheme(theme);
-        surfaces.applyTheme(theme);
-        columns.applyTheme(theme);
+        tools.applyTheme(theme); surfaces.applyTheme(theme); columns.applyTheme(theme);
         schedulePlacementSync();
     }
 }

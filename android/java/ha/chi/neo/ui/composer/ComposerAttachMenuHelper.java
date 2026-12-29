@@ -28,6 +28,7 @@ import android.widget.TextView;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.function.Consumer;
 
@@ -262,7 +263,7 @@ final class ComposerAttachMenuHelper {
 
     static ImageView makeCloseIconBtn(Context ctx, NativeTheme theme, Runnable onClose) {
         ImageView iv = new ImageView(ctx);
-        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE); iv.setContentDescription(NativeTheme.t("关闭"));
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE); iv.setContentDescription(UiCopy.close());
         iv.setClickable(true); iv.setFocusable(true); iv.setStateListAnimator(null);
         int pad = theme.dp(6); iv.setPadding(pad, pad, pad, pad);
         ThemeIcons.applyTo(iv, "ic_close", theme.fgSub); iv.setOnClickListener(v -> onClose.run());

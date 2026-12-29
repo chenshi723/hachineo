@@ -34,8 +34,8 @@ public final class SkinPageMetrics {
     public static int inputBgColor(ThemeTokens t, boolean dark) {
         SkinRules r = t.rules;
         if (r.isSoftTonal()) return t.bg4;
-        if (r.isCrispMono()) return dark ? t.bg4 : 0xFFFFFFFF;
-        return dark ? t.bg2 : 0xFFFFFFFF;
+        if (r.isWarmPaper() || r.isCrispMono()) return dark ? t.bg4 : t.liftedBg;
+        return dark ? t.bg2 : t.liftedBg;
     }
 
     public static int accentDimColor(ThemeTokens t, boolean dark) {
@@ -48,9 +48,7 @@ public final class SkinPageMetrics {
         }
         int defAcc = defaultAccentFor(r, dark);
         if ((t.accent & 0xFFFFFF) == (defAcc & 0xFFFFFF)) {
-            if (r.isMinimal()) return dark ? 0xFF4868B2 : 0xFFB7C8FE;
-            if (r.isCrispMono()) return dark ? 0xFF5A5A5A : 0xFFCFCFCF;
-            return dark ? 0xFFA85A3F : 0xFFE0A68C;
+            return ThemePalettes.defaultAccentDim(r.skin(), dark);
         }
         return SkinRules.mixColors(t.accent, t.bg, dark ? 0.55f : 0.35f);
     }
@@ -72,13 +70,12 @@ public final class SkinPageMetrics {
     public static int errBtnBgColor(ThemeTokens t, boolean dark) {
         SkinRules r = t.rules;
         if (r.isSoftTonal()) return OklchMonet.tone(ERR_RAD, 0.17, dark ? 80.0 : 40.0);
-        if (r.isPaper() && dark) return 0xFFB93228;
         return t.errColor;
     }
 
     public static int onErrBtnColor(ThemeTokens t, boolean dark) {
         if (t.rules.isSoftTonal() && dark) return OklchMonet.tone(ERR_RAD, 0.17, 20.0);
-        return 0xFFFFFFFF;
+        return UiColorTokens.INK_WHITE;
     }
 
     public static float cardCornerDp(SkinRules r) {
@@ -215,9 +212,7 @@ public final class SkinPageMetrics {
     }
 
     public static int defaultAccentFor(SkinRules r, boolean dark) {
-        if (r.isMinimal()) return dark ? 0xFF5686FE : 0xFF4176E6;
-        if (r.isCrispMono()) return dark ? 0xFFF2F2F2 : 0xFF141414;
-        return dark ? 0xFFD97757 : 0xFFC96442;
+        return ThemePalettes.defaultAccent(r == null ? ThemePrefs.SKIN_SHISE : r.skin(), dark);
     }
 
     private static double[] accentOklch(int argb) {

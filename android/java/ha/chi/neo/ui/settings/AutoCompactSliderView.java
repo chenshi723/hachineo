@@ -24,6 +24,7 @@ import ha.chi.neo.ui.model.SettingsProviderModels.AutoCompactMath.DisplayState;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -140,8 +141,8 @@ public final class AutoCompactSliderView extends LinearLayout {
     public void syncCopy() {
         titleTv.setText(NativeTheme.t("上下文压缩线"));
         resetBtn.setText(NativeTheme.t("恢复默认"));
-        saveManualBtn.setText(NativeTheme.t("保存"));
-        clearManualBtn.setText(NativeTheme.t("清空"));
+        saveManualBtn.setText(UiCopy.save());
+        clearManualBtn.setText(UiCopy.clear());
         manualEt.setHint(NativeTheme.isCodex() ? NativeTheme.t("留空 = 交给 Codex 按窗口决定") : NativeTheme.t("留空 = 交给 Antigravity 按窗口决定"));
         noteTv.setText(NativeTheme.t("用量逼近这条线时自动摘要历史。线放低更省、记得更少；放高记得多，但每轮更贵、更慢。")
             + "\n"

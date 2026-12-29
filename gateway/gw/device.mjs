@@ -24,28 +24,28 @@ export function deviceFacts() {
   const soc = [g("ro.soc.manufacturer"), g("ro.soc.model")].filter(Boolean).join(" ");
   const plat = [["ro.board.platform", g("ro.board.platform")], ["ro.hardware", g("ro.hardware")], ["ro.hardware.chipname", g("ro.hardware.chipname", "ro.chipname")]]
     .filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("，");
-  let hw = ""; try { hw = (fs.readFileSync("/proc/cpuinfo", "utf8").match(/^Hardware\s*:\s*(.+)$/m) || [])[1] || ""; } catch {}
+  let hw = ""; try { hw = (fs.readFileSync("/proc/cpuinfo", "utf8").match(/^Hardware\s*:\s*(.+)$/m) || [])[1] || ""; } catch { /* 部分沙箱/平台不可读 /proc/cpuinfo 时省略 Hardware 字段 */ }
   lines.push(`- 芯片：${soc || "（系统未提供 ro.soc.model）"}${plat ? `；${plat}` : ""}${hw ? `；/proc/cpuinfo Hardware=${hw.trim()}` : ""}`);
   // CPU：按最高频率分簇，如 4×2.02 GHz + 3×2.75 GHz + 1×3.19 GHz
   try {
     const fq = {};
     for (const d of fs.readdirSync("/sys/devices/system/cpu").filter((x) => /^cpu\d+$/.test(x))) {
-      let f = 0; try { f = Number(fs.readFileSync(`/sys/devices/system/cpu/${d}/cpufreq/cpuinfo_max_freq`, "utf8")); } catch {}
+      let f = 0; try { f = Number(fs.readFileSync(`/sys/devices/system/cpu/${d}/cpufreq/cpuinfo_max_freq`, "utf8")); } catch { /* 受限内核不可读单核频率节点时按 0 归组 */ }
       fq[f] = (fq[f] || 0) + 1;
     }
     const n = Object.values(fq).reduce((a, b) => a + b, 0);
     const parts = Object.keys(fq).map(Number).sort((a, b) => a - b).filter((f) => f > 0).map((f) => `${fq[f]}×${(f / 1e6).toFixed(2)} GHz`);
     if (n) lines.push(`- CPU：${n} 核${parts.length ? `（${parts.join(" + ")}）` : ""}`);
-  } catch {}
+  } catch { /* 非 Linux 或不可访问 /sys/devices/system/cpu 时跳过 CPU 核数行 */ }
   let gpu = "";
-  try { gpu = fs.readFileSync("/sys/class/kgsl/kgsl-3d0/gpu_model", "utf8").trim(); } catch {}
+  try { gpu = fs.readFileSync("/sys/class/kgsl/kgsl-3d0/gpu_model", "utf8").trim(); } catch { /* 非高通 Adreno 设备无 kgsl sysfs 节点 */ }
   if (!gpu && fs.existsSync("/dev/kgsl-3d0")) gpu = "Adreno";
   if (!gpu && fs.existsSync("/dev/mali0")) gpu = "Mali";
   if (gpu) lines.push(`- GPU：${gpu}`);
   try {
     const kb = Number((fs.readFileSync("/proc/meminfo", "utf8").match(/^MemTotal:\s*(\d+)/m) || [])[1]);
     if (kb) lines.push(`- 内存：${(kb / 1048576).toFixed(1)} GB`);
-  } catch {}
+  } catch { /* 不可读 /proc/meminfo 时省略内存行 */ }
   lines.push("- 说到这台设备的芯片、型号时以上面的读数为准，不要按机型编号去推测；平台代号（如 mt6833、taro）对应的商品名拿不准就照实说代号");
   cached = lines.join("\n");
   return cached;

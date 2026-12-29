@@ -92,7 +92,7 @@ javac --release 17 -nowarn -d "$JOUT" $UI_PURE_SRCS "$DIR/JavaParserFuzzer.java"
 java -cp "$JOUT" -Dfuzz.iters="$JAVA_ITERS" JavaParserFuzzer
 
 echo ""
-echo ">>> [C] Node.js Parsers (sched.mjs / inlineimg.mjs / inlinemedia.mjs / transcript.mjs / cc-guard.mjs)"
+echo ">>> [C] Node.js Parsers (inlineimg.mjs / inlinemedia.mjs / transcript.mjs / cc-guard.mjs)"
 rm -rf "$SCRATCH/node_home" && mkdir -p "$SCRATCH/node_home/workspace"
 CCAPP_TEST=1 CCAPP_HOME="$SCRATCH/node_home" CCAPP_WORKSPACE="$SCRATCH/node_home/workspace" \
   node "$DIR/fuzz_node_parsers.mjs"

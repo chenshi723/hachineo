@@ -25,6 +25,7 @@ import ha.chi.neo.ui.model.ToolBrowserPolicy;
 import ha.chi.neo.ui.model.ToolDocument;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.net.URI;
 import java.util.Locale;
@@ -85,19 +86,19 @@ public final class BrowserToolPanel extends ToolPanel {
         previous = file != null ? null : iconAction("ic_chev_left", NativeTheme.t("后退"), this::goBack);
         next = file != null ? null : iconAction("ic_chev_right", NativeTheme.t("前进"), this::goForward);
         TextView netBtn = file == null ? null : action(NativeTheme.t("联网"), NativeTheme.t("联网"), this::togglePreviewNet);
-        iconAction("ic_refresh", NativeTheme.t("刷新"), this::reload);
+        iconAction("ic_refresh", UiCopy.refresh(), this::reload);
         devtoolsBtn = action(file == null ? "</>" : NativeTheme.t("调试"), NativeTheme.t("开发者工具"), this::toggleDevtools);
         devtoolsBtn.setSelected(devtools);
         refreshAction(devtoolsBtn);
         picker = iconAction("ic_crosshair", NativeTheme.t("选取元素"), this::pick);
         picker.setEnabled(false);
         refreshIconAction(picker);
-        externalBtn = file != null ? null : iconAction("ic_open_in_new", NativeTheme.t("用系统浏览器打开"), this::systemBrowser);
+        externalBtn = iconAction("ic_open_in_new", NativeTheme.t("用系统浏览器打开"), this::systemBrowser);
         codeBtn = code != null ? action("</>", NativeTheme.t("代码"), code) : null;
-        shareBtn = (file != null && onShare != null) ? iconAction("ic_share", NativeTheme.t("分享"), onShare) : null;
+        shareBtn = (file != null && onShare != null) ? iconAction("ic_share", UiCopy.share(), onShare) : null;
         moreBtn = file != null ? iconAction("ic_more_horiz", NativeTheme.t("更多操作"), this::showPreviewOverflow) : null;
         if (file == null) {
-            chrome = new BrowserPaneChrome(context, theme, this::openAddress, this::updateExternalState);
+            chrome = new BrowserPaneChrome(context, theme, this::openAddress, ignored -> updateExternalState());
             previewProgress = null;
             preview = null;
             addBelowHeader(chrome.barWrap);
@@ -114,7 +115,7 @@ public final class BrowserToolPanel extends ToolPanel {
         }
         applyTheme(theme);
         updateNavButtons();
-        updateExternalState(false);
+        updateExternalState();
         status("");
         if (preview != null) {
             preview.load(null);
@@ -282,9 +283,10 @@ public final class BrowserToolPanel extends ToolPanel {
     }
 
     private void loadWebUrl(String url) {
-        if (disposed || !ensureWebView()) return;
-        mainFrameError = false; syncPreviewNetForUrl(url);
-        status(""); web.loadUrl(url); web.requestFocus();
+        if (disposed) return;
+        updateExternalState();
+        if (!ensureWebView()) return;
+        mainFrameError = false; syncPreviewNetForUrl(url); status(""); web.loadUrl(url); web.requestFocus();
     }
     private void reloadWebOnly() {
         if (disposed) return;
@@ -354,20 +356,18 @@ public final class BrowserToolPanel extends ToolPanel {
     }
 
     private void systemBrowser() {
-        if (file != null || disposed) return;
-        String typed = chrome == null ? "" : chrome.trimmedAddress();
-        String candidate = currentUrl;
-        if (!typed.isEmpty() && !typed.equals(currentUrl)) {
-            URI direct = ToolBrowserPolicy.address(typed);
-            URI resolved = direct != null ? direct : ToolBrowserPolicy.resolveAddressOrSearch(typed);
-            if (resolved == null) { status(NativeTheme.t("这个地址不能在内置浏览器里打开"), true); return; }
-            candidate = resolved.toASCIIString();
+        if (disposed) return;
+        if (file != null) {
+            if (preview != null) {
+                preview.openInExternalBrowser(theme, currentUrl, this::launchExternalUrl, () -> status(NativeTheme.t("网页未能打开"), true));
+            }
+            return;
         }
-        if (candidate == null || candidate.isEmpty()) return;
-        if (BrowserWebViewHelper.isForbiddenUrl(candidate)) {
-            status(forbiddenSelfUrlMsg(), true); return;
-        }
-        dialogs.confirmOpenExternal(theme, candidate, false, () -> status(NativeTheme.t("网页未能打开"), true));
+        BrowserPaneChrome.openExternalFromAddressBar(getContext(), chrome == null ? "" : chrome.trimmedAddress(), currentUrl, m -> status(m, true));
+    }
+    private void launchExternalUrl(String url) {
+        BrowserPaneChrome.openExternalWebDirect(getContext(), url,
+            () -> status(NativeTheme.t("这台设备上没有能处理它的应用"), true), () -> status(NativeTheme.t("网页未能打开"), true));
     }
 
     private static String forbiddenSelfUrlMsg() {
@@ -375,9 +375,11 @@ public final class BrowserToolPanel extends ToolPanel {
     }
 
     private void onUrlChanged(String url) {
-        currentUrl = url == null ? "" : url;
+        String next = url == null ? "" : url;
+        if (!next.equals(currentUrl) && preview != null) preview.invalidateExternalOpen();
+        currentUrl = next;
         if (chrome != null) chrome.setAddressText(currentUrl);
-        updateNavButtons(); updateExternalState(!currentUrl.isEmpty());
+        updateNavButtons(); updateExternalState();
     }
     private void onProgress(int p) {
         if (chrome != null) chrome.setProgress(p);
@@ -388,9 +390,11 @@ public final class BrowserToolPanel extends ToolPanel {
         previous.setEnabled(web != null && web.canGoBack()); next.setEnabled(web != null && web.canGoForward());
         refreshIconAction(previous); refreshIconAction(next);
     }
-    private void updateExternalState(boolean hasAddress) {
+    private void updateExternalState() {
         if (externalBtn == null) return;
-        externalBtn.setEnabled(hasAddress || !currentUrl.isEmpty()); refreshIconAction(externalBtn);
+        boolean en = file != null ? (preview != null && preview.previewUrl() != null)
+            : ToolBrowserPolicy.canOpenWebExternally(chrome == null ? "" : chrome.trimmedAddress(), currentUrl, NativeHostBridge.gatewayPort());
+        externalBtn.setEnabled(en); refreshIconAction(externalBtn);
     }
 
     private void syncActiveState() {

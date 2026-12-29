@@ -20,11 +20,13 @@ import ha.chi.neo.ui.net.ParallelNet;
 import ha.chi.neo.ui.store.Store;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /** 会话模型、权限模式、额度、上下文上限与项目/cwd 绑定单源协调器（≤ 450 行）。 */
@@ -37,7 +39,10 @@ public final class NativeSessionMetaSync {
     }
     public static ResendResult planInterruptedResend(String curSid, LiveStatusModels.InterruptedRun run,
             List<NativeDrawerClient.ProjectItem> projects, boolean hasText) {
-        return InterruptedResendHelper.plan(curSid, run, projects, hasText);
+        InterruptedResendHelper.ResendPlan p = InterruptedResendHelper.plan(curSid, run, projects, hasText);
+        if (p == InterruptedResendHelper.ResendPlan.NONE) return ResendResult.NONE;
+        return new ResendResult(p.restoreProject(), p.projectId(), p.projectPath(), p.projectName(),
+            p.restorePin(), p.pin(), p.showTextCutNotice());
     }
     interface Host {
         boolean isDestroyed();
@@ -197,6 +202,12 @@ public final class NativeSessionMetaSync {
         return pendingNewPin == null ? null : new LinkedHashMap<>(pendingNewPin);
     }
 
+    private boolean submitIo(Runnable task) {
+        if (host.isDestroyed() || io.isShutdown()) return false;
+        try { io.execute(task); return true; }
+        catch (RejectedExecutionException ignored) { /* 销毁阶段忽略提交 */ return false; }
+    }
+
     void refreshSessionModel() {
         refreshSessionModel(false);
     }
@@ -217,7 +228,7 @@ public final class NativeSessionMetaSync {
         final String pProv = pin != null && pin.get("provider") instanceof String s ? s : null;
         final String pMod = pin != null && pin.get("model") instanceof String s ? s : null;
         final String pEff = pin != null && pin.get("effort") instanceof String s ? s : null;
-        io.execute(() -> {
+        if (!submitIo(() -> {
             var pair = ParallelNet.pair(
                 () -> NativeActionClient.fetchSessionModel(act, sid, pProv, pMod, pEff), () -> ComposerModels.SessionModelInfo.EMPTY,
                 () -> NativeActionClient.fetchModelsCatalog(act, sid, null, pin, pProj), () -> null);
@@ -238,7 +249,7 @@ public final class NativeSessionMetaSync {
                         : s);
                 }
             });
-        });
+        })) lastModelSyncGen = -1L;
     }
 
     private void acceptModel(ComposerModels.SessionModelInfo info) {
@@ -255,7 +266,7 @@ public final class NativeSessionMetaSync {
     }
 
     void refreshPermModeAndQuota() {
-        io.execute(() -> {
+        submitIo(() -> {
             String mode = NativeActionClient.fetchCurrentPermissionMode(act);
             ui.post(() -> { if (!host.isDestroyed() && !mode.isEmpty()) host.applyGlobalPermissionMode(mode); });
         });
@@ -295,7 +306,7 @@ public final class NativeSessionMetaSync {
         final String loginPath = forceRefresh
             ? (quotaOnly ? "/api/login/status?refresh=quota" : "/api/login/status?refresh=1")
             : "/api/login/status";
-        io.execute(() -> {
+        submitIo(() -> {
             String loginBody = "";
             ComposerModels.QuotaBrief qb = ComposerModels.QuotaBrief.EMPTY;
             DevBridgeClient.FetchResult loginRes = forceRefresh
@@ -323,7 +334,7 @@ public final class NativeSessionMetaSync {
                 if (host.isDestroyed() || ticket != quotaRead || !provId.equals(modelInfo.provider())) return;
                 lastQuotaFetchAtMs = System.currentTimeMillis();
                 if (!fOk && quotaBrief.hasData() && (!fQb.hasData() || !quotaBrief.buckets().isEmpty())) {
-                    if (forceRefresh) toast(NativeTheme.t("刷新") + " " + NativeTheme.t("失败"));
+                    if (forceRefresh) toast(UiCopy.refresh() + " " + UiCopy.failed());
                     NativeDetailDialogs.updateOpenQuotaPopover(
                         chatView.currentTheme(), chatView.controller().store().getState().contextUsage(), quotaBrief);
                     return;
@@ -353,7 +364,7 @@ public final class NativeSessionMetaSync {
         String sid = host.currentSessionId();
         Map<String, Object> pin = pendingNewPinForSend(sid);
         String pProj = pendingProjectIdForSend(sid);
-        io.execute(() -> {
+        submitIo(() -> {
             ComposerModels.ModelsCatalog cat = NativeActionClient.fetchModelsCatalog(act, sid, browseProvider, pin, pProj);
             ui.post(() -> {
                 if (!host.isDestroyed() && onLoaded != null) onLoaded.accept(cat);
@@ -381,7 +392,7 @@ public final class NativeSessionMetaSync {
         if (provider != null && !provider.isEmpty()) patch.put("provider", provider);
         if (model != null) patch.put("model", model);
         if (effort != null) patch.put("effort", effort);
-        io.execute(() -> {
+        submitIo(() -> {
             ComposerModels.SessionModelInfo updated = NativeActionClient.setSessionModel(act, sid, patch, reset);
             ui.post(() -> {
                 if (host.isDestroyed()) return;
@@ -390,10 +401,10 @@ public final class NativeSessionMetaSync {
                             && !updated.provider().isEmpty()) {
                         acceptModel(updated);
                     }
-                    toast("已更新模型配置");
+                    toast(NativeTheme.t("已更新模型配置"));
                     refreshSessionModel(true);
                 } else {
-                    toast("切换模型失败");
+                    toast(NativeTheme.t("切换模型失败"));
                 }
             });
         });

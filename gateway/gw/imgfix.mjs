@@ -112,8 +112,8 @@ async function toJpeg(src, dst) {
     execFile("magick", [...limits, src + "[0]", "-auto-orient", "-quality", "90", "jpg:" + dst], { timeout: 60000, env, cwd: work, killSignal: "SIGKILL" }, (err) => {
       fs.rmSync(work, { recursive: true, force: true });
       let good = false;
-      try { good = !err && sniffImage(head(dst))?.ext === ".jpg"; } catch {}
-      if (!good) { try { fs.rmSync(dst, { force: true }); } catch {} if (err) log(`[upload] 转 JPEG 失败：${String(err.message).slice(0, 200)}`); }
+      try { good = !err && sniffImage(head(dst))?.ext === ".jpg"; } catch { /* 转码产物不存在或头字节不可读，按转码失败处理 */ }
+      if (!good) { try { fs.rmSync(dst, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[upload] 清理失败 JPEG 暂存文件异常：${rmErr?.message || rmErr}`); } if (err) log(`[upload] 转 JPEG 失败：${String(err.message).slice(0, 200)}`); }
       ok(good);
     });
   });
@@ -124,7 +124,7 @@ export async function fixUploadedImage(file, ext) {
   const e = String(ext || "").toLowerCase();
   if (!IMG_EXT.has(e)) return ext;
   let s = null;
-  try { s = sniffImage(head(file)); } catch {}
+  try { s = sniffImage(head(file)); } catch (e) { log(`[upload] 嗅探上传图片魔数失败：${e?.message || e}`); }
   if (!s) return ext;
   if (s.kind === "web") return sameExt(e, s.ext) ? ext : s.ext;
   // 超过 64 MB 的 HEIF / AVIF 跳过转码仅修正扩展名，防止解码 OOM
@@ -137,7 +137,7 @@ export async function fixUploadedImage(file, ext) {
   // HEIF / AVIF：转 JPEG；转不了就按真实格式命名
   const out = file + ".jpg";
   if (await toJpeg(file, out)) {
-    try { fs.renameSync(out, file); return ".jpg"; } catch { try { fs.rmSync(out, { force: true }); } catch {} }
+    try { fs.renameSync(out, file); return ".jpg"; } catch (e) { log(`[upload] 替换转码后 JPEG 失败：${e?.message || e}`); try { fs.rmSync(out, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[upload] 清理未替换 JPEG 失败：${rmErr?.message || rmErr}`); } }
   }
   return sameExt(e, s.ext) ? ext : s.ext;
 }

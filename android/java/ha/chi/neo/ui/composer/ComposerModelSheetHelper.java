@@ -6,6 +6,7 @@ import android.widget.TextView;
 import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.List;
 
@@ -45,7 +46,7 @@ final class ComposerModelSheetHelper {
         String model = curInfo != null && !curInfo.inheritedModel().isEmpty()
             ? curInfo.inheritedModel()
             : (cat != null ? cat.defaultModel() : "");
-        if (model.isEmpty()) model = NativeTheme.t("默认");
+        if (model.isEmpty()) model = UiCopy.defaultLabel();
         String eff = curInfo != null && !curInfo.inheritedEffort().isEmpty()
             ? curInfo.inheritedEffort()
             : (cat != null ? cat.effort() : "");

@@ -220,10 +220,11 @@ test("Group 7b: 技能多目录发现 (~/.gemini/config/skills 与 ~/.agents/ski
     setLastInit(null);
     const caps = buildCapabilities();
     assert.ok(caps.skills.includes("agents-only") && caps.skills.includes("gemini-only") && caps.skills.includes("shared-skill"));
-    for (const cmd of ["btw", "fork", "rewind", "context", "usage", "diff", "theme"]) {
+    for (const cmd of ["btw", "rewind", "context", "usage", "diff", "theme"]) {
       const entry = caps.slashCommands.find((c) => c.name === cmd);
       assert.ok(entry && entry.local === false && entry.cat && entry.desc, `COMMAND_META 应包含 ${cmd}`);
     }
+    assert.equal(caps.slashCommands.some((c) => c.name === "fork"), false, "已移除的 /fork 不应再出现在斜杠命令目录中");
 
     const list1 = _extForTest.listSkills();
     const sAgents = list1.find((x) => x.dir === "agents-only");
@@ -233,8 +234,7 @@ test("Group 7b: 技能多目录发现 (~/.gemini/config/skills 与 ~/.agents/ski
     assert.equal(sAgents?.readonly, true);
     assert.equal(sAgents?.mode, "on");
     assert.equal(sShared1?.source, "antigravity", "~/.gemini/antigravity-cli 应优先于 ~/.agents");
-    assert.equal(sLegacy?.source, "claude-legacy", "旧 ~/.claude/skills 保留为只读历史来源");
-    assert.equal(sLegacy?.readonly, true);
+    assert.equal(sLegacy, undefined, "AGY 不再把不生效的旧 ~/.claude/skills 混入生效技能列表");
     assert.equal(list1.filter((x) => x.dir === "shared-skill").length, 1, "同名技能应去重");
 
     mkSkill(geminiCfgSkills, "shared-skill", "gemini config version");

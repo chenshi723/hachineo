@@ -94,7 +94,7 @@ final class NativeChatLayoutHelper {
         this.pagination = new ChatPaginationController(recyclerView, layoutManager, adapter,
             () -> controller.loadOlderPage(this::markOlderDone, this::markOlderFailed),
             chrome::setJumpBottomVisible);
-        this.pagination.setOnNeedLoadNewer(() -> controller.loadNewerPage(this::markNewerDone, this::markNewerFailed));
+        this.pagination.setOnNeedLoadNewer(() -> controller.loadNewerPage(this::markNewerDone, this::markNewerFailed, pagination::resetForNewSession));
 
         this.edgeFade = EdgeFadeOverlay.installOn(listHost, recyclerView, theme);
         this.scrollbar = ChatScrollbarOverlay.installOn(listHost, recyclerView, theme, new ChatScrollbarOverlay.ScrubListener() {
@@ -150,12 +150,16 @@ final class NativeChatLayoutHelper {
         recyclerView.addOnItemTouchListener(selectionOverlay);
         recyclerView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int newH = b - t, oldH = ob - ot;
-            if (NativeChatView.shouldReStickOnHeightShrink(newH, oldH, pagination.isStickingToBottom(), adapter.getItemCount())) {
+            if (shouldReStickOnHeightShrink(newH, oldH, pagination.isStickingToBottom(), adapter.getItemCount())) {
                 pagination.compensateHeightShrink(oldH - newH);
             } else {
                 pagination.updateStickState();
             }
         });
+    }
+
+    static boolean shouldReStickOnHeightShrink(int newH, int oldH, boolean stickingToBottom, int itemCount) {
+        return stickingToBottom && itemCount > 0 && oldH > 0 && newH >= 0 && newH < oldH;
     }
 
     void scrollToBlockPosition(int index) {
@@ -169,6 +173,7 @@ final class NativeChatLayoutHelper {
         }
         layoutManager.scrollToPositionWithOffset(pos, Math.max(0, recyclerView.getHeight() / 4));
         pagination.updateStickState();
+        pagination.scheduleUnscrollableOlderCheck();
     }
 
     boolean scrollToPermId(String permId) {
@@ -230,7 +235,7 @@ final class NativeChatLayoutHelper {
     boolean isStickingToBottom() { return pagination.isStickingToBottom(); }
     private void markOlderDone() { pagination.markOlderLoadFinished(); }
     private void markOlderFailed() { pagination.markOlderLoadFailed(); }
-    private void markNewerDone() { pagination.markNewerLoadFinished(); }
+    private void markNewerDone(boolean listChanged) { pagination.markNewerLoadFinished(listChanged); }
     private void markNewerFailed() { pagination.markNewerLoadFailed(); }
 
     void postUpdateStickState() {

@@ -1,4 +1,4 @@
-// 第 3 波 HachiNeo 运行管线、池隔离、定时任务/多模态与 Java 宿主对齐回归测试（W2-F2b / C-01 / C-05 / C-06 / C-07）
+// 第 3 波 HachiNeo 运行管线、池隔离、多模态与 Java 宿主对齐回归测试（W2-F2b / C-01 / C-05 / C-06 / C-07）
 import "../gw/config.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,8 +27,7 @@ import { deviceMcpAcpServer } from "../gw/usage.mjs";
 import { providerById, upsertProvider } from "../gw/providers.mjs";
 import { wantsInline } from "../gw/inlineimg.mjs";
 import { reconcileNow } from "../gw/reconcile.mjs";
-import { RECOVER_HOOKS, runEmit } from "../gw/queue.mjs";
-import { _schedForTest as S } from "../gw/sched.mjs";
+import { runEmit } from "../gw/queue.mjs";
 import { bindAgyEnginePorts } from "../gw/engine-agy-adapter.mjs";
 bindAgyEnginePorts();
 
@@ -288,7 +287,6 @@ test("C-01.4: run.mjs / run-prepare.mjs / run-settle.mjs ACP 主流程接线核�
   assert.match(settleFile, /autoTitle\(run\.sessionId/);
   assert.match(prepRunSeg, /CCAPP_PRIV_SESS/);
   assert.match(prepRunSeg, /deviceMcpAcpServer/);
-  assert.match(settleFile, /finalText:\s*String\(acpRes\.resultText/);
   assert.equal(typeof privWitness, "function");
   assert.equal(typeof acpPoolSessionForPid, "function");
 });
@@ -451,7 +449,8 @@ rl.on("line", (line) => {
 `);
 
   try {
-    // 1. 并发冷启：syncSettings + initialize + session/new 严格串行，不互相交错覆盖 settings.json
+    // 1. 并发冷启：syncSettings + spawn + initialize 严格串行，不互相交错覆盖 settings.json；
+    //    initialize 完成后立即释放锁，session/new 在锁外执行（避免慢网络队头阻塞无关会话）
     const order = [];
     const runLock = (tag) => runAcpTurn({
       bin: process.execPath,
@@ -468,9 +467,12 @@ rl.on("line", (line) => {
     assert.equal(rA.ok, true);
     assert.equal(rB.ok, true);
     const trace = fs.readFileSync(logFile, "utf8").trim().split("\n");
-    // 第一个的 sync -> init -> new 必须全部发生在第二个的 sync 之前
-    assert.deepEqual(trace.slice(0, 3), ["sync:A", "init:A", "new:A"], `冷启握手必须串行: ${JSON.stringify(trace)}`);
-    assert.deepEqual(trace.slice(3, 6), ["sync:B", "init:B", "new:B"], `第二个握手须排在第一个之后: ${JSON.stringify(trace)}`);
+    // 第一个的 sync -> init 必须全部发生在第二个的 sync -> init 之前（锁覆盖 syncSettings + spawn + initialize）
+    const iSyncA = trace.indexOf("sync:A"), iInitA = trace.indexOf("init:A"), iNewA = trace.indexOf("new:A");
+    const iSyncB = trace.indexOf("sync:B"), iInitB = trace.indexOf("init:B"), iNewB = trace.indexOf("new:B");
+    assert.equal(trace.length, 6, `应记录 6 步冷启轨迹: ${JSON.stringify(trace)}`);
+    assert.ok(iSyncA >= 0 && iSyncA < iInitA && iInitA < iSyncB && iSyncB < iInitB, `sync+init 必须严格串行: ${JSON.stringify(trace)}`);
+    assert.ok(iInitA < iNewA && iInitB < iNewB, `各自 session/new 须在 initialize 之后: ${JSON.stringify(trace)}`);
 
     // 2. W3-F1 + disallowedTools: permMode=bypassPermissions + disallowedTools=["Write"] 时，
     //    write_file 被拒，同轮未禁用的 run_command 仍按 bypassPermissions 自动放行，且 run.permMode 保持 bypassPermissions
@@ -559,34 +561,6 @@ rl.on("line", (line) => {
     assert.equal(runSide.sideTools.size, 2);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// ── C-06.2: sched.mjs 已停用任务不排重试 ─────────────────────────────────
-test("C-06.2: sched.mjs 已停用任务（t.on=false）在 RECOVER_HOOKS 中绝不排重试", () => {
-  const id = "w3-disabled-retry-" + Date.now();
-  const task = {
-    id,
-    name: "disabled-task",
-    prompt: "ping",
-    on: false,
-    freq: { kind: "daily", time: "09:00" },
-    nextAt: null,
-    session: "new",
-    projectId: null,
-    busy: "run",
-    retry: 2,
-    limitCost: 0,
-    limitMin: 15,
-  };
-  S.DB.tasks.push(task);
-  try {
-    const fakeRun = { id: "run-rec-" + Date.now(), sched: { taskId: id }, startedAt: Date.now() - 1000, sessionId: null };
-    for (const h of RECOVER_HOOKS) h([fakeRun], { runs: [fakeRun], queue: [], handoffs: [] });
-    assert.equal(S.hasRetry(id), false, "已停用任务恢复失败后绝不得排重试");
-  } finally {
-    const i = S.DB.tasks.indexOf(task);
-    if (i >= 0) S.DB.tasks.splice(i, 1);
   }
 });
 

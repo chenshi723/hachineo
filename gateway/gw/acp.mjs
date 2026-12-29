@@ -45,7 +45,7 @@ import {
   ACP_LIVE_CLIENTS, abortAcpIdleBurst, acpActiveOriginRuns, acpPoolSessionForPid, acpSessionByRunId,
   armBgExpiryTimer, borrowAcpPoolEntry, clearAllBgExpiryTimers, closeAcpSession, closeAllAcpClients,
   destroyAcpClientByIdentity, getAcpIdleRuns, getAcpPoolBg, getLiveAcpAgentIds, getLiveAcpAgentRecords,
-  hasAcpIdleBurst, inspectAcpPoolSlot, isAcpClientDead, markAcpEntryForceClose, onAcpIdleSettled,
+  hasAcpIdleBurst, inspectAcpPoolSlot, isAcpClientDead, isAcpClientMarkedForEvict, markAcpEntryForceClose, onAcpIdleSettled,
   pruneExpiredBgTasks, releaseAcpIdleGate, setAcpPoolPermMode, settleEntryOnDestroy, stopAcpBgTask,
 } from "./acp-pool.mjs";
 import { discoverSubagentBindings, isSubagentTranscriptIdle } from "./acp-subagents.mjs";
@@ -135,11 +135,10 @@ function createTurnLease({ defaultOriginRunId }) {
     release({ sessionId, park, settle, onOtherBusy }) {
       if (released) return outcome;
       released = true;
-      const { prevBeforePool, prevOtherBusy, evictedOrForced } = inspectAcpPoolSlot(sessionId, entry);
+      const { prevBeforePool, prevOtherBusy, evictedOrForced } = inspectAcpPoolSlot(sessionId, entry, client);
       if (canKeep && !keepBlocked && !isAcpClientDead(client) && !prevOtherBusy && !evictedOrForced) {
-        outcome = "parked";
-        park(prevBeforePool);
-        return outcome;
+        const parkRes = park(prevBeforePool);
+        if (parkRes && parkRes.ok !== false) { outcome = "parked"; return outcome; }
       }
       outcome = "destroyed";
       if (prevOtherBusy) onOtherBusy?.();
@@ -251,7 +250,7 @@ function buildTurnContext(opts) {
   const isDefaultAgyArgs = Array.isArray(args) && args[0] === "acp";
   const hasDisallowed = Array.isArray(disallowedTools) && disallowedTools.length > 0;
   const hasAllowed = Array.isArray(allowedTools) && allowedTools.length > 0;
-  const restrictedRun = !!(isPeer || run?.unattended || run?.sched || (run?.auto && run.auto !== "bg") || hasAllowed);
+  const restrictedRun = !!(isPeer || run?.unattended || (run?.auto && run.auto !== "bg") || hasAllowed);
   const restrictMode = !!(restrictedRun || (hasDisallowed && disallowedTools.some((t) => {
     const g = acpToolGroups(t, "");
     return g.has("__write_edit__") || g.has("__exec__");
@@ -348,7 +347,7 @@ export async function runAcpTurn(opts) {
     if (!ctx.reused) {
       const hs = await coldStartAcpSession({
         bin: ctx.bin, args: ctx.args, cwd: ctx.cwd, env: ctx.env,
-        requestedSessionId: ctx.requestedSessionId, model: ctx.model, permMode: ctx.permMode,
+        requestedSessionId: ctx.requestedSessionId, model: ctx.model, permMode: ctx.permMode, getPermMode: () => ctx.permMode,
         authType: ctx.authType, apiKey: ctx.apiKey, mcpServers: ctx.mcpServers, extraDirs: ctx.extraDirs,
         extraEnv: ctx.extraEnv, extraModels: ctx.extraModels, syncSettings: ctx.syncSettings,
         systemPromptAppend: ctx.systemPromptAppend, isDefaultAgyArgs: ctx.isDefaultAgyArgs,
@@ -400,7 +399,7 @@ export async function runAcpTurn(opts) {
         ctx.canKeep = false;
         ctx.destroyClient({ immediate: true });
         return {
-          ok: false, interrupted: false, peerConversationReset: true, sessionId: hs.activeSessionId,
+          ok: false, interrupted: false, promptSent: false, peerConversationReset: true, sessionId: hs.activeSessionId,
           switchedFrom: ctx.requestedSessionId, resultText: "", thinking: "", usage: null, toolCount: 0,
           durationMs: Date.now() - ctx.t0, error: "peer_conversation_reset",
         };
@@ -550,12 +549,12 @@ export async function runAcpTurn(opts) {
       && /failed to construct executor:\s*unknown model key\b[\s\S]*model not found/i.test(String(state.text || "").trim());
     if (executorModelNotFound) log(`[agy-acp] 检测到模型执行器构造失败（${(ctx.activeSessionId || "-").slice(0, 8)}），本轮进程不入池`);
     ctx.canKeep = ctx.keepAlive && !executorModelNotFound && !residualChildren && !ctx.client.closed && !!ctx.activeSessionId
-      && !ctx.skipPermsDowngraded && !ctx.poolEntry?.forceCloseOnRelease && !ctx.poolEntry?.evicted;
+      && !ctx.skipPermsDowngraded && !ctx.poolEntry?.forceCloseOnRelease && !ctx.poolEntry?.evictWhenQuiet && !ctx.poolEntry?.evicted && !isAcpClientMarkedForEvict(ctx.client);
     ctx.lease.markKeepEligible(ctx.canKeep);
 
     const outcomesOk = ctx.lastPromptGroup?.getOutcomesObject();
     return {
-      ok: true, interrupted: Boolean(turnCancelled && !run?.aborted), sessionId: ctx.activeSessionId, sessionSwitched: ctx.sessionSwitched,
+      ok: true, interrupted: Boolean(turnCancelled && !run?.aborted), promptSent: Boolean(state.promptSent), sessionId: ctx.activeSessionId, sessionSwitched: ctx.sessionSwitched,
       model: ctx.activeModel, toolCount: state.tools.size, resultText: state.text,
       stopReason, durationMs, usage: state.usage, reused: ctx.reused,
       sawCompacted: !!state.sawCompacted, subagentConvIds: bgCtrl.collectSubagentConvs(),
@@ -580,7 +579,7 @@ export async function runAcpTurn(opts) {
     }
     const outcomesErr = ctx.lastPromptGroup?.getOutcomesObject();
     return {
-      ok: false, failed: !run?.aborted, timedOut, sessionId: ctx.activeSessionId,
+      ok: false, failed: !run?.aborted, timedOut, promptSent: Boolean(state.promptSent), sessionId: ctx.activeSessionId,
       sessionSwitched: ctx.sessionSwitched,
       model: ctx.activeModel || ctx.model || ctx.sessModels?.currentModelId || "antigravity",
       toolCount: state.tools.size, resultText: state.text, usage: state.usage,

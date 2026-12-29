@@ -36,6 +36,7 @@ import {
   hasDisallowedAndroidDataWrite, hasForbiddenWrapperInTokens,
   inspectCommandPathTokens, inspectExecutionCwd,
 } from "./codex-guard-paths.mjs";
+import { scanTopLevelTomlAssignments } from "./codex-guard-toml.mjs";
 
 const GW_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -144,22 +145,17 @@ const tomlStr = (s) => JSON.stringify(String(s));
 const tomlKey = (k) => (/^[A-Za-z0-9_-]+$/.test(String(k || "")) ? String(k) : JSON.stringify(String(k || "")));
 
 const IGNORED_USER_TOML_KEYS = new Set(["model_auto_compact_token_limit", "model_context_window", "model", "model_provider", "model_catalog_json", "approval_policy", "sandbox_mode", "approvals_reviewer"]);
+const SHARD_DEFAULT_TOML_VALS = new Map([["sandbox_mode", "danger-full-access"], ["approvals_reviewer", "user"]]);
 
 /** 检测用户全局 ~/.codex/config.toml 中不会被分片继承的顶层键，供日志与界面提示 */
 export function detectIgnoredUserCodexConfigKeys(userHome) {
   const res = userHome ? readBoundedText(path.join(path.resolve(userHome), "config.toml")) : null;
   if (!res || res.symlink || typeof res.text !== "string") return [];
-  const found = new Set(); let ml = "";
-  for (const raw of res.text.split(/\r?\n/)) {
-    if (ml) { if (raw.includes(ml)) ml = ""; continue; }
-    const t = raw.trim();
-    if (!t || t.startsWith("#")) continue;
-    if (t.startsWith("[")) break;
-    const m = /^["']?([A-Za-z0-9_-]+)["']?\s*=\s*(.*)$/.exec(t);
-    if (!m) continue;
-    if (IGNORED_USER_TOML_KEYS.has(m[1])) found.add(m[1]);
-    const d = m[2].startsWith('"""') ? '"""' : (m[2].startsWith("'''") ? "'''" : "");
-    if (d && !m[2].slice(3).includes(d)) ml = d;
+  const found = new Set();
+  for (const entry of scanTopLevelTomlAssignments(res.text)) {
+    if (!IGNORED_USER_TOML_KEYS.has(entry.key)) continue;
+    const defVal = SHARD_DEFAULT_TOML_VALS.get(entry.key);
+    if (!defVal || entry.kind !== "string" || entry.value !== defVal) found.add(entry.key);
   }
   return [...found].sort();
 }

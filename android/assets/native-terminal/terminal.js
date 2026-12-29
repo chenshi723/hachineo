@@ -495,7 +495,7 @@
       foreground: message.fg,
       cursor: message.accent,
       cursorAccent: message.codeBg || message.bg,
-      selectionBackground: message.dark ? 'rgba(217,119,87,.35)' : 'rgba(201,100,66,.25)',
+      selectionBackground: message.selectionBg || (message.dark ? 'rgba(138,180,248,.35)' : 'rgba(26,115,232,.25)'),
     };
     if (!message.dark) Object.assign(state.theme, {
       black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#7d4e00', blue: '#0550ae', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',

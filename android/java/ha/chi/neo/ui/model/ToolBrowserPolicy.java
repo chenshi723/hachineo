@@ -219,6 +219,62 @@ public final class ToolBrowserPolicy {
         return u;
     }
 
+    /** 外部浏览器临时预览能力 URL：严格限定回环随机端口、无查询/锚点与 24 位能力前缀，绝不携带网关主凭据。 */
+    public static URI externalPreviewGrant(String url, int gatewayPort) {
+        URI u = webUrl(url);
+        if (!allowed(u, gatewayPort) || !"http".equalsIgnoreCase(u.getScheme())) return null;
+        String host = u.getHost();
+        if (!"127.0.0.1".equals(host) && !"localhost".equalsIgnoreCase(host)) return null;
+        if (u.getPort() < 1024 || u.getRawQuery() != null || u.getRawFragment() != null
+                || !u.getRawPath().matches("/[0-9a-f]{24}/[^/]+") || !previewPath(u.getPath().substring(26))) return null;
+        return u;
+    }
+
+    /** 将当前虚拟 Origin 预览路径（含同目录子页/查询/锚点）安全映射到外部回环能力 URL，任何异常回退至根页。 */
+    public static String buildExternalPreviewTarget(URI granted, URI virtualOrigin, String currentVirtualUrl) {
+        if (granted == null) return null;
+        String fallback = granted.toASCIIString();
+        String cap = extractPreviewCap(granted);
+        if (cap.isEmpty() || virtualOrigin == null || currentVirtualUrl == null || currentVirtualUrl.trim().isEmpty()) {
+            return fallback;
+        }
+        URI cur = webUrl(currentVirtualUrl.trim());
+        if (cur == null || !sameOrigin(cur, virtualOrigin)) return fallback;
+        String rawPath = resourcePath(cur);
+        String lowPath = rawPath.toLowerCase(Locale.ROOT);
+        String decodedPath = cur.getPath();
+        if ("/".equals(rawPath) || decodedPath == null || decodedPath.isEmpty() || !previewPath(decodedPath)
+                || lowPath.contains("%2f") || lowPath.contains("%5c") || lowPath.contains("%00")) {
+            return fallback;
+        }
+        StringBuilder sb = new StringBuilder("http://").append(granted.getHost()).append(':').append(granted.getPort())
+            .append('/').append(cap).append(rawPath);
+        if (cur.getRawQuery() != null) sb.append('?').append(cur.getRawQuery());
+        if (cur.getRawFragment() != null) sb.append('#').append(cur.getRawFragment());
+        URI built = webUrl(sb.toString());
+        return built != null ? built.toASCIIString() : fallback;
+    }
+
+    /** 仅放行可直接交给外部系统浏览器的 http/https 地址；拒绝危险协议、userinfo、127.0.0.2、网关端口与内部虚拟域。 */
+    public static String externalWebLaunchUrl(String rawUrl, int gatewayPort) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return null;
+        String s = rawUrl.trim();
+        if (isBlockedInternalUrl(s, gatewayPort)) return null;
+        URI u = webUrl(s);
+        if (u == null && s.matches("(?i)^https?://.*")) u = webUrl(encodeNonAuthority(s));
+        return (u != null && allowed(u, gatewayPort)) ? u.toASCIIString() : null;
+    }
+
+    /** 判定普通网页模式「用系统浏览器打开」按钮是否可用：实时结合地址栏与当前页，排除非 Web 与内部禁开地址。 */
+    public static boolean canOpenWebExternally(String addressInput, String currentUrl, int gatewayPort) {
+        String typed = addressInput == null ? "" : addressInput.trim(), cur = currentUrl == null ? "" : currentUrl.trim();
+        if (!typed.isEmpty() && !typed.equals(cur)) {
+            URI direct = address(typed), resolved = direct != null ? direct : resolveAddressOrSearch(typed);
+            return resolved != null && externalWebLaunchUrl(resolved.toASCIIString(), gatewayPort) != null;
+        }
+        return externalWebLaunchUrl(cur, gatewayPort) != null;
+    }
+
     public static boolean previewPath(String path) {
         if (path.indexOf('\\') >= 0 || path.codePoints().anyMatch(Character::isISOControl)) return false;
         for (String segment : path.split("/")) {

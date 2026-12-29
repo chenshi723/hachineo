@@ -5,7 +5,7 @@ import { CFG, LAST_LANG, PATHS, SID_RE, log, reqLang, tr, tz } from "./config.mj
 import {
   MISC, NAMES, PEEK_CACHE, PINS,
   findSessionFile, forgetMisc, listSessions, peekSession,
-  saveMisc, saveNames, savePins, sessionMisc, sessionTitle,
+  saveMisc, saveNames, savePins, sessionFilePresence, sessionMisc, sessionTitle,
   setSessionMisc, setSessionName, setSessionPin,
 } from "./session-meta.mjs";
 export {
@@ -14,7 +14,7 @@ export {
   saveMisc, saveNames, savePins, sessionMisc,
 };
 import { TRASH_KEEP_DAYS, exportSessions, deleteMessage, importSessions, listTrash, purgeTrash, restoreSession, trashPresence, trashSession, undoDelete } from "./sessionops.mjs";
-import { forkSession, reconcileSessionHistoryTx, rewindTurn } from "./session-fork.mjs";
+import { reconcileSessionHistoryTx, rewindTurn } from "./session-fork.mjs";
 import { readHistoryTxForSession } from "./session-history-tx.mjs";
 import { backfillAgents, readAgentIndex, settleAgentRecs } from "./agents.mjs";
 import { bodyToFile } from "./bigfile.mjs";
@@ -134,7 +134,7 @@ async function indexSessionFile(file, size) {
       // 末行不带换行（导入的、被打断的记录）：能解析成完整 JSON 就收进来，不然最后一条正文永远搜不到（200-15-03）
       if (!dropping && carry.length) {
         const tail = Buffer.concat(carry).toString("utf8");
-        try { JSON.parse(tail.trim()); const t = searchText(tail); if (t) parts.push(t); pos = size; carry = []; carryLen = 0; } catch {}
+        try { JSON.parse(tail.trim()); const t = searchText(tail); if (t) parts.push(t); pos = size; carry = []; carryLen = 0; } catch { /* 尾部残行尚未写完合法 JSON，等待后续增量追加 */ }
       }
       e.dropping = dropping;
       e.off = dropping ? pos : (pos - carryLen);   // 半行留到下次；超长半行已进入 dropping 丢弃态，推进偏移防重复扫
@@ -154,7 +154,7 @@ let searchChain = Promise.resolve();
 let importBusy = false;
 export function searchSessions(q) {
   const run = searchChain.then(() => searchSessionsNow(q));
-  searchChain = run.catch(() => {});
+  searchChain = run.catch(() => { /* 搜索失败已由返回给调用方的 run Promise 抛出，保持串行链不断裂 */ });
   return run;
 }
 async function searchSessionsNow(q) {
@@ -164,14 +164,14 @@ async function searchSessionsNow(q) {
   const t0 = Date.now();
   const files = [];
   let dirs = [];
-  try { dirs = fs.readdirSync(PATHS.projects, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch {}
+  try { dirs = fs.readdirSync(PATHS.projects, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (e) { if (e?.code !== "ENOENT") log(`[sessions] 扫描项目目录失败：${e?.message || e}`); }
   for (const d of dirs) {
     const dir = path.join(PATHS.projects, d.name);
     let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith(".jsonl")).map((d) => d.name); } catch { continue; }
     for (const f of names) {
       const full = path.join(dir, f);
-      try { const st = fs.statSync(full); files.push({ id: f.slice(0, -6), file: full, mtime: st.mtimeMs, size: st.size, ino: st.ino }); } catch {}
+      try { const st = fs.statSync(full); files.push({ id: f.slice(0, -6), file: full, mtime: st.mtimeMs, size: st.size, ino: st.ino }); } catch (e) { if (e?.code !== "ENOENT") log(`[sessions] 读取会话文件元信息失败 (${f})：${e?.message || e}`); }
     }
   }
   files.sort((a, b) => b.mtime - a.mtime);
@@ -189,8 +189,9 @@ async function searchSessionsNow(q) {
     if (kept > SEARCH_KEEP_CHARS) SEARCH_IDX.delete(f.file);
     let i = -1, count = 0, snippet = "";
     if (e.skip) {
-      // 大文件没建索引：流式扫一遍（内存有顶，搜得全）
-      const s = await streamSearch(f.file, needle);
+      // 大文件没建索引：流式扫一遍（内存有顶，搜得全）；并发删会话或文件瞬时消失时跳过不拖垮整次搜索
+      let s;
+      try { s = await streamSearch(f.file, needle); } catch { continue; }
       count = s.count; snippet = s.snippet;
       i = count ? 0 : -1;
     } else {
@@ -217,25 +218,7 @@ async function searchSessionsNow(q) {
 
 /** 恢复待发消息时用：existsSync 把读错也当作不存在。没能检查完项目目录时宁可保留消息。 */
 export function sessionPresence(id) {
-  if (typeof id !== "string" || !SID_RE.test(id)) return "missing";
-  let dirs;
-  try { dirs = fs.readdirSync(PATHS.projects, { withFileTypes: true }); }
-  catch { return "unreadable"; }
-  let result = "missing";
-  for (const dir of dirs) {
-    if (!dir.isDirectory()) continue;
-    const file = path.join(PATHS.projects, dir.name, id + ".jsonl");
-    try {
-      const st = fs.statSync(file, { throwIfNoEntry: false });
-      if (!st) continue;
-      if (!st.isFile()) { result = "unreadable"; continue; }
-      fs.accessSync(file, fs.constants.R_OK);
-      return "present";
-    } catch (e) {
-      // 有一处读错仍继续找：同一会话可能被复制到另一个项目。
-      if (e.code !== "ENOENT") result = "unreadable";
-    }
-  }
+  const result = sessionFilePresence(id);
   // 不把回收搬移未收口时短暂不可见的历史当作已删除；队列可等存储恢复再判断。
   return result === "missing" && trashPresence(id) === "unreadable" ? "unreadable" : result;
 }
@@ -333,7 +316,7 @@ export async function routeSessions(req, res, u, p) {
     if (importBusy) { req.resume(); return sendJson(res, 409, { ok: false, message: tz("上一个导入还没完，等它结束再导") }); }
     // 先按请求声明的大小看空间：包和解出来的都要落盘，不够就别开始写（审查 v0513b 低-5）
     const want = Number(req.headers["content-length"]) || 0;
-    let free = Infinity; try { const st = fs.statfsSync(CFG.home); free = st.bavail * st.bsize; } catch {}
+    let free = Infinity; try { const st = fs.statfsSync(CFG.home); free = st.bavail * st.bsize; } catch (e) { log(`[sessions] 导入前查询磁盘剩余空间失败：${e?.message || e}`); }
     if (want && free < want * 2 + (512 << 20)) { req.resume(); return sendJson(res, 507, { ok: false, message: tz("存储空间不够了") }); }
     importBusy = true;
     const tmp = path.join(CFG.home, `.import-${Date.now()}.zip`);
@@ -382,18 +365,31 @@ export async function routeSessions(req, res, u, p) {
 
     // 子代理的过程（按需取：点开 Agent 卡的「过程」才读）
     if (req.method === "GET" && action === "agent") {
-      if (!found) return sendJson(res, 404, { error: "not found" });
-      const f = agentFilesOf(found.file).get(String(u.searchParams.get("tool") || ""));
-      if (!f) return sendJson(res, 200, { items: [] });
-      // 从尾部异步倒读最近约 400 项：以前给的是开头 400 项，长代理最后几步和汇报反而看不到；
-      // 也别为拿尾巴同步从头扫到尾卡住网关（#71）。和翻历史共用 readSessionPage
-      const pick = (ev) => ev.type === "user" && typeof ev.message?.content === "string" ? []   // 第一条是主代理给它的提示，Agent 卡参数里已有
-        : transcriptItems({ ...ev, isSidechain: false }).filter((it) => it.role !== "thinking" && it.role !== "user" && it.role !== "hookctx");
-      let items = [], more = false;
-      try { const p = await readSessionPage(f, { limit: 100, pick }); items = p.items; more = p.cursor > 0; } catch {}
-      // 截掉的头上别留着「调用被截掉、只剩结果」的孤儿
-      if (more) while (items.length && items[0].role === "tool_result") items.shift();
-      return sendJson(res, 200, { items, more });
+      const toolId = String(u.searchParams.get("tool") || "");
+      const liveIds = !found ? poolPort().getLiveAgentIds(id) : null;
+      const hasLive = !found && ((liveIds?.size > 0 || liveIds?.length > 0) || poolPort().getLiveAgentRecords(id).length > 0 || !!runOfSession(id));
+      if (!found && !hasLive) return sendJson(res, 404, { error: "not found" });
+      const f = found ? agentFilesOf(found.file).get(toolId) : null;
+      if (f) {
+        // 从尾部异步倒读最近约 400 项：以前给的是开头 400 项，长代理最后几步和汇报反而看不到；
+        // 也别为拿尾巴同步从头扫到尾卡住网关（#71）。和翻历史共用 readSessionPage
+        const pick = (ev) => ev.type === "user" && typeof ev.message?.content === "string" ? []   // 第一条是主代理给它的提示，Agent 卡参数里已有
+          : transcriptItems({ ...ev, isSidechain: false }).filter((it) => it.role !== "thinking" && it.role !== "user" && it.role !== "hookctx");
+        let items = [], more = false;
+        try { const p = await readSessionPage(f, { limit: 100, pick }); items = p.items; more = p.cursor > 0; } catch (e) { log(`[sessions] 读取会话详情历史页失败：${e?.message || e}`); }
+        // 截掉的头上别留着「调用被截掉、只剩结果」的孤儿
+        if (more) while (items.length && items[0].role === "tool_result") items.shift();
+        return sendJson(res, 200, { items, more });
+      }
+      const readEngineSteps = poolPort().readAgentSteps;
+      if (typeof readEngineSteps === "function" && toolId) {
+        const cwd = found ? (peekSession(found.file).cwd || "") : "";
+        try {
+          const r = await readEngineSteps({ sessionId: id, toolId, cwd, sessionFile: found?.file || "", limit: 100 });
+          if (r && Array.isArray(r.items)) return sendJson(res, 200, { items: r.items, more: !!r.more });
+        } catch { /* 读取引擎子代理过程失败时回落空列表 */ }
+      }
+      return sendJson(res, 200, { items: [], more: false });
     }
 
     if (req.method === "DELETE" && !action) {
@@ -456,29 +452,6 @@ export async function routeSessions(req, res, u, p) {
       catch (e) { r = { ok: false, status: 500, error: e.message, message: e.message }; }
       const code = r.ok ? 200 : (Number.isInteger(r.status) ? r.status : 409);
       return sendJson(res, code, r.message ? { ...r, message: tr(LAST_LANG, r.message) } : r);
-    }
-
-    if (req.method === "POST" && action === "fork") {
-      const b = await readJsonObj(req, res);
-      if (!b) return;
-      if (!(await idleRetired(id))) return sendJson(res, 409, { ok: false, error: "fork", message: tz("这个会话正在生成中，等它答完再分叉。") });
-      if (runOfSession(id) || poolPort().hasIdleBurst(id)) return sendJson(res, 409, { ok: false, error: "fork", message: tz("这个会话正在生成中，等它答完再分叉。") });
-      let r;
-      try {
-        r = await forkSession(id, {
-          userText: String(b.userText || ""),
-          after: Number(b.after) || 0,
-          uuid: String(b.uuid || "").slice(0, 64),
-        }, { lang: reqLang(req) });
-      } catch (e) { r = { ok: false, status: 500, message: e.message }; }
-      return sendJson(res, r.ok ? 200 : (r.status || 500), r.ok ? r : {
-        ok: false, error: r.error || "fork",
-        ...(r.code ? { code: r.code } : {}),
-        ...(r.txStatus ? { txStatus: r.txStatus } : {}),
-        ...(r.operationId ? { operationId: r.operationId } : {}),
-        ...(r.engineTruncated !== undefined ? { engineTruncated: Boolean(r.engineTruncated) } : {}),
-        message: tr(LAST_LANG, r.message),
-      });
     }
 
     if (req.method === "POST" && action === "rewind") {

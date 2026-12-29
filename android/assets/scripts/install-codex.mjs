@@ -3,6 +3,7 @@
 //
 //  用法:
 //    node install-codex.mjs [--force] [--release-base <url>]   下载并校验落盘 Codex（分代原子提交）
+//    node install-codex.mjs [--force] --local-dir <dir>        从本地已解离线包目录验签校验安装 Codex
 //    node install-codex.mjs --check [--release-base <url>]     查询本机安装态与远端清单（JSON）
 //    node install-codex.mjs --recheck                          强制重算并核验本机 Codex 二进制安装封签（JSON）
 //    node install-codex.mjs --recover                          恢复未完成的安装/卸载事务并输出 JSON
@@ -35,6 +36,7 @@ let recoverOnly = false;
 let migrateLegacyOnly = false;
 let manifestFile = "";
 let uninstallOnly = false;
+let localDir = "";
 let releaseBase = process.env.CCAPP_CODEX_RELEASE_BASE || inst.DEFAULT_CODEX_RELEASE_BASE;
 let cliCoordPid = 0;
 let cliCoordToken = "";
@@ -47,6 +49,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--migrate-legacy") migrateLegacyOnly = true;
   else if (a === "--manifest" && args[i + 1]) manifestFile = args[++i];
   else if (a === "--uninstall") uninstallOnly = true;
+  else if (a === "--local-dir" && args[i + 1]) localDir = args[++i];
   else if (a === "--release-base" && args[i + 1]) releaseBase = args[++i];
   else if (a === "--coordinator-pid" && args[i + 1]) cliCoordPid = Number(args[++i]) || 0;
   else if (a === "--coordinator-token" && args[i + 1]) cliCoordToken = String(args[++i] || "");
@@ -137,6 +140,7 @@ try {
     home,
     filesDir,
     force,
+    ...(localDir ? { localDir } : {}),
     releaseBase,
     allowLoopback,
     ...probes,
@@ -145,7 +149,7 @@ try {
     ...(publicKeyPem ? { publicKeyPem } : {}),
     concurrency: inst.DEFAULT_CONCURRENCY,
     onStage(stage, info) {
-      if (stage === "manifest") console.log("获取 Codex 16KB 发行清单…");
+      if (stage === "manifest") console.log(info?.local ? "核验本地 Codex 离线包签名与清单…" : "获取 Codex 16KB 发行清单…");
       else if (stage === "download") {
         const mb = info?.sizeZst ? ` (${(info.sizeZst / 1048576).toFixed(1)} MB)` : "";
         console.log(`多路并发下载 Codex ${info?.version || ""}${mb}…`);

@@ -265,7 +265,7 @@ public final class PermElicitationSelectHelper {
         card.setBackground(cardBg);
 
         int markSize = theme.dp(18);
-        int markOn = theme.tokens.rules.isCrispMono() ? 0xFFFFFFFF : theme.tokens.onAccent;
+        int markOn = theme.tokens.rules.onEmphasisFill(theme.tokens);
         FrameLayout markBox = new FrameLayout(c);
         GradientDrawable markBg = new GradientDrawable();
         markBg.setCornerRadius(theme.dpF(multi ? 5f : 999f));
@@ -348,7 +348,7 @@ public final class PermElicitationSelectHelper {
     ) {
         SkinRules rules = theme.tokens.rules;
         int focusColor = activeTint(theme);
-        float radius = theme.dpF(rules.isSoftTonal() ? 12f : (rules.isCrispMono() ? 11f : 10f));
+        float radius = theme.dpF(rules.isSoftTonal() ? 12f : ((rules.isCrispMono() || rules.isWarmPaper()) ? 11f : 10f));
         int strokePx = theme.borderPx(SkinPageMetrics.searchStrokeDp(rules));
 
         EditText other = new EditText(c);
@@ -390,7 +390,7 @@ public final class PermElicitationSelectHelper {
     }
 
     private static int activeTint(NativeTheme theme) {
-        return theme.tokens.rules.isCrispMono() ? theme.tokens.zyBlue : theme.accent;
+        return theme.tokens.rules.emphasisInk(theme.tokens);
     }
 
     private static void syncOptionVisual(OptCard it, NativeTheme theme) {
@@ -398,8 +398,8 @@ public final class PermElicitationSelectHelper {
         boolean softTonal = rules.isSoftTonal();
         boolean crispMono = rules.isCrispMono();
         int tint = activeTint(theme);
-        int markFill = crispMono ? theme.tokens.zyBlue : theme.tokens.accentBtn;
-        float corner = theme.dpF(softTonal ? 12f : (crispMono ? 11f : 10f));
+        int markFill = rules.emphasisFill(theme.tokens);
+        float corner = theme.dpF(softTonal ? 12f : ((crispMono || rules.isWarmPaper()) ? 11f : 10f));
         it.cardBg.setCornerRadius(corner);
         if (it.checked) {
             if (softTonal) {
@@ -422,10 +422,7 @@ public final class PermElicitationSelectHelper {
                 it.cardBg.setColor(theme.tokens.bg3);
                 it.cardBg.setStroke(0, 0);
             } else {
-                int tileBg = (crispMono || rules.isMinimal())
-                    ? (theme.dark ? theme.tokens.bg3 : 0xFFFFFFFF)
-                    : theme.bg;
-                it.cardBg.setColor(tileBg);
+                it.cardBg.setColor(rules.optionTileBg(theme.tokens, theme.dark));
                 it.cardBg.setStroke(theme.borderPx(1f), theme.tokens.border);
             }
             it.labelTv.setTextColor(theme.fg);

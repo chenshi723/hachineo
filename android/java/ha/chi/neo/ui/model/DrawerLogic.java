@@ -30,30 +30,22 @@ public final class DrawerLogic {
 
     /** 按与 Web 端 07-sessions.js 一致的口径分组：置顶 → 今天 / 7 天内 / 30 天内 / YYYY年M月 → 杂项。 */
     public static List<DrawerModels.SessionGroup> groupSessions(
-        List<SessionSummary> sessions,
-        long todayStartMs,
-        long weekStartMs,
-        long monthStartMs
+        List<SessionSummary> sessions, long todayStartMs, long weekStartMs, long monthStartMs
     ) {
         if (sessions == null || sessions.isEmpty()) return List.of();
-        List<SessionSummary> pins = new ArrayList<>();
-        List<SessionSummary> misc = new ArrayList<>();
+        List<SessionSummary> pins = new ArrayList<>(), misc = new ArrayList<>();
         Map<String, List<SessionSummary>> timed = new LinkedHashMap<>();
         Map<String, String> labels = new LinkedHashMap<>();
-
         for (SessionSummary s : sessions) {
             if (s == null) continue;
-            if (s.pinned() > 0L) {
-                pins.add(s);
-            } else if (s.misc()) {
-                misc.add(s);
-            } else {
+            if (s.pinned() > 0L) pins.add(s);
+            else if (s.misc()) misc.add(s);
+            else {
                 String[] gk = timeBucket(s.mtime(), todayStartMs, weekStartMs, monthStartMs);
                 timed.computeIfAbsent(gk[0], k -> new ArrayList<>()).add(s);
                 labels.putIfAbsent(gk[0], gk[1]);
             }
         }
-
         List<DrawerModels.SessionGroup> out = new ArrayList<>();
         if (!pins.isEmpty()) out.add(new DrawerModels.SessionGroup("pin", "置顶", pins));
         for (Map.Entry<String, List<SessionSummary>> e : timed.entrySet()) {
@@ -63,24 +55,26 @@ public final class DrawerLogic {
         return Collections.unmodifiableList(out);
     }
 
-    /** 侧栏精简分组（对齐 Web 13-nav-menus.js:410）：置顶 → 今天 / 昨天 / 更早（杂项按杂项桶保留）。 */
-    public static List<DrawerModels.SessionGroup> groupSidebarSessions(List<SessionSummary> sessions, long nowMs) {
-        if (sessions == null || sessions.isEmpty()) return List.of();
+    private static Calendar startOfDay(long nowMs) {
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(nowMs);
         c.set(Calendar.HOUR_OF_DAY, 0);
         c.set(Calendar.MINUTE, 0);
         c.set(Calendar.SECOND, 0);
         c.set(Calendar.MILLISECOND, 0);
+        return c;
+    }
+
+    /** 侧栏精简分组（对齐 Web 13-nav-menus.js:410）：置顶 → 今天 / 昨天 / 更早（杂项按杂项桶保留）。 */
+    public static List<DrawerModels.SessionGroup> groupSidebarSessions(List<SessionSummary> sessions, long nowMs) {
+        if (sessions == null || sessions.isEmpty()) return List.of();
+        Calendar c = startOfDay(nowMs);
         long todayStart = c.getTimeInMillis();
         c.add(Calendar.DAY_OF_MONTH, -1);
         long yesterdayStart = c.getTimeInMillis();
 
-        List<SessionSummary> pins = new ArrayList<>();
-        List<SessionSummary> today = new ArrayList<>();
-        List<SessionSummary> yday = new ArrayList<>();
-        List<SessionSummary> older = new ArrayList<>();
-        List<SessionSummary> misc = new ArrayList<>();
+        List<SessionSummary> pins = new ArrayList<>(), today = new ArrayList<>(), yday = new ArrayList<>(),
+            older = new ArrayList<>(), misc = new ArrayList<>();
         for (SessionSummary s : sessions) {
             if (s == null) continue;
             if (s.pinned() > 0L) pins.add(s);
@@ -100,12 +94,7 @@ public final class DrawerLogic {
 
     /** 计算本地日历的今天零点、7 天前零点、30 天前零点（对齐夏令时安全口径）。 */
     public static long[] localDayBoundaries(long nowMs) {
-        Calendar c = Calendar.getInstance();
-        c.setTimeInMillis(nowMs);
-        c.set(Calendar.HOUR_OF_DAY, 0);
-        c.set(Calendar.MINUTE, 0);
-        c.set(Calendar.SECOND, 0);
-        c.set(Calendar.MILLISECOND, 0);
+        Calendar c = startOfDay(nowMs);
         long today = c.getTimeInMillis();
         Calendar w = (Calendar) c.clone();
         w.add(Calendar.DAY_OF_MONTH, -7);
@@ -126,10 +115,7 @@ public final class DrawerLogic {
         List<SessionSummary> extra = new ArrayList<>();
         for (LiveStatusModels.ActiveRunInfo r : runs) {
             if (r == null || r.sessionId().isEmpty() || !seen.add(r.sessionId())) continue;
-            String title = r.text().replaceAll("\\s+", " ").trim();
-            if (title.length() > 90) title = title.substring(0, 90);
-            if (title.isEmpty()) title = "新对话";
-            extra.add(new SessionSummary(r.sessionId(), title, r.startedAt(), 0L, false, 0, r.cwd()));
+            extra.add(SessionTitleHelper.fromLiveRun(r));
         }
         if (extra.isEmpty()) return src;
         List<SessionSummary> out = new ArrayList<>(extra.size() + src.size());
@@ -139,50 +125,42 @@ public final class DrawerLogic {
     }
 
     /** 过滤会话（all / live / pin）。 */
-    public static List<SessionSummary> filterSessions(
-        List<SessionSummary> sessions,
-        String filter,
-        Set<String> liveSids
-    ) {
+    public static List<SessionSummary> filterSessions(List<SessionSummary> sessions, String filter, Set<String> liveSids) {
         if (sessions == null || sessions.isEmpty()) return List.of();
         if ("live".equals(filter)) {
             List<SessionSummary> out = new ArrayList<>();
-            for (SessionSummary s : sessions) {
-                if (liveSids != null && liveSids.contains(s.id())) out.add(s);
-            }
+            for (SessionSummary s : sessions) if (liveSids != null && liveSids.contains(s.id())) out.add(s);
             return Collections.unmodifiableList(out);
         }
         if ("pin".equals(filter)) {
             List<SessionSummary> out = new ArrayList<>();
-            for (SessionSummary s : sessions) {
-                if (s.pinned() > 0L) out.add(s);
-            }
+            for (SessionSummary s : sessions) if (s.pinned() > 0L) out.add(s);
             return Collections.unmodifiableList(out);
         }
         return sessions;
     }
 
-    /** 在块列表里按书签 uuid+para 或摘录文本精准定位目标块下标（未找到返回 -1）。 */
+    /** 在块列表里按书签 uuid+para 或摘录文本精准定位目标块下标（优先可读正文块，无正文时退回工具/整条消息，未找到返回 -1）。 */
     public static int findBookmarkBlockIndex(List<UiBlock> blocks, String uuid, int para, String excerpt) {
         if (blocks == null || blocks.isEmpty()) return -1;
         if (uuid != null && !uuid.isEmpty()) {
             String uId = "u:" + uuid;
             String aId = "a:" + uuid;
-            List<Integer> bodyIdx = new ArrayList<>();
+            List<Integer> readableBodyIdx = new ArrayList<>();
+            List<Integer> fallbackBodyIdx = new ArrayList<>();
             int firstMsgIdx = -1;
             for (int i = 0; i < blocks.size(); i++) {
                 UiBlock b = blocks.get(i);
                 if (uId.equals(b.msgId()) || aId.equals(b.msgId())) {
                     if (firstMsgIdx < 0) firstMsgIdx = i;
                     if (!(b instanceof MsgHeaderBlock) && !(b instanceof MsgFooterBlock)) {
-                        bodyIdx.add(i);
+                        fallbackBodyIdx.add(i);
+                        if (isReadableBookmarkBodyBlock(b)) readableBodyIdx.add(i);
                     }
                 }
             }
-            if (!bodyIdx.isEmpty()) {
-                int clamped = Math.max(0, Math.min(bodyIdx.size() - 1, para));
-                return bodyIdx.get(clamped);
-            }
+            if (!readableBodyIdx.isEmpty()) return readableBodyIdx.get(Math.max(0, Math.min(readableBodyIdx.size() - 1, para)));
+            if (!fallbackBodyIdx.isEmpty()) return fallbackBodyIdx.get(Math.max(0, Math.min(fallbackBodyIdx.size() - 1, para)));
             if (firstMsgIdx >= 0) return firstMsgIdx;
         }
         if (excerpt != null && !excerpt.trim().isEmpty()) {
@@ -190,6 +168,11 @@ public final class DrawerLogic {
             return findSearchHitBlockIndex(blocks, trimmed.substring(0, Math.min(36, trimmed.length())));
         }
         return -1;
+    }
+
+    private static boolean isReadableBookmarkBodyBlock(UiBlock b) {
+        return !(b instanceof ToolGroupBlock || b instanceof ToolStepRowBlock || b instanceof ToolPageBlock
+            || b instanceof AgMarkBlock || b instanceof DividerBlock || b instanceof NoteBlock || b instanceof PermCardBlock);
     }
 
     /** 在块列表里从新往旧搜索匹配关键词的块下标（空白归一化、不区分大小写，未找到返回 -1）。 */
@@ -221,13 +204,25 @@ public final class DrawerLogic {
         return countLaterBookmarkMatches(blocks, clickedBlockId, targetRole, bodyText, "");
     }
 
-    /** #8 / R2-A02：仅跳过当前仍在运行中的 live:&lt;activeRunId&gt;: 用户未落盘块，其余已落盘 live:rN 与 u:/a: 块均计入 nth。 */
+    /** 统一书签认领前缀规范化与 200 字符安全截断：先归一化换行并去除首尾空白再截断，保留边界空格且不拆分 UTF-16 代理对（R2-M02）。 */
+    public static String normalizeBookmarkHead(String raw) {
+        String norm = normalizeBookmarkFullText(raw);
+        if (norm.length() <= 200) return norm;
+        int cut = 200;
+        if (Character.isHighSurrogate(norm.charAt(cut - 1))) cut--;
+        return norm.substring(0, cut);
+    }
+
+    private static String normalizeBookmarkFullText(String raw) {
+        return raw == null || raw.isEmpty() ? "" : raw.replace("\r\n", "\n").replace('\r', '\n').trim();
+    }
+
+    /** #8 / R2-A02 / R2-M02：仅跳过当前仍在运行中的 live:&lt;activeRunId&gt;: 用户未落盘块，使用与发送端一致的 200 字符前缀口径统计 nth。 */
     public static int countLaterBookmarkMatches(
         List<UiBlock> blocks, String clickedBlockId, String targetRole, String bodyText, String activeRunId
     ) {
         if (blocks == null || blocks.isEmpty() || clickedBlockId == null || clickedBlockId.isEmpty()) return 0;
-        String want = bodyText == null ? "" : bodyText.trim();
-        if (want.length() > 200) want = want.substring(0, 200);
+        String want = normalizeBookmarkHead(bodyText);
         if (want.isEmpty()) return 0;
         String role = targetRole == null ? "" : targetRole;
         String activeLiveUserPrefix = (activeRunId != null && !activeRunId.isEmpty()) ? ("live:" + activeRunId + ":") : "";
@@ -245,7 +240,7 @@ public final class DrawerLogic {
                 if (!activeLiveUserPrefix.isEmpty() && "user".equals(fb.role()) && fb.msgId().startsWith(activeLiveUserPrefix)) {
                     continue;
                 }
-                String txt = fb.copyText() == null ? "" : fb.copyText().trim();
+                String txt = normalizeBookmarkFullText(fb.copyText());
                 if (txt.startsWith(want)) count++;
             }
         }

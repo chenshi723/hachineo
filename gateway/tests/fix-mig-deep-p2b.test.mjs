@@ -13,8 +13,6 @@ import {
   mergeToolOutput, pickAcpAllowOption, killAcpChild,
 } from "../gw/acp.mjs";
 import { onPublish } from "../gw/bus.mjs";
-import { RECOVER_HOOKS } from "../gw/queue.mjs";
-import { _schedForTest as S } from "../gw/sched.mjs";
 import { projectRisks } from "../gw/projtrust.mjs";
 import { routeFiles, safeFilePath } from "../gw/files.mjs";
 import { NEXT } from "../gw/http.mjs";
@@ -298,30 +296,6 @@ test("MIG-19 closeAcpSession 走进程组杀（源码锚点）", () => {
   const src = readSrc("gateway/gw/acp-pool.mjs");
   assert.ok(/killAcpChild\(entry\.client\.child(?:\s*,|\))/.test(src), "closeAcpSession 应调 killAcpChild");
   assert.ok(!src.includes('entry.client.child?.kill?.("SIGTERM")'), "不应再只 SIGTERM 组长单进程");
-});
-
-// ── MIG-24：RECOVER_HOOKS 补记失败后同样排重试 ──
-test("MIG-24 启动恢复的失败轮次同样排 2 分钟重试并落盘", () => {
-  const t1 = { id: "mig24-t1", name: "mig24-1", prompt: "x", on: true, freq: { kind: "daily", time: "09:00" }, nextAt: Date.now() + 3600e3, session: "new", projectId: null, busy: "run", retry: 1, limitCost: 0, limitMin: 15 };
-  const t0 = { id: "mig24-t0", name: "mig24-0", prompt: "x", on: true, freq: { kind: "daily", time: "09:00" }, nextAt: Date.now() + 3600e3, session: "new", projectId: null, busy: "run", retry: 0, limitCost: 0, limitMin: 15 };
-  S.DB.tasks.push(t1, t0);
-  try {
-    for (const h of RECOVER_HOOKS) h([
-      { id: "mig24-run1", sched: { taskId: "mig24-t1" }, startedAt: Date.now(), sessionId: null },
-      { id: "mig24-run0", sched: { taskId: "mig24-t0" }, startedAt: Date.now(), sessionId: null },
-    ]);
-    assert.equal(S.hasRetry("mig24-t1"), true, "retry=1 的任务恢复失败后应有重试");
-    const onDisk = JSON.parse(fs.readFileSync(path.join(CFG.home, "ccapp-sched.json"), "utf8"));
-    const row = (onDisk.retries || []).find((r) => r.taskId === "mig24-t1");
-    assert.ok(row, "重试应落盘到 ccapp-sched.json，实际：" + JSON.stringify(onDisk.retries));
-    assert.equal(row.attempt, 1);
-    assert.ok(row.at - Date.now() > 60000 && row.at - Date.now() <= 2 * 60000 + 5000, "重试应在约 2 分钟后");
-    assert.equal(S.hasRetry("mig24-t0"), false, "retry=0 的任务不应排重试");
-    assert.ok(S.runlog().some((r) => r.taskId === "mig24-t1" && r.st === "err"), "失败运行记录照旧补记");
-  } finally {
-    S.cancelRetry("mig24-t1"); S.cancelRetry("mig24-t0");
-    for (const t of [t1, t0]) { const i = S.DB.tasks.indexOf(t); if (i >= 0) S.DB.tasks.splice(i, 1); }
-  }
 });
 
 // ── MIG-29：终端 stderr 同样用 StringDecoder（源码锚点） ──

@@ -344,8 +344,8 @@ test("A-06 & A-09: Java 宿主剥离 CCAPP_TOKEN_FILE、.gateway.pid 收割、Ap
   assert.ok(envJava.includes('e.put("ANDROID__BUILD_VERSION_SDK", String.valueOf(android.os.Build.VERSION.SDK_INT))'));
 });
 
-// ── A-07: 新会话车道隔离与定时任务忙等含未挂起队列 ──────────────────────────
-test("A-07: 新会话独立车道互不串入且 sched fireNow 计入未挂起 QUEUE 项", () => {
+// ── A-07: 新会话车道隔离 ──────────────────────────
+test("A-07: 新会话独立车道互不串入", () => {
   const a = { id: "r_new_a", sessionId: null, follow: null };
   const b = { id: "r_new_b", sessionId: null, follow: null };
   assert.equal(laneOfItem(a), "n:r_new_a");
@@ -355,10 +355,6 @@ test("A-07: 新会话独立车道互不串入且 sched fireNow 计入未挂起 Q
   const qSrc = readRepo("gateway/gw/queue.mjs");
   assert.ok(qSrc.includes("!!item.follow && (item.follow === run.id || laneOfItem(item) === run.lane)"),
     "新会话（!sessionId && !follow）不得在 tryInject 中误注入已有轮次");
-
-  const scSrc = readRepo("gateway/gw/sched.mjs");
-  assert.ok(scSrc.includes("const busySlots = () => RUNS.size + runnableQueueCount();"));
-  assert.ok(scSrc.includes("while (busySlots() >= maxParallel())"));
 });
 
 // ── A-08: 带空格引号图片路径 @"..." 提取与历史去重 ──────────────────────────

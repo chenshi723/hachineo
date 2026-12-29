@@ -32,6 +32,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
@@ -80,7 +81,7 @@ public final class CliVersionsDialog {
         searchBox.setHeightDp(38); searchBox.editText().setHintTextColor(theme.fgMuted);
         searchBox.setOnTextChanged(q -> { query = q == null ? "" : q; applyFilter(); });
         topBar.addView(searchBox, new LinearLayout.LayoutParams(0, theme.dp(38), 1f));
-        refreshBtn = PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("刷新"), "ghost", true, () -> loadVersions(true));
+        refreshBtn = PageShellKit.StyledButton.makeButton(ctx, theme, UiCopy.refresh(), "ghost", true, () -> loadVersions(true));
         topBar.addView(refreshBtn, lp(WC, WC, theme.dp(8), 0, 0, 0));
         root.addView(topBar, lp(MP, WC, 0, 0, 0, theme.dp(10)));
 
@@ -94,7 +95,7 @@ public final class CliVersionsDialog {
         stateBox.setPadding(theme.dp(16), theme.dp(28), theme.dp(16), theme.dp(28));
         stateView = makeTv(ctx, theme, 13.5f, false, theme.fgMuted); stateView.setGravity(Gravity.CENTER);
         stateBox.addView(stateView, new LinearLayout.LayoutParams(WC, WC));
-        retryBtn = PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("重试"), "ghost", true, () -> loadVersions(true));
+        retryBtn = PageShellKit.StyledButton.makeButton(ctx, theme, UiCopy.retry(), "ghost", true, () -> loadVersions(true));
         retryBtn.setVisibility(View.GONE); stateBox.addView(retryBtn, lp(WC, WC, 0, theme.dp(10), 0, 0));
         listWrap.addView(stateBox, new FrameLayout.LayoutParams(MP, WC, Gravity.CENTER));
         root.addView(listWrap, new LinearLayout.LayoutParams(MP, 0, 1f));
@@ -102,7 +103,7 @@ public final class CliVersionsDialog {
         addNote(root, ctx, theme, NativeTheme.t("登录、会话和设置不受影响；版本越旧，越可能缺新功能。"), 10);
         addNote(root, ctx, theme, NativeTheme.t("「已验证」：维护者在真机上跑过这一版（下载、调用工具、接着上次的会话）。标了「有已知问题」的版本，自动更新不会装。"), 4);
         dialog.setBodyView(root);
-        dialog.addFooterButton(NativeTheme.t("关闭"), "ghost", this::dismiss);
+        dialog.addFooterButton(UiCopy.close(), "ghost", this::dismiss);
         dialog.setOnDismiss(() -> { dismissConfirmDialog(); cleanup(); Runnable cb = onDismissCallback; if (cb != null) cb.run(); });
     }
 
@@ -123,7 +124,7 @@ public final class CliVersionsDialog {
         if (dismissed) return;
         int myGen = loadGen.incrementAndGet();
         loading = true; lastError = ""; refreshBtn.setEnabled(false); refreshBtn.setAlpha(0.55f);
-        if (catalog.items().isEmpty()) showState(NativeTheme.t("读取中…"), false);
+        if (catalog.items().isEmpty()) showState(UiCopy.reading(), false);
         try {
             io.execute(() -> {
                 SettingsOpsClient.CliVersionsResult res = SettingsOpsClient.fetchCliVersions(appCtx, NativeHostBridge.lang(), refresh);
@@ -145,7 +146,7 @@ public final class CliVersionsDialog {
         List<SettingsOpsModels.CliVersionItem> filtered = SettingsOpsModels.filterCliVersions(catalog.items(), query);
         adapter.submitList(filtered);
         if (!filtered.isEmpty()) { listView.setVisibility(View.VISIBLE); stateBox.setVisibility(View.GONE); return; }
-        if (loading) showState(NativeTheme.t("读取中…"), false);
+        if (loading) showState(UiCopy.reading(), false);
         else if (!catalog.items().isEmpty()) showState(NativeTheme.t("没有匹配的版本"), false);
         else showState(lastError.isEmpty() ? NativeTheme.t("取不到版本列表") : lastError, true);
     }
@@ -169,7 +170,7 @@ public final class CliVersionsDialog {
         TextView msg = makeTv(ctx, theme, 14f, false, theme.fgSub); msg.setLineSpacing(theme.dpF(3f), 1f);
         msg.setText(NativeTheme.f("{0} 有已知问题：{1}\n\n仍然换到这一版？", item.version(), item.knownIssue()));
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", () -> safeDismiss(dlg));
         dlg.addFooterButton(NativeTheme.t("切换"), "danger", () -> {
             safeDismiss(dlg); dismiss(); if (onVersionSelected != null) onVersionSelected.accept(item.version());
         });

@@ -24,14 +24,14 @@ Privately, please: see [SECURITY.md](SECURITY.md). Don't post it in a public iss
 
 ### Fix translations
 
-The UI ships in **10 languages** (**Simplified Chinese source + 9 translations**: 繁體中文, English, Français, Español, Русский, العربية (RTL), 日本語, 한국어, Bahasa Indonesia), mostly translated by the author with AI help, so some strings will read awkwardly or be wrong. Translations follow a **dual-track** layout:
+Since v0.4.3, the app ships with **built-in Simplified Chinese (source) + English** (community-extensible to additional languages via `i18n/`). Translations follow a **dual-track** layout:
 
-- **Gateway / D-class Web track**: `gateway/web/lang-en.js` (English + key table) and 8 `i18n/lang-*.txt` files generating `gateway/web/lang-*.js` (see [i18n/README.md](i18n/README.md)); uses `{key}` placeholders.
-- **Native Android UI track**: 9 `android/assets/i18n/java-*.json` dictionaries (must keep identical key sets across all 9 files); uses `Tr.f` `{0}` positional placeholders.
+- **Gateway / D-class Web track**: `gateway/web/lang-en.js` (English dictionary & key table) and optional community `i18n/lang-*.txt` tables compiled into `gateway/web/lang-*.js` (see [i18n/README.md](i18n/README.md)); uses `{key}` placeholders.
+- **Native Android UI track**: `android/assets/i18n/java-en.json` (plus any additional community `java-*.json` dictionaries, which must share identical key sets); uses `Tr.f` `{0}` positional placeholders.
 
 ### Docs and guides
 
-The in-app help lives in `gateway/web/help/`, other docs in `docs/`. Mistakes, unclear passages and pitfalls the docs don't mention are all fair game.
+Project documentation lives in `docs/`. Mistakes, unclear passages and pitfalls the docs don't mention are all fair game.
 
 ### Answer questions
 
@@ -53,12 +53,12 @@ Optional components (Python, Blender, language runtimes…) use the upstream-com
 |---|---|
 | `android/java/ha/chi/neo/` | Android host shell (Java): `MainActivity`, installer, updater, notifications, Shizuku, `Share`, `NativeHostBridge` |
 | `android/java/ha/chi/neo/ui/` | Pure-Java native Android UI split into **15 acyclic subpackages** (`model`, `store`, `theme`, `net`, `widgets`, `chat/contract`, `chat/blocks`, `chat/core`, `composer`, `drawer`, `files`, `pages`, `settings`, `web`, `shell`), each with a concise `≤ 30`-line `README.md` and strict dependency/line limits enforced by `scripts/native-lint.mjs` (see [RULES-NATIVE.md](RULES-NATIVE.md)) |
-| `android/assets/bin/`, `android/assets/scripts/`, `android/assets/i18n/`, `android/assets/native-*` | **Sources** of terminal helpers and scripts (`pkg`, `install-agy.mjs`), 9 native `java-*.json` dictionaries, build-extracted native fonts (`native-fonts/`), and isolated D-class tool assets (`native-terminal/`, `native-documents/`) |
+| `android/assets/bin/`, `android/assets/scripts/`, `android/assets/i18n/`, `android/assets/native-*` | **Sources** of terminal helpers and scripts (`pkg`, `install-agy.mjs`), built-in native `java-en.json` dictionary (community-extensible), build-extracted native fonts (`native-fonts/`), and isolated D-class tool assets (`native-terminal/`, `native-documents/`) |
 | `android/native/` | Small native C helpers (PTY, `seccomp-enosys.c`, `exec-shim.c`) |
-| `gateway/server.mjs`, `gateway/gw/` | Gateway using Node.js built-in modules only: ACP client/pool, native pre-layout (`native.mjs`, `ui-blocks.js`), dev-only debug bridge (`openaicompat.mjs`, disabled in sealed release builds), legacy managed plugin cleanup (`teamwork-guard.mjs`), sessions, files, git, schedules, components. Never place `.md` files inside `gateway/gw/` (see [docs/native-gateway.md](docs/native-gateway.md)) |
-| `gateway/web/` | Zero-bundler offline assets (**no build step / no bundler**): D-class tool resources (`pdfjs/`, `office/`, `vendor/`, `xterm*`), 9-language dictionaries (`langs.js`, `lang-*.js`), and built-in help/changelog (`help/`, `changelog/`) (see [RULES.md](RULES.md)) |
+| `gateway/server.mjs`, `gateway/gw/` | Gateway using Node.js built-in modules only: ACP client/pool, native pre-layout (`native.mjs`, `ui-blocks.js`), dev-only debug bridge (`openaicompat.mjs`, disabled in sealed release builds), legacy managed plugin cleanup (`teamwork-guard.mjs`), sessions, files, git, components. Never place `.md` files inside `gateway/gw/` (see [docs/native-gateway.md](docs/native-gateway.md)) |
+| `gateway/web/` | Zero-bundler offline assets (**no build step / no bundler**): D-class tool resources (`pdfjs/`, `office/`, `vendor/`, `xterm*`) and gateway i18n dictionaries (`langs.js`, `lang-en.js` + optional community `lang-*.js`) (see [RULES.md](RULES.md)) |
 | `i18n/` | Gateway / D-class Web translation tables (`lang-*.txt`), generator (`mkdict.mjs`), and completeness scanner (`scan.mjs`) |
-| `formal/` | Lean 4.36.0 pure-`Init` formal verification suite (7 models, 304 public theorems, 0 `sorry`) and `verify.sh` |
+| `formal/` | Lean 4.36.0 pure-`Init` formal verification suite (9 models, 396 public / 421 total theorems, 0 `sorry`; 7 base models archived at `v0.2.16` + 2 newer cores) and `verify.sh` |
 | `third_party/androidx/` | Audited minimal 18-artifact Apache-2.0 `RecyclerView 1.4.0` closure (zero Gradle), alongside `shizuku/`, `glibc/`, `7zip/`, `node-forge/` under `third_party/` |
 | `devkit/` | Build script and manifests for the toolchain (assembled from the official Termux repositories) |
 | `server/codnexture-stats/` | Audited open-source zero-privacy anonymous DAU counter backend for Codnexture (`ENGINE=codex` only; zero IP storage, daily ephemeral salt) |
@@ -70,23 +70,26 @@ Optional components (Python, Blender, language runtimes…) use the upstream-com
 
 Run these checks locally before opening a PR (CI runs Gates 1–3 automatically in [`.github/workflows/apk.yml`](.github/workflows/apk.yml)):
 
-1. **Gate 1 — i18n, native static lint & D-class tool security contract**:
+1. **Gate 1 — i18n, static architecture lints & D-class tool security contract**:
    ```sh
    node i18n/scan.mjs --all
    node scripts/native-lint.mjs
+   node scripts/native-host-lint.mjs
+   node --experimental-vm-modules scripts/gw-lint.mjs
    node scripts/test-native-tools-browser.mjs
    ```
 2. **Gate 2 — Pure-JVM & `android.jar` Java unit/contract tests**:
    ```sh
    sh scripts/java-tests.sh
    ```
-3. **Gate 3 — Gateway full regression suite**:
+3. **Gate 3 — Gateway full regression suite & strict stateful PBT**:
    ```sh
    node scripts/test.mjs
+   sh verify/pbt/run.sh --strict
    ```
-4. **Gate 4 — Formal proofs & APK autopsy (as applicable)**:
+4. **Gate 4 — Formal specification checks & APK autopsy (as applicable)**:
    ```sh
-   sh formal/verify.sh                                      # optional: requires Lean 4.36.0 (7 models, 304 public theorems, 0 sorry)
+   sh formal/verify.sh                                      # optional: Lean 4.36.0 (9 models, 396 public / 421 total theorems, 0 sorry; 7 base models frozen at v0.2.16)
    node scripts/verify-apk-no-devbridge.mjs dist/hachineo.apk  # run after local APK build; CI runs it automatically
    ```
 
@@ -103,7 +106,7 @@ Pull-request builds are signed with a throwaway test key, not the release key. Y
   - **[RULES-NATIVE.md](RULES-NATIVE.md)** governs the pure-Java native UI (`android/java/ha/chi/neo/ui/**`), 15-subpackage acyclic dependency matrix, 144Hz zero-GC rendering rules, `Tr.f` `{0}` placeholders, and `scripts/native-lint.mjs`.
 - **Talk before big changes.** For anything sizeable, open an issue first so nobody's work goes to waste.
 - **Zero Gradle, zero JS bundler, minimal dependencies.** The gateway uses only Node built-ins; D-class web assets ship offline with no build step; the Android app compiles directly with `aapt2` + `javac --release 17` + `d8` (with only the audited minimal `RecyclerView 1.4.0` closure vendored in `third_party/androidx/`). That's deliberate: everything can be edited, tested, and built on the phone itself.
-- **Every UI string is translatable.** Keep both tracks complete: Gateway / D-class Web `t("…")` (`gateway/web/lang-en.js` + `i18n/lang-*.txt`, checked by `node i18n/scan.mjs --all`) and Native `Tr.t`/`Tr.f` (all 9 `android/assets/i18n/java-*.json` dictionaries, checked by `node scripts/native-lint.mjs` and `sh scripts/java-tests.sh`).
+- **Every UI string is translatable.** Keep both tracks complete: Gateway / D-class Web `t("…")` (`gateway/web/lang-en.js` + any active `i18n/lang-*.txt`, checked by `node i18n/scan.mjs --all`) and Native `Tr.t`/`Tr.f` (`android/assets/i18n/java-en.json` and any community `java-*.json` dictionaries, checked by `node scripts/native-lint.mjs` and `sh scripts/java-tests.sh`).
 - **Anything touching downloads**: read [docs/download-sources.md](docs/download-sources.md) first. The rule is trust first, download second; nothing fetched from a mirror may become the thing it is checked against.
 - **AI-assisted contributions are welcome**; this project was built that way. Test on a real device before submitting, and say in the PR how and on which device you tested.
 - Comments explain *why*, not *what*.

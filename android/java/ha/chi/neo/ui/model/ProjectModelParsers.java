@@ -1,10 +1,8 @@
 package ha.chi.neo.ui.model;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** ProjectModels 同包纯 JVM JSON 解码辅助（零 android.* / org.json.* 依赖）。 */
 final class ProjectModelParsers {
@@ -88,8 +86,7 @@ final class ProjectModelParsers {
             files,
             mcp,
             mcpFile,
-            parseMemoryEntries(root.get("memory")),
-            List.of());
+            parseMemoryEntries(root.get("memory")));
     }
 
     static ProjectModels.ProjectInstr parseProjectInstr(String json, String projectPath, boolean isCodex) {
@@ -159,48 +156,6 @@ final class ProjectModelParsers {
             provs,
             models,
             effs);
-    }
-
-    static ProjectModels.SchedBriefData parseSchedBrief(String json) {
-        Map<String, Object> root = MiniJson.asObj(MiniJson.parse(json));
-        List<ProjectModels.SchedTaskBrief> tasks = new ArrayList<>();
-        for (Object o : MiniJson.asArr(root.get("tasks"))) {
-            Map<String, Object> tm = MiniJson.asObj(o);
-            String id = MiniJson.str(tm, "id", "");
-            if (id.isEmpty()) continue;
-            Map<String, Object> fm = MiniJson.asObj(tm.get("freq"));
-            List<Integer> days = new ArrayList<>();
-            for (Object d : MiniJson.asArr(fm.get("days"))) {
-                if (d instanceof Number n) days.add(n.intValue());
-            }
-            Object rawDay = fm.get("day");
-            String day = rawDay instanceof String s
-                ? s
-                : (rawDay instanceof Number n ? String.valueOf(n.intValue()) : "");
-            ProjectModels.SchedFreq freq = new ProjectModels.SchedFreq(
-                MiniJson.str(fm, "kind", ""),
-                MiniJson.str(fm, "time", "09:00"),
-                days,
-                day,
-                MiniJson.numInt(fm, "hours", 2),
-                MiniJson.str(fm, "from", "00:00"),
-                MiniJson.str(fm, "to", "23:59"),
-                MiniJson.str(fm, "date", ""),
-                MiniJson.str(fm, "cron", ""));
-            tasks.add(new ProjectModels.SchedTaskBrief(
-                id,
-                MiniJson.str(tm, "name", ""),
-                MiniJson.str(tm, "projectId", ""),
-                MiniJson.bool(tm, "on", false),
-                freq,
-                MiniJson.numTimestampMs(tm, "nextAt", 0L),
-                MiniJson.numInt(tm, "runs", 0)));
-        }
-        Set<String> sids = new LinkedHashSet<>();
-        for (Object o : MiniJson.asArr(root.get("sids"))) {
-            if (o instanceof String s && !s.isEmpty()) sids.add(s);
-        }
-        return new ProjectModels.SchedBriefData(tasks, sids);
     }
 
     static ProjectModels.CreateProjectData parseCreateProject(String json) {

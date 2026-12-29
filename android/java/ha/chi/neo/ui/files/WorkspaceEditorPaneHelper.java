@@ -18,6 +18,7 @@ import ha.chi.neo.ui.model.ViewerModels;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
@@ -31,6 +32,8 @@ import java.util.function.Consumer;
 /** WorkspaceEditorPane 的行高亮编辑框、文本插入、异步 I/O 封装与弹窗文案辅助方法。 */
 final class WorkspaceEditorPaneHelper {
     static final int MAX_POPUP_DEL_LINES = 40;
+    /** 进程级共享单线程草稿串行执行器，消除编辑器快速销毁重开时的跨实例草稿读旧/写覆盖竞态。 */
+    static final ExecutorService SHARED_DRAFT_IO = newDaemon("hachineo-editor-draft");
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -171,7 +174,7 @@ final class WorkspaceEditorPaneHelper {
         if (!encodingLabel.isEmpty() && !"UTF-8".equals(encodingLabel)) {
             return NativeTheme.f("这个文件是 {0} 编码，存回去会损坏原文，只能查看", encodingLabel);
         }
-        return NativeTheme.t("只读");
+        return UiCopy.readOnly();
     }
 
     static String firstLine(String s) {
@@ -222,7 +225,7 @@ final class WorkspaceEditorPaneHelper {
             }
             ViewerModels.SaveOutcome res = out != null
                 ? out
-                : new ViewerModels.SaveOutcome(false, 0L, "", NativeTheme.t("操作失败"));
+                : new ViewerModels.SaveOutcome(false, 0L, "", UiCopy.opFailed());
             final int bytesCount = payloadBytes;
             uiPoster.accept(() -> onResult.accept(res, bytesCount));
         });
@@ -235,14 +238,14 @@ final class WorkspaceEditorPaneHelper {
             try {
                 WorkspaceViewerBackend.RawFileResult raw = backend.readRaw(path);
                 if (raw == null || !raw.ok() || raw.tooLarge()) {
-                    String err = (raw != null && !raw.error().isEmpty()) ? raw.error() : NativeTheme.t("读取失败");
+                    String err = (raw != null && !raw.error().isEmpty()) ? raw.error() : UiCopy.readFailed();
                     main.post(() -> onError.accept(err));
                     return;
                 }
                 ViewerModels.DecodedText dec = ViewerModels.decodeBytes(raw.bytes());
                 main.post(() -> onDecoded.accept(dec, raw));
             } catch (Exception e) {
-                String msg = e.getMessage() == null ? NativeTheme.t("读取失败") : e.getMessage();
+                String msg = e.getMessage() == null ? UiCopy.readFailed() : e.getMessage();
                 main.post(() -> onError.accept(msg));
             }
         });
@@ -273,6 +276,13 @@ final class WorkspaceEditorPaneHelper {
                 UiPrefsStore.saveDraft(appCtx, path, new ViewerModels.DraftPayload(text, mtime, now).toJson());
             }
         });
+    }
+
+    /** 编辑器销毁前的终态草稿落盘：不检查 destroyed，随有序 shutdown() 在后台线程完成写入。 */
+    static void flushFinalDraftAsync(ExecutorService exec, Context appCtx,
+                                     String path, String text, long mtime, long now) {
+        submit(exec, () -> UiPrefsStore.saveDraft(
+            appCtx, path, new ViewerModels.DraftPayload(text, mtime, now).toJson()));
     }
 
     static void loadDraftAsync(ExecutorService exec, Handler main, Context appCtx, String path,

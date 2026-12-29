@@ -18,8 +18,8 @@ bindAgyEnginePorts();
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const ALL_LANGS = ["en", "ar", "es", "fr", "id", "ja", "ko", "ru", "zh-Hant"];
-const NON_EN_LANGS = ["ar", "es", "fr", "id", "ja", "ko", "ru", "zh-Hant"];
+const ALL_LANGS = ["en"];
+const NON_EN_LANGS = [];
 
 // 模型决定类 6 个已迁移键：旧键（claude）必须全清，新键（Antigravity）九语齐备
 const OLD_KEYS = [

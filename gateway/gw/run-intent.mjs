@@ -1,6 +1,6 @@
 // ── 运行意图同步预测与条目规范化（无 queue/sessions/projects/sessmodel 依赖的纯/只读模块） ──
-// 供 queue.mjs、run.mjs、sched.mjs 与 sessmodel.mjs 共用，保证入队预检、插话复用判等、
-// 定时任务许可核对与实际开跑使用同一套解析规则：
+// 供 queue.mjs、run.mjs 与 sessmodel.mjs 共用，保证入队预检、插话复用判等、
+// 权限核对与实际开跑使用同一套解析规则：
 //   显式任务 (item.provider) → 新会话首条 pin → 会话钉选 → 项目默认 → 全局生效
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -72,7 +72,7 @@ export function pickProviderIntent(item, {
 }
 
 /** 这条消息按当前设置新起一轮会用哪家、哪个模型、哪个思考强度（queue 复用核对与 startRun 共用）。
- *  顺序：本次请求指定（定时任务）→ 新会话首条 pin → 会话单独选过 → 项目默认 → 全局默认 → 厂商默认。 */
+ *  顺序：本次请求指定 → 新会话首条 pin → 会话单独选过 → 项目默认 → 全局默认 → 厂商默认。 */
 export function resolveExecIntent(item, ctx = {}, opts = {}) {
   const {
     settings = SETTINGS,
@@ -231,7 +231,6 @@ export function buildQueuedItem(body, { id, at = Date.now(), capStrList } = {}) 
       cwd: body.cwd || null,
       effort: body.effort || null,
       provider: body.provider || null,
-      sched: body.sched || null,
       unattended: !!body.unattended,
       allowedTools: body.allowedTools || null,
       disallowedTools: body.disallowedTools || null,
@@ -265,7 +264,6 @@ export function buildRunRecord(item, { sessionId = null, providerId, startedAt =
     pend: null,
     pendTimer: null,
     lastDeltaFlushAt: 0,
-    sched: item.sched || null,
     unattended: !!item.unattended,
     peer: item.peer || null,
     peerDenied: [],

@@ -54,7 +54,7 @@ if (process.env.CCAPP_CHILD_NODE) {
 
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 let list = null;
-try { list = fs.readFileSync(path.join(root, "FILES")); } catch {}
+try { list = fs.readFileSync(path.join(root, "FILES")); } catch { /* 缺失 FILES 清单交由下方完整性校验统一处理 */ }
 const expect = process.env.CCAPP_FILES_SHA || "";
 if (!list || !expect || sha(list) !== expect) die(!list ? "FILES 读不到" : !expect ? "应用没交来 FILES 的哈希" : "FILES 和安装包对不上");
 if (typeof module.registerHooks !== "function") die("这个 node 没有 module.registerHooks");
@@ -66,7 +66,7 @@ let refused = false;
 // 只认交来的写法会把 server.mjs 自己也当成「不在安装目录里」，网关起一次退一次（11-07 群友升级 0.6.8 后网关起不来）。
 // 两种写法都认；认了以后照样逐个按 FILES 核字节，root 被指到别处的内容对不上清单一样不加载
 let real = root;
-try { real = fs.realpathSync(root); } catch {}
+try { real = fs.realpathSync(root); } catch { /* 启动目录软链不可解析时沿用原始 root 路径 */ }
 const bases = [...new Set([root, real].map((d) => pathToFileURL(d.replace(/\/+$/, "") + "/").href))];
 module.registerHooks({
   load(url, ctx, next) {

@@ -61,7 +61,7 @@ async function run(name, arg = "", sid = null) {
   return replies[0].text;
 }
 
-test("英文与阿拉伯语界面下 /model、/effort、/autocompact 均本地化且不混入中文", async () => {
+test("英文界面下 /model、/effort、/autocompact 均本地化且不混入中文（未内置语言回退英文）", async () => {
   const sidCustom = crypto.randomUUID();
   setSessModel(sidCustom, { provider: created.id, model: "model-a", effort: "low" });
   const sidBuiltin = crypto.randomUUID();
@@ -72,7 +72,7 @@ test("英文与阿拉伯语界面下 /model、/effort、/autocompact 均本地�
     assert.match(unknown, /`opusplan`/);
     assert.match(unknown, /`model-a`/);
     assert.doesNotMatch(unknown, /\p{Script=Han}/u, `${lang}: ${unknown}`);
-    if (lang === "en") assert.match(unknown, /No model `opusplan`/);
+    assert.match(unknown, /No model `opusplan`/);
 
     // 内置 Google Antigravity 厂商在非中文下也不应混入「订阅登录」中文标签
     const builtinUnknown = await run("model", "opusplan", sidBuiltin);
@@ -107,7 +107,7 @@ test("新终端和 agy 运行环境都透传 CCAPP_LANG，且保留 UTF-8 locale
   assert.equal(agyEnv().CCAPP_LANG, "ar");
 });
 
-test("对抗回归：未指定模型时 /effort 别名不漏空洞，阿拉伯语列表分隔带空格，且 tr() 不命中原型链", async () => {
+test("对抗回归：未指定模型时 /effort 别名不漏空洞，英文列表分隔带空格，且 tr() 不命中原型链", async () => {
   const { tr } = await import("../gw/config.mjs");
   assert.equal(tr("en", "toString"), "toString");
   assert.equal(tr("en", "constructor"), "constructor");
@@ -118,7 +118,6 @@ test("对抗回归：未指定模型时 /effort 别名不漏空洞，阿拉伯�
   const out = await run("effort", "highest", sidEmpty);
   assert.doesNotMatch(out, /for\s*[;,.]|for\s+null/, out);
 
-  reqLang({ headers: { "x-cc-lang": "ar" } });
-  const arUnknown = await run("model", "opusplan", sidEmpty);
-  assert.match(arUnknown, /`model-a`، `model-b`/, arUnknown);
+  const enUnknown = await run("model", "opusplan", sidEmpty);
+  assert.match(enUnknown, /`model-a`, `model-b`/, enUnknown);
 });

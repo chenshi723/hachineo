@@ -77,7 +77,7 @@ export function rangeOf(header, size) {
 /** 二进制安全的体读取（readBody 走 utf8，会把图片读坏） */
 export async function fetchBufCapped(r, max = 8 * 1024 * 1024) {
   const len = Number(r.headers.get("content-length") || 0);
-  if (len > max) { try { await r.body?.cancel(); } catch {} throw new Error("response too large"); }
+  if (len > max) { try { await r.body?.cancel(); } catch { /* 超限中止前响应体可能已关闭 */ } throw new Error("response too large"); }
   if (!r.body) {
     const b = Buffer.from(await r.arrayBuffer());
     if (b.length > max) throw new Error("response too large");
@@ -88,7 +88,7 @@ export async function fetchBufCapped(r, max = 8 * 1024 * 1024) {
   for await (const c of r.body) {
     const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
     n += buf.length;
-    if (n > max) { try { await r.body.cancel(); } catch {} throw new Error("response too large"); }
+    if (n > max) { try { await r.body.cancel(); } catch { /* 超限中止前响应流可能已关闭 */ } throw new Error("response too large"); }
     chunks.push(buf);
   }
   return Buffer.concat(chunks, n);
@@ -97,13 +97,13 @@ export async function fetchBufCapped(r, max = 8 * 1024 * 1024) {
 /** 读 fetch 的响应体，超过 max 字节就断开报错：厂商端点出问题、或配置指到奇怪的地址时，别一口气读进几百 MB（审查 v0.5.7 L5） */
 export async function fetchText(r, max = 8 * 1024 * 1024) {
   const len = Number(r.headers.get("content-length") || 0);
-  if (len > max) { try { await r.body?.cancel(); } catch {} throw new Error(`response too large (${len} bytes)`); }
+  if (len > max) { try { await r.body?.cancel(); } catch { /* 超限中止前文本响应体可能已关闭 */ } throw new Error(`response too large (${len} bytes)`); }
   if (!r.body) return "";
   const parts = [];
   let n = 0;
   for await (const c of r.body) {
     n += c.length;
-    if (n > max) { try { await r.body.cancel(); } catch {} throw new Error(`response too large (> ${max} bytes)`); }
+    if (n > max) { try { await r.body.cancel(); } catch { /* 超限中止前文本响应流可能已关闭 */ } throw new Error(`response too large (> ${max} bytes)`); }
     parts.push(c);
   }
   return Buffer.concat(parts).toString("utf8");
@@ -254,7 +254,7 @@ export function serveStatic(req, res, urlPath) {
   if (rel.includes("..")) return sendJson(res, 403, { error: "forbidden" });
   const full = path.join(PATHS.web, rel);
   let st = null;
-  if (full.startsWith(PATHS.web + path.sep)) { try { st = fs.statSync(full); } catch {} }
+  if (full.startsWith(PATHS.web + path.sep)) { try { st = fs.statSync(full); } catch (e) { if (e?.code !== "ENOENT") log(`[http] 检查静态资源状态失败：${e?.message || e}`); } }
   if (!st || st.isDirectory()) {
     const r = path.relative(path.dirname(PATHS.web), full);
     if (APP && APP.has(r)) { APP.restart(`${r}（被删了）`); return sendJson(res, 503, { error: "app files modified" }); }

@@ -9,6 +9,7 @@ import ha.chi.neo.ui.model.SettingsDeviceModels.PrivStatus;
 import ha.chi.neo.ui.net.SettingsCoreClient.PrivActionResult;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.text.DateFormat;
@@ -130,7 +131,7 @@ final class DeviceShizukuCardHelper {
             }
             if ("not_installed".equals(st.state())) {
                 h.addActBtn(NativeTheme.t("一键安装并激活"), "primary", !busy, () -> h.runPrivOp("/api/app/shz_activate", Map.of(), 500L));
-                h.addActBtn(NativeTheme.t("安装"), "ghost", !busy, () -> h.runPrivOp("/api/app/shz_install", Map.of(), 500L));
+                h.addActBtn(UiCopy.install(), "ghost", !busy, () -> h.runPrivOp("/api/app/shz_install", Map.of(), 500L));
                 h.addActBtn(NativeTheme.t("手动下载") + " ↗", "ghost", true, h::openDownloadUrl);
             } else if ("not_running".equals(st.state())) {
                 if (wl) h.addActBtn(NativeTheme.t("一键激活（无线调试）"), "primary", !busy, () -> h.runPrivOp("/api/app/shz_activate", Map.of(), 500L));
@@ -153,7 +154,7 @@ final class DeviceShizukuCardHelper {
                 h.addActBtn(pairLbl, "ghost", true, () -> h.togglePairManual(st));
             }
         }
-        h.addActBtn(NativeTheme.t("刷新"), "ghost", true, h::refreshStatus);
+        h.addActBtn(UiCopy.refresh(), "ghost", true, h::refreshStatus);
         if (!st.dev() && !st.isUnsupported()) h.addActBtn(NativeTheme.t("特权命令记录"), "ghost", true, h::toggleAuditPanel);
     }
 
@@ -179,14 +180,14 @@ final class DeviceShizukuCardHelper {
     }
 
     static String keepaliveResultMessage(boolean on, PrivActionResult r) {
-        if (!r.ok()) return "✗ " + (r.message().isEmpty() ? NativeTheme.t("失败") : r.message());
+        if (!r.ok()) return "✗ " + (r.message().isEmpty() ? UiCopy.failed() : r.message());
         if (!on) return NativeTheme.t("✓ 已恢复");
         String suffix = r.phantom().isEmpty() ? "" : NativeTheme.f("（幽灵进程上限 {0}）", r.phantom());
         return NativeTheme.t("✓ 已应用") + suffix;
     }
 
     static String noaskResultMessage(boolean on, PrivActionResult r) {
-        if (!r.ok()) return "✗ " + (r.message().isEmpty() ? NativeTheme.t("失败") : r.message());
+        if (!r.ok()) return "✗ " + (r.message().isEmpty() ? UiCopy.failed() : r.message());
         return NativeTheme.t(on ? "已打开：特权命令不再逐条确认" : "✓ 已关闭，恢复逐条确认");
     }
 

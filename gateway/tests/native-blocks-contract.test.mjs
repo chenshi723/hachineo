@@ -16,6 +16,8 @@ import { endRun, runEmit } from "../gw/queue.mjs";
 import { routeSessions } from "../gw/sessions.mjs";
 import { bindPurgeCleanupPort } from "../gw/sessionops.mjs";
 import { forgetBookmarks, routeBookmarks } from "../gw/bookmarks.mjs";
+import { transcriptItems } from "../gw/transcript.mjs";
+import { deleteMessage } from "../gw/sessionops.mjs";
 import { forgetSessModel, routeSessModel } from "../gw/sessmodel.mjs";
 bindPurgeCleanupPort({ forgetBookmarks, forgetSessModel });
 import {
@@ -41,16 +43,16 @@ const UI_BLOCKS_SRC = fs.readFileSync(path.join(HERE, "..", "gw", "ui-blocks.js"
 
 function makeMockRes() {
   const ee = new EventEmitter();
-  let status = 200;
-  let headers = {};
   const chunks = [];
   return Object.assign(ee, {
     destroyed: false,
     writableEnded: false,
     writableLength: 0,
+    statusCode: 200,
+    headers: {},
     socket: { setNoDelay() {} },
-    writeHead(code, h = {}) { status = code; headers = h; },
-    setHeader(k, v) { headers[k.toLowerCase()] = v; },
+    writeHead(code, h = {}) { this.statusCode = code; this.headers = h; },
+    setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
     write(chunk) { chunks.push(Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk)); return true; },
     end(chunk) {
       if (chunk) this.write(chunk);
@@ -58,8 +60,6 @@ function makeMockRes() {
       ee.emit("close");
     },
     destroy() { this.destroyed = true; ee.emit("close"); },
-    get statusCode() { return status; },
-    get headers() { return headers; },
     get text() { return chunks.join(""); },
     json() { return JSON.parse(chunks.join("")); },
     sseEvents() {
@@ -1107,17 +1107,17 @@ function parseStringSetFromSource(src, constName) {
   return set;
 }
 
-test("R-35：gateway/gw/native.mjs PASSTHROUGH_TYPES(28) 与 GATED_LIVE_TYPES 同 native-event-disposition.json 严格 1-to-1 双射", () => {
+test("R-35：gateway/gw/native.mjs PASSTHROUGH_TYPES(26) 与 GATED_LIVE_TYPES 同 native-event-disposition.json 严格 1-to-1 双射", () => {
   const nativeSrc = fs.readFileSync(NATIVE_MJS_PATH, "utf8");
   const passthroughSet = parseStringSetFromSource(nativeSrc, "PASSTHROUGH_TYPES");
   const gatedLiveSet = parseStringSetFromSource(nativeSrc, "GATED_LIVE_TYPES");
-  assert.equal(passthroughSet.size, 28, `PASSTHROUGH_TYPES 数量应冻结为 28，实际 ${passthroughSet.size}`);
+  assert.equal(passthroughSet.size, 26, `PASSTHROUGH_TYPES 数量应冻结为 26，实际 ${passthroughSet.size}`);
 
   const spec = JSON.parse(fs.readFileSync(EVENT_DISP_PATH, "utf8"));
   assert.equal(spec.schemaVersion, 1);
-  assert.equal(spec.passthroughCount, 28);
+  assert.equal(spec.passthroughCount, 26);
   assert.ok(Array.isArray(spec.events), "events 必须是数组");
-  assert.equal(spec.events.length, 28, `disposition.events 必须恰有 28 项，实际 ${spec.events.length}`);
+  assert.equal(spec.events.length, 26, `disposition.events 必须恰有 26 项，实际 ${spec.events.length}`);
 
   const seenIds = new Set();
   const seenTypes = new Set();
@@ -1158,7 +1158,7 @@ test("R-35：gateway/gw/native.mjs PASSTHROUGH_TYPES(28) 与 GATED_LIVE_TYPES �
       assert.notEqual(e.javaEventClass, "Heartbeat", `direct 事件 ${e.type} 不得映射到 Heartbeat`);
     }
   }
-  assert.deepEqual(counts, { direct: 23, patched: 3, ignored: 2 }, "事件分类计数必须为 23 direct / 3 patched / 2 ignored");
+  assert.deepEqual(counts, { direct: 21, patched: 3, ignored: 2 }, "事件分类计数必须为 21 direct / 3 patched / 2 ignored");
   assert.deepEqual([...seenTypes].sort(), [...passthroughSet].sort(), "disposition.events 必须与 PASSTHROUGH_TYPES 精确 1-to-1 双射");
 
   // 同步校验 controlEvents (8 项)
@@ -1359,11 +1359,20 @@ test("R-35：/api/native/session/:id 前向分页 (?anchor= + ?after=) 零空洞
     }
     assert.deepEqual(foundTurns, Array.from({ length: 32 }, (_, i) => i), "前向分页所有 32 轮提问必须严格按序零空洞零重复");
 
-    // 4) 复合游标 <byteOff>:120 传入 ?after= 时按字节偏移续读
+    // 4) 复合游标 <byteOff>:<blockIdx> 传入 ?after= 时严格从块偏移续读（不静默重置为 :0），越界时拒返 409（R2-H04）
     const byteOff = p0.nextCursor.split(":")[0];
-    const fromCompound = await getPage(`/api/native/session/${sid}?after=${encodeURIComponent(`${byteOff}:120`)}&limit=36`);
-    assert.equal(fromCompound.cursor, `${byteOff}:0`);
-    assert.deepEqual(plain(fromCompound.blocks), plain(pages[1].blocks), "复合游标 ?after=<off>:120 必须按 <off> 续读并与 <off>:0 等价");
+    const fromCompound = await getPage(`/api/native/session/${sid}?after=${encodeURIComponent(`${byteOff}:12`)}&limit=36`);
+    assert.equal(fromCompound.cursor, `${byteOff}:12`);
+    const fromZeroTail = allPersisted.slice(p0.blocks.length + 12);
+    assert.deepEqual(
+      plain(fromCompound.blocks.filter((b) => !String(b.msgId || "").startsWith("live:")).slice(0, 12)),
+      plain(fromZeroTail.slice(0, 12)),
+      "复合游标 ?after=<off>:12 必须精确对齐从 <off> 起第 12 块开始续读",
+    );
+    const oobRq = makeMockReq("GET", `/api/native/session/${sid}?after=${encodeURIComponent(`${byteOff}:9999`)}&limit=36`);
+    const oobRs = makeMockRes();
+    await routeNative(oobRq, oobRs, new URL(`http://127.0.0.1/api/native/session/${sid}?after=${encodeURIComponent(`${byteOff}:9999`)}&limit=36`), `/api/native/session/${sid}`);
+    assert.equal(oobRs.statusCode, 409, "越界复合游标 ?after=<off>:9999 必须拒绝 409 而非静默倒退回 :0");
   } finally {
     if (run.pendTimer) clearTimeout(run.pendTimer);
     RUNS.delete(run.id);
@@ -1761,5 +1770,315 @@ test("Audit4 P2-2: buildNativeSessionPage 回溯到 user 后仅调用一次 toBl
   const anonBlocks = page.blocks.filter((b) => /^o\d+:/.test(b.blockId));
   for (const b of anonBlocks) {
     assert.ok(b.blockId.startsWith(`o${cursorByte}:`), `blockId(${b.blockId}) 必须对齐最终 pageCursor(${cursorByte})`);
+  }
+});
+
+test("H2: 81 组工具重型首轮 + 19 轮后续问答：尾页锚点与反向复合游标拼接后与完整排版逐块一致", async () => {
+  const sid = "native-h2-heavy-tool-reverse-cursor";
+  const projDir = path.join(PATHS.projects, "h2-reverse-test");
+  fs.mkdirSync(projDir, { recursive: true });
+  const file = path.join(projDir, `${sid}.jsonl`);
+
+  const u0 = "10000000-0000-4000-8000-000000000000";
+  const a0Text = "10000000-0000-4000-8000-000000000001";
+  const rows = [
+    { type: "user", sessionId: sid, uuid: u0, cwd: "/ws", message: { role: "user", content: "第一轮重工具提问" } },
+  ];
+  for (let i = 0; i < 81; i++) {
+    const tid = `h2_tool_${i}`;
+    rows.push({ type: "assistant", sessionId: sid, uuid: `10000000-0000-4000-8000-${String(100 + i * 2).padStart(12, "0")}`, message: { role: "assistant", content: [{ type: "tool_use", id: tid, name: "Bash", input: { command: `cmd ${i}` } }] } });
+    rows.push({ type: "user", sessionId: sid, uuid: `10000000-0000-4000-8000-${String(101 + i * 2).padStart(12, "0")}`, message: { role: "user", content: [{ type: "tool_result", tool_use_id: tid, content: `out_${i}` }] } });
+  }
+  rows.push({ type: "assistant", sessionId: sid, uuid: a0Text, message: { role: "assistant", content: [{ type: "text", text: "第一轮最终完整正文 H2_FINAL_TEXT" }] } });
+
+  let lastAsstUuid = "";
+  for (let t = 1; t <= 19; t++) {
+    const uId = `20000000-0000-4000-8000-${String(t * 2).padStart(12, "0")}`;
+    const aId = `20000000-0000-4000-8000-${String(t * 2 + 1).padStart(12, "0")}`;
+    lastAsstUuid = aId;
+    const qText = t === 5 ? "# 带标题和列表的提问\n\n- 项一\n- 项二\n- 项三" : `后续提问 ${t}`;
+    rows.push({ type: "user", sessionId: sid, uuid: uId, cwd: "/ws", message: { role: "user", content: qText } });
+    rows.push({ type: "assistant", sessionId: sid, uuid: aId, message: { role: "assistant", content: [{ type: "text", text: `后续回答 ${t}` }] } });
+  }
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+
+  const getPage = async (urlPath) => {
+    const rq = makeMockReq("GET", urlPath);
+    const rs = makeMockRes();
+    await routeNative(rq, rs, new URL("http://127.0.0.1" + urlPath), `/api/native/session/${sid}`);
+    assert.equal(rs.statusCode, 200);
+    return rs.json();
+  };
+
+  try {
+    // 完整排版基线
+    const fullItems = rows.flatMap((r) => transcriptItems(r));
+    const mod = loadUiBlocksSandbox(UI_BLOCKS_SRC);
+    const fullBlocks = mod.itemsToBlocks(fullItems, { pageKey: "o0", mergeProse: true, cwd: "/ws" }).blocks;
+
+    // 锚点跳转最后一条助手回复（默认 limit=120）
+    const rawBuf = fs.readFileSync(file);
+    const lastOff = rawBuf.indexOf(Buffer.from(`"uuid":"${lastAsstUuid}"`, "utf8"));
+    const lineStart = rawBuf.lastIndexOf(0x0a, lastOff) + 1;
+    const anchorPage = await getPage(`/api/native/session/${sid}?anchor=${encodeURIComponent(lastAsstUuid)}&off=${lineStart}&limit=120`);
+    assert.equal(anchorPage.anchored, true);
+    assert.equal(anchorPage.hasMore, true, "超过 120 块时锚点页应有前置旧页");
+
+    // 按返回的复合游标持续向旧翻页直到开头
+    const pages = [anchorPage];
+    let cur = anchorPage.cursor;
+    let hasMore = anchorPage.hasMore;
+    for (let step = 0; step < 10 && hasMore; step++) {
+      const older = await getPage(`/api/native/session/${sid}?before=${encodeURIComponent(cur)}&limit=120`);
+      pages.unshift(older);
+      cur = older.cursor;
+      hasMore = older.hasMore;
+    }
+    assert.equal(hasMore, false, "反翻应完整到达文件开头");
+
+    const stitched = pages.flatMap((p) => p.blocks);
+    assert.equal(stitched.length, fullBlocks.length, `拼接块数(${stitched.length}) 必须与完整排版(${fullBlocks.length}) 一致`);
+    assert.ok(stitched.some((b) => String(b.text || "").includes("H2_FINAL_TEXT")), "第一轮最终正文绝不能在反向翻页中丢失");
+    const firstToolGroup = stitched.find((b) => b.type === "tool_group" && b.msgId === `a:${a0Text}`);
+    assert.ok(firstToolGroup, `第一轮工具组必须归属正确 UUID a:${a0Text}（不得退化为合成 o0:m2）`);
+    assert.equal(firstToolGroup.items.length, 81, "第一轮工具组必须完整包含全部 81 条工具记录");
+
+    // 逐块核对 blockId、msgId、type、text 与 footer 顺序
+    for (let i = 0; i < fullBlocks.length; i++) {
+      assert.equal(stitched[i].blockId, fullBlocks[i].blockId, `第 ${i} 块 blockId 不一致`);
+      assert.equal(stitched[i].msgId, fullBlocks[i].msgId, `第 ${i} 块 msgId 不一致`);
+      assert.equal(stitched[i].type, fullBlocks[i].type, `第 ${i} 块 type 不一致`);
+      assert.equal(stitched[i].text ?? "", fullBlocks[i].text ?? "", `第 ${i} 块正文不一致`);
+    }
+  } finally {
+    fs.rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
+test("M-05: 单轮超 300 块的长助手回复：anchor 严格守住 limit=120 并通过复合 nextCursor 完整续翻", async () => {
+  const sid = "native-m05-giant-turn-budget";
+  const projDir = path.join(PATHS.projects, "m05-giant-test");
+  fs.mkdirSync(projDir, { recursive: true });
+  const file = path.join(projDir, `${sid}.jsonl`);
+
+  const u0 = "30000000-0000-4000-8000-000000000000";
+  const a0 = "30000000-0000-4000-8000-000000000001";
+  const giantMd = Array.from({ length: 150 }, (_, i) => `长轮次段落 ${i}\n\n\`\`\`js\nconst item_${i} = ${i};\n\`\`\``).join("\n\n");
+  const rows = [
+    { type: "user", sessionId: sid, uuid: u0, cwd: "/ws", message: { role: "user", content: "生成 150 段代码" } },
+    { type: "assistant", sessionId: sid, uuid: a0, message: { role: "assistant", content: [{ type: "text", text: giantMd }] } },
+  ];
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+
+  const getPage = async (urlPath) => {
+    const rq = makeMockReq("GET", urlPath);
+    const rs = makeMockRes();
+    await routeNative(rq, rs, new URL("http://127.0.0.1" + urlPath), `/api/native/session/${sid}`);
+    assert.equal(rs.statusCode, 200);
+    return rs.json();
+  };
+
+  try {
+    const fullItems = rows.flatMap((r) => transcriptItems(r));
+    const mod = loadUiBlocksSandbox(UI_BLOCKS_SRC);
+    const fullBlocks = mod.itemsToBlocks(fullItems, { pageKey: "o0", mergeProse: true, cwd: "/ws" }).blocks;
+    assert.ok(fullBlocks.length > 300, `前置条件：完整块数(${fullBlocks.length}) 应超过 300`);
+
+    const rawBuf = fs.readFileSync(file);
+    const aOff = rawBuf.lastIndexOf(0x0a, rawBuf.indexOf(Buffer.from(a0, "utf8"))) + 1;
+    const first = await getPage(`/api/native/session/${sid}?anchor=${encodeURIComponent(a0)}&off=${aOff}&limit=120`);
+    assert.equal(first.anchored, true);
+    assert.ok(first.blocks.length <= 120, `anchor 页绝不能突破 limit=120，实际 ${first.blocks.length}`);
+    assert.equal(first.hasMoreNewer, true, "长轮次超预算切片后必须返回 hasMoreNewer=true");
+    assert.match(first.nextCursor, /^\d+:\d+$/, `nextCursor 必须带块内索引复合游标: ${first.nextCursor}`);
+
+    // 沿 nextCursor 持续向新翻页，并校验总块与完整排版一致（零丢失、零重复）
+    const collected = [...first.blocks];
+    let afterCur = first.nextCursor;
+    let moreNewer = first.hasMoreNewer;
+    for (let step = 0; step < 10 && moreNewer; step++) {
+      const next = await getPage(`/api/native/session/${sid}?after=${encodeURIComponent(afterCur)}&limit=120`);
+      assert.ok(next.blocks.length > 0 && next.blocks.length <= 120, `第 ${step + 1} 次续页块数应在 1..120，实际 ${next.blocks.length}`);
+      collected.push(...next.blocks);
+      afterCur = next.nextCursor;
+      moreNewer = next.hasMoreNewer;
+    }
+    assert.equal(moreNewer, false, "续翻应完整到达轮次末尾");
+    const firstIdxInFull = fullBlocks.findIndex((b) => b.blockId === collected[0].blockId);
+    assert.ok(firstIdxInFull >= 0, "首块必须对齐完整排版");
+    const expectedTail = fullBlocks.slice(firstIdxInFull);
+    assert.equal(collected.length, expectedTail.length, "复合 nextCursor 续翻后块总数必须严格一致（无丢无重）");
+    for (let i = 0; i < expectedTail.length; i++) {
+      assert.equal(collected[i].blockId, expectedTail[i].blockId, `续翻第 ${i} 块 blockId 不一致`);
+    }
+    // 确认最终交付的代码块均已完成延迟高亮补色
+    const codeBlks = collected.filter((b) => b.type === "code");
+    assert.equal(codeBlks.length, 150, "应完整交付全部 150 个代码块");
+    assert.ok(codeBlks.every((b) => Array.isArray(b.tokens) && b.tokens.length > 0), "每个交付代码块都应完成高亮补色");
+  } finally {
+    fs.rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
+test("R2-H04: 65 轮普通问答与混合长代码轮次：anchor -> ?after= 复合游标连续续翻零倒退零重复，越界游标拒返 409", async () => {
+  const projDir = path.join(PATHS.projects, "r2-h04-forward-compound");
+  fs.mkdirSync(projDir, { recursive: true });
+  const mod = loadUiBlocksSandbox(UI_BLOCKS_SRC);
+
+  const runScenario = async (sid, rows, anchorUuid, limit = 120) => {
+    const file = path.join(projDir, `${sid}.jsonl`);
+    fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+    const fullItems = rows.flatMap((r) => transcriptItems(r));
+    const fullBlocks = mod.itemsToBlocks(fullItems, { pageKey: "o0", mergeProse: true, cwd: "/ws" }).blocks;
+
+    const getPage = async (urlPath, expectStatus = 200) => {
+      const rq = makeMockReq("GET", urlPath);
+      const rs = makeMockRes();
+      await routeNative(rq, rs, new URL("http://127.0.0.1" + urlPath), `/api/native/session/${sid}`);
+      assert.equal(rs.statusCode, expectStatus, `${urlPath} 期望 HTTP ${expectStatus}，实际 ${rs.statusCode}`);
+      return rs.json();
+    };
+
+    const rawBuf = fs.readFileSync(file);
+    const off = rawBuf.lastIndexOf(0x0a, rawBuf.indexOf(Buffer.from(`"uuid":"${anchorUuid}"`, "utf8"))) + 1;
+    const first = await getPage(`/api/native/session/${sid}?anchor=${encodeURIComponent(anchorUuid)}&off=${off}&limit=${limit}`);
+    assert.equal(first.anchored, true);
+    assert.equal(first.hasMoreNewer, true, `${sid}: 中间锚点应存在后续新页`);
+
+    const collected = [...first.blocks];
+    const seenIds = new Set(first.blocks.map((b) => b.blockId));
+    let cur = first.nextCursor;
+    let moreNewer = first.hasMoreNewer;
+    for (let step = 0; step < 30 && moreNewer; step++) {
+      const next = await getPage(`/api/native/session/${sid}?after=${encodeURIComponent(cur)}&limit=${limit}`);
+      assert.notEqual(next.cursor, "0:0", `${sid}: 第 ${step + 1} 步 ?after=${cur} 绝不得回退到 0:0`);
+      for (const b of next.blocks) {
+        assert.equal(seenIds.has(b.blockId), false, `${sid}: 续页出现重复 blockId=${b.blockId} (after=${cur})`);
+        seenIds.add(b.blockId);
+      }
+      collected.push(...next.blocks);
+      cur = next.nextCursor;
+      moreNewer = next.hasMoreNewer;
+    }
+    assert.equal(moreNewer, false, `${sid}: 应完整续翻至文件末尾`);
+
+    const startIdx = fullBlocks.findIndex((b) => b.blockId === collected[0].blockId);
+    assert.ok(startIdx >= 0, `${sid}: 首块应能对齐完整排版`);
+    const expectedTail = fullBlocks.slice(startIdx);
+    assert.equal(collected.length, expectedTail.length, `${sid}: 续翻拼接块数(${collected.length})必须等于完整后缀(${expectedTail.length})`);
+    for (let i = 0; i < expectedTail.length; i++) {
+      assert.equal(collected[i].blockId, expectedTail[i].blockId, `${sid}: 第 ${i} 块 blockId 乱序或错位`);
+      assert.equal(collected[i].msgId, expectedTail[i].msgId, `${sid}: 第 ${i} 块 msgId 错位`);
+      assert.equal(collected[i].text ?? "", expectedTail[i].text ?? "", `${sid}: 第 ${i} 块正文错位`);
+    }
+
+    // 越界复合游标绝不能静默归零返回第 0 块，必须明确拒绝 409 cursor_out_of_range
+    const bad = await getPage(`/api/native/session/${sid}?after=${encodeURIComponent("0:99999")}&limit=${limit}`, 409);
+    assert.equal(bad.error, "cursor_out_of_range", `${sid}: 越界复合游标必须返回 cursor_out_of_range`);
+  };
+
+  try {
+    // 场景 1：65 轮普通一问一答，锚定 A20，limit=120
+    const rows65 = [];
+    let a20Uuid = "";
+    for (let i = 0; i < 65; i++) {
+      const u = `40000000-0000-4000-8000-${String(i * 2).padStart(12, "0")}`;
+      const a = `40000000-0000-4000-8000-${String(i * 2 + 1).padStart(12, "0")}`;
+      if (i === 20) a20Uuid = a;
+      rows65.push({ type: "user", sessionId: "s65", uuid: u, cwd: "/ws", message: { role: "user", content: `Q${i}` } });
+      rows65.push({ type: "assistant", sessionId: "s65", uuid: a, message: { role: "assistant", content: [{ type: "text", text: `A${i}` }] } });
+    }
+    await runScenario("native-r2-h04-65turns", rows65, a20Uuid, 120);
+
+    // 场景 2：20 轮普通问答 + 一轮含 100 个代码块的长回复 + 10 轮尾随问答
+    const rowsMix = [];
+    let anchorMix = "";
+    for (let i = 0; i < 20; i++) {
+      const u = `50000000-0000-4000-8000-${String(i * 2).padStart(12, "0")}`;
+      const a = `50000000-0000-4000-8000-${String(i * 2 + 1).padStart(12, "0")}`;
+      if (i === 18) anchorMix = a;
+      rowsMix.push({ type: "user", sessionId: "smix", uuid: u, cwd: "/ws", message: { role: "user", content: `MQ${i}` } });
+      rowsMix.push({ type: "assistant", sessionId: "smix", uuid: a, message: { role: "assistant", content: [{ type: "text", text: `MA${i}` }] } });
+    }
+    const bigCodeMd = Array.from({ length: 100 }, (_, i) => `代码段 ${i}\n\n\`\`\`js\nconst c_${i} = ${i};\n\`\`\``).join("\n\n");
+    rowsMix.push(
+      { type: "user", sessionId: "smix", uuid: "50000000-0000-4000-8000-000000001000", cwd: "/ws", message: { role: "user", content: "BIG_CODE_Q" } },
+      { type: "assistant", sessionId: "smix", uuid: "50000000-0000-4000-8000-000000001001", message: { role: "assistant", content: [{ type: "text", text: bigCodeMd }] } },
+    );
+    for (let i = 0; i < 10; i++) {
+      rowsMix.push(
+        { type: "user", sessionId: "smix", uuid: `50000000-0000-4000-8000-${String(2000 + i * 2).padStart(12, "0")}`, cwd: "/ws", message: { role: "user", content: `TAIL_Q${i}` } },
+        { type: "assistant", sessionId: "smix", uuid: `50000000-0000-4000-8000-${String(2001 + i * 2).padStart(12, "0")}`, message: { role: "assistant", content: [{ type: "text", text: `TAIL_A${i}` }] } },
+      );
+    }
+    await runScenario("native-r2-h04-mixed-code", rowsMix, anchorMix, 120);
+  } finally {
+    fs.rmSync(projDir, { recursive: true, force: true });
+  }
+});
+
+test("R3-H03 & R3-L03: 复合游标 ?after=byte:idx 必须读满整页预算（不退化成 8 块微页），且不可见孤立起点+tool_result 渲染独立成条", async () => {
+  const projDir = path.join(PATHS.projects, "r3-h03-compound-budget-and-orphan-tr");
+  fs.mkdirSync(projDir, { recursive: true });
+  try {
+    // 1) 构造第 1 轮含 63 个代码块（约 128 块）+ 后续 20 轮普通问答：
+    //    锚定第 1 轮首页返回 120 块并给出 nextCursor=0:120，随后 ?after=0:120&limit=120 必须尽量读满 120 块，绝不能退化成仅 8 块的微页
+    const sid = "native-r3-h03-micropage";
+    const file = path.join(projDir, `${sid}.jsonl`);
+    const u0 = "60000000-0000-4000-8000-000000000001";
+    const a0 = "60000000-0000-4000-8000-000000000002";
+    const bigTurn = Array.from({ length: 63 }, (_, i) => `段落 ${i}\n\n\`\`\`js\nconst v_${i} = ${i};\n\`\`\``).join("\n\n");
+    const rows = [
+      { type: "user", sessionId: sid, uuid: u0, cwd: "/ws", message: { role: "user", content: "BIG_Q" } },
+      { type: "assistant", sessionId: sid, uuid: a0, message: { role: "assistant", content: [{ type: "text", text: bigTurn }] } },
+    ];
+    for (let i = 0; i < 20; i++) {
+      rows.push(
+        { type: "user", sessionId: sid, uuid: `60000000-0000-4000-8000-${String(100 + i * 2).padStart(12, "0")}`, cwd: "/ws", message: { role: "user", content: `FOLLOW_Q_${i}` } },
+        { type: "assistant", sessionId: sid, uuid: `60000000-0000-4000-8000-${String(101 + i * 2).padStart(12, "0")}`, message: { role: "assistant", content: [{ type: "text", text: `FOLLOW_A_${i}` }] } },
+      );
+    }
+    fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+
+    const getPage = async (urlPath) => {
+      const rq = makeMockReq("GET", urlPath);
+      const rs = makeMockRes();
+      await routeNative(rq, rs, new URL("http://127.0.0.1" + urlPath), `/api/native/session/${sid}`);
+      assert.equal(rs.statusCode, 200, `${urlPath} 期望 200 实际 ${rs.statusCode}`);
+      return rs.json();
+    };
+
+    const p0 = await getPage(`/api/native/session/${sid}?anchor=${encodeURIComponent(u0)}&off=0&limit=120`);
+    assert.equal(p0.blocks.length, 120);
+    assert.equal(p0.hasMoreNewer, true);
+    assert.equal(p0.nextCursor, "0:120");
+
+    const p1 = await getPage(`/api/native/session/${sid}?after=${encodeURIComponent(p0.nextCursor)}&limit=120`);
+    assert.ok(p1.blocks.length >= 100, `R3-H03: ?after=0:120&limit=120 应填满后续轮次预算（>=100 块），实际仅 ${p1.blocks.length} 块`);
+    assert.ok(p1.blocks.some((b) => String(b.text || "").includes("FOLLOW_A_10")), "续页应连续携带后续多轮问答");
+
+    // 2) R3-L03 盲区补测：真实 deleteMessage 产生不可见孤立起点 + tool_result + 助手正文渲染链路（buildNativeSessionPage 与 routeNative）
+    const sid2 = "native-r3-l03-inv-tr-orphan";
+    const file2 = path.join(projDir, `${sid2}.jsonl`);
+    const q2DelUuid = "70000000-0000-4000-8000-000000000009";
+    const rows2 = [
+      { type: "user", sessionId: sid2, uuid: "70000000-0000-4000-8000-000000000001", cwd: "/ws", message: { role: "user", content: "Q1" } },
+      { type: "assistant", sessionId: sid2, uuid: "70000000-0000-4000-8000-000000000002", message: { role: "assistant", content: [{ type: "text", text: "FIRST_REPLY" }] } },
+      { type: "user", sessionId: sid2, uuid: q2DelUuid, cwd: "/ws", message: { role: "user", content: "Q2_TO_DELETE" } },
+      { type: "progress", sessionId: sid2, uuid: "70000000-0000-4000-8000-000000000003", data: { k: "orphan-inv" } },
+      { type: "user", sessionId: sid2, uuid: "70000000-0000-4000-8000-000000000004", cwd: "/ws", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu_l03", content: "ok" }] } },
+      { type: "assistant", sessionId: sid2, uuid: "70000000-0000-4000-8000-000000000005", message: { role: "assistant", content: [{ type: "text", text: "SECOND_ORPHAN_REPLY" }] } },
+    ];
+    fs.writeFileSync(file2, rows2.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+    const del2 = deleteMessage(sid2, "Q2_TO_DELETE", 0, "user", q2DelUuid);
+    assert.equal(del2.ok, true, JSON.stringify(del2));
+    const page2 = await buildNativeSessionPage(file2, {
+      id: sid2, title: "orphan-tr", cwd: "/ws", blockBudget: 120, mergeProse: true,
+    });
+    const r1 = page2.blocks.find((b) => String(b.text || "").includes("FIRST_REPLY"));
+    const r2 = page2.blocks.find((b) => String(b.text || "").includes("SECOND_ORPHAN_REPLY"));
+    assert.ok(r1 && r2 && r1.msgId !== r2.msgId, "R3-L03: buildNativeSessionPage 遇到不可见孤立起点+tool_result 必须切分两条助手消息");
+  } finally {
+    fs.rmSync(projDir, { recursive: true, force: true });
   }
 });

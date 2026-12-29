@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiColorTokens;
 
 /**
  * 护栏 2：单块防爆舱固定外框（BlockShellFrame）。
@@ -174,12 +175,12 @@ public final class BlockShellFrame extends FrameLayout {
         addView(fallbackBox, flp);
 
         devBadgeView = new TextView(ctx);
-        devBadgeView.setTextColor(Color.WHITE);
+        devBadgeView.setTextColor(UiColorTokens.DEV_BADGE_FG);
         devBadgeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(11f));
         devBadgeView.setTypeface(theme.uiBoldTypeface);
         devBadgeView.setPadding(theme.dp(8), theme.dp(2), theme.dp(8), theme.dp(2));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setColor(Color.parseColor("#C62828"));
+        badgeBg.setColor(UiColorTokens.DEV_BADGE_BG);
         badgeBg.setCornerRadius(theme.dpF(6));
         devBadgeView.setBackground(badgeBg);
         devBadgeView.setVisibility(View.GONE);

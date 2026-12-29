@@ -154,4 +154,19 @@ public final class WorkspaceGeometry {
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(value, max));
     }
+
+    /** 浮层抽屉跟手横滑阶段的面板水平位移（LTR 左出右入，RTL 自动镜像）。 */
+    public static float swipeTranslationX(boolean opening, float progressPx, int drawerWidthPx, boolean rtl) {
+        float w = Math.max(1f, drawerWidthPx);
+        float p = Math.max(0f, Math.min(w, progressPx));
+        float offset = opening ? (w - p) : p;
+        return (rtl ? 1f : -1f) * offset;
+    }
+
+    /** 浮层抽屉跟手横滑阶段的遮罩透明度（展开 0→1，收回 1→0）。 */
+    public static float swipeScrimAlpha(boolean opening, float progressPx, int drawerWidthPx) {
+        float w = Math.max(1f, drawerWidthPx);
+        float frac = Math.max(0f, Math.min(1f, progressPx / w));
+        return opening ? frac : (1f - frac);
+    }
 }

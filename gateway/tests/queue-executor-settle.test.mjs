@@ -11,7 +11,9 @@ import {
   END_HOOKS,
   QUEUE,
   abortRun,
+  bindQueueRunPort,
   endRun,
+  enqueue,
   registerRunSlot,
 } from "../gw/queue.mjs";
 import { RUNS } from "../gw/runs.mjs";
@@ -199,7 +201,7 @@ test("R-57.3: createTurnUsageSettler 先置 _usageSettled 闩再 await，brain �
 
 test("R-57.4: settleAcpTurn 严守 封签 → 清标记 → 窗口学习 → endRun → 最后开 idle 门 顺序，OpenAI 不套 agy 窗口", async () => {
   const trace = [];
-  const run = { id: "r57-order", sessionId: "sid-r57-order", cwd: "/tmp", ended: false, aborted: false, intrPending: true, auto: null, sched: null };
+  const run = { id: "r57-order", sessionId: "sid-r57-order", cwd: "/tmp", ended: false, aborted: false, intrPending: true, auto: null };
   let endPayload = null;
   await settleAcpTurn({
     run,
@@ -368,5 +370,148 @@ test("R-57.6: 队列独占终态只结一次，且 hold:false 退休不挂起同
     QUEUE.length = 0;
     const idx = END_HOOKS.indexOf(hook);
     if (idx >= 0) END_HOOKS.splice(idx, 1);
+  }
+});
+
+test("settleAcpTurn 在 Codex 原生自动压缩接管时跳过 /compact 与 idleArm，未发消息/异常不误记提问，且二次 promote 插话失败不丢消息", async () => {
+  // 1) Codex 原生自动压缩接管：无论上下文低于阈值、超阈值还是 sawCompacted，均不得触发网关 /compact 入队或 idleArm
+  for (const [label, acpRes] of [
+    ["below-line", { ok: true, resultText: "done", usage: { context_tokens: 50000, context_window: 100000 } }],
+    ["above-line", { ok: true, resultText: "done", usage: { context_tokens: 90000, context_window: 100000 } }],
+    ["saw-compacted", { ok: true, resultText: "done", sawCompacted: true, usage: { context_tokens: 40000, context_window: 100000 } }],
+  ]) {
+    let idleArmed = 0;
+    let enqueued = 0;
+    const runC = { id: `r-codex-own-${label}`, sessionId: `sid-codex-${label}`, cwd: "/tmp", ended: false, aborted: false };
+    await settleAcpTurn({
+      run: runC,
+      item: { id: runC.id },
+      acpRes,
+      P: { id: "codex-chatgpt", group: "codex" },
+      model: "gpt-5.4",
+      effort: "",
+      cwd: "/tmp",
+      permMode: "default",
+      message: "hi",
+      isSlashCmd: false,
+      hasIntegNote: false,
+      tBoot: Date.now(),
+      hadAcpSid: true,
+      sfile: () => null,
+      settleTurnUsage: async () => {},
+      noteAcpInit: () => {},
+      emit: () => {},
+      autoTitle: () => {},
+      port: {
+        runTag: () => `[r-codex-${label}]`,
+        clearInterrupted: () => {},
+        endRun: (r) => { r.ended = true; },
+        idleArm: () => { idleArmed++; },
+        enqueue: () => { enqueued++; },
+      },
+      deps: {
+        settlePathNote: () => {},
+        sealSessionAsync: async () => {},
+        currentModelInfo: () => ({ context_window: 100000 }),
+        feedAcpWindow: () => {},
+        releaseAcpIdleGate: () => {},
+        acpAutoCompactLine: () => 80000,
+        settings: { permissionMode: "default" },
+      },
+    });
+    assert.equal(enqueued, 0, `Codex(${label}) 绝不可触发网关 /compact 入队`);
+    assert.equal(idleArmed, 0, `Codex(${label}) 绝不可重复调用 idleArm`);
+  }
+
+  // 1b) runTurn 抛异常返回 null resObj 或 promptSent=false 且零消耗时，不误记提问
+  const { createTurnUsageSettler } = await import("../gw/run-settle.mjs");
+  let usageAddCalls = 0;
+  let rpcFallbackCalls = 0;
+  for (const nullOrUnsent of [null, { ok: false, promptSent: false, usage: null, toolCount: 0 }]) {
+    const settle = createTurnUsageSettler({
+      run: { id: "r-unsent", sessionId: "sid-unsent", auto: false },
+      P: { id: "antigravity" },
+      model: "claude-sonnet-4-6",
+      message: "hello",
+      deps: {
+        hasBrainFn: () => false,
+        usageAddFn: () => { usageAddCalls++; },
+        recordRpcFn: () => { rpcFallbackCalls++; },
+        usageIsPromptFn: () => true,
+      },
+    });
+    const wrote = await settle(nullOrUnsent);
+    assert.equal(wrote, false);
+  }
+  assert.equal(usageAddCalls, 0);
+  assert.equal(rpcFallbackCalls, 0);
+
+  // 2) 进行中回合插话异步失败时，若原回合已 laneHeld/aborted，回队项必须置 held=true 且不触发 pump 复活；
+  //    随后用户在下一轮通过 /api/queue/promote 二次插话并再次异步失败时，消息仍必须安全回队绝不丢失
+  let pumpStarts = 0;
+  bindQueueRunPort({
+    startRun: () => { pumpStarts++; return Promise.resolve(); },
+  });
+  let rejectSteer1;
+  const steerPromise1 = new Promise((_, rej) => { rejectSteer1 = rej; });
+  const { buildQueuedItem, pickProviderIntent, resolveExecIntent } = await import("../gw/run-intent.mjs");
+  const { projectDefaultsForItem } = await import("../gw/sessmodel.mjs");
+  const { routeQueue } = await import("../gw/queue.mjs");
+  const { Readable } = await import("node:stream");
+  const sid = "sid-inject-fail-hold";
+  const sampleItem = buildQueuedItem({ message: "follow-up steer", sessionId: sid, cwd: process.env.CCAPP_WORKSPACE }, { id: "probe-1", at: Date.now(), capStrList: (a) => a });
+  const execIntent = resolveExecIntent(sampleItem, pickProviderIntent(sampleItem, { sid0: sid, pdef0: projectDefaultsForItem(sampleItem, sid) }));
+  const busyRun = {
+    id: "r-busy-inject",
+    text: "turn-1",
+    sessionId: sid,
+    cwd: process.env.CCAPP_WORKSPACE,
+    exec: { provider: execIntent.P.id, model: execIntent.model, effort: execIntent.effort },
+    startedAt: Date.now(),
+    log: [],
+    inject: () => steerPromise1,
+  };
+  let busyRun2 = null;
+  registerRunSlot(busyRun, { id: busyRun.id, sessionId: sid, cwd: process.env.CCAPP_WORKSPACE });
+  try {
+    const injectedItem = enqueue({ message: "follow-up steer", sessionId: sid, cwd: process.env.CCAPP_WORKSPACE, mode: "inject" });
+    assert.equal(injectedItem.injected, true);
+    abortRun(busyRun, { hold: true, userStopped: true });
+    rejectSteer1(new Error("steer failed after abort"));
+    await new Promise((r) => setTimeout(r, 30));
+    const requeued = QUEUE.find((q) => q.id === injectedItem.id);
+    assert.ok(requeued, "失败插话应退回队列供用户手动恢复");
+    assert.equal(requeued.held, true, "原回合已中止/挂起车道时，退回项必须标记 held=true");
+    assert.equal(pumpStarts, 0, "held 回队项绝不得触发 pump 自动复活已停会话");
+
+    // 第二轮进行中：promote 该项二次插话并再次异步失败，消息绝不能永久消失
+    endRun(busyRun, { durationMs: 0 });
+    let rejectSteer2;
+    const steerPromise2 = new Promise((_, rej) => { rejectSteer2 = rej; });
+    busyRun2 = {
+      id: "r-busy-inject-2",
+      text: "turn-2",
+      sessionId: sid,
+      cwd: process.env.CCAPP_WORKSPACE,
+      exec: { provider: execIntent.P.id, model: execIntent.model, effort: execIntent.effort },
+      startedAt: Date.now(),
+      log: [],
+      inject: () => steerPromise2,
+    };
+    registerRunSlot(busyRun2, { id: busyRun2.id, sessionId: sid, cwd: process.env.CCAPP_WORKSPACE });
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ id: injectedItem.id }))]), { method: "POST" });
+    let promoCode = 0;
+    const res = { writeHead(c) { promoCode = c; }, end() {} };
+    await routeQueue(req, res, new URL("http://127.0.0.1/api/queue/promote"), "/api/queue/promote");
+    assert.equal(promoCode, 200);
+    assert.equal(QUEUE.some((q) => q.id === injectedItem.id), false, "promote 发起二次插话时应暂时移出 QUEUE");
+    rejectSteer2(new Error("second steer failed"));
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(QUEUE.some((q) => q.id === injectedItem.id), "二次 promote 异步插话失败后消息必须安全回队，绝不可丢失");
+  } finally {
+    if (!busyRun.ended) endRun(busyRun, { durationMs: 0 });
+    if (busyRun2 && !busyRun2.ended) endRun(busyRun2, { durationMs: 0 });
+    QUEUE.length = 0;
+    bindQueueRunPort(null);
   }
 });

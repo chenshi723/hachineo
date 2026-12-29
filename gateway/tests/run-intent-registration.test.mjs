@@ -171,7 +171,7 @@ test("R-55.4: startRun 首次 await 前唯一同步占槽（含并发上限与�
   }
 });
 
-test("R-55.5: 登记前抛错仍触发定时任务 END_HOOKS、发布状态并唤醒 pump 启动下一条", async () => {
+test("R-55.5: 登记前抛错仍触发 END_HOOKS、发布状态并唤醒 pump 启动下一条", async () => {
   const hookCalls = [];
   const hook = (run, fields) => {
     if (run?.id === "r55-bad") hookCalls.push({ run, fields });
@@ -187,7 +187,7 @@ test("R-55.5: 登记前抛错仍触发定时任务 END_HOOKS、发布状态并�
       sessionId: null,
       follow: null,
       at: Date.now(),
-      sched: { taskId: "t-r55", key: "k-r55" },
+      unattended: true,
     };
     Object.defineProperty(badItem, "provider", {
       enumerable: true,
@@ -219,7 +219,7 @@ test("R-55.5: 登记前抛错仍触发定时任务 END_HOOKS、发布状态并�
       if (hookCalls.length > 0 && events.some((e) => e.type === "run_end" && e.runId === "r55-next")) break;
     }
 
-    assert.equal(hookCalls.length, 1, "登记前失败必须通知定时任务 END_HOOKS");
+    assert.equal(hookCalls.length, 1, "登记前失败必须通知 END_HOOKS");
     assert.equal(hookCalls[0].fields.failed, true);
     assert.match(hookCalls[0].fields.finalText, /synthetic pre-registration failure/);
     assert.equal(RUNS.has("r55-bad"), false);

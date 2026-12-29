@@ -32,9 +32,9 @@ public final class ThemePrefs {
     public static final int MAX_DRAWER_W_DP = 560;
 
     public static final String SKIN_SHISE = "shise";
-    public static final String SKIN_NATIVE = "native";
     public static final String SKIN_QIUSUO = "qiusuo";
     public static final String SKIN_ZHUYUE = "zhuyue";
+    public static final String SKIN_SUJIAN = "sujian";
 
     public final String skin;
     public final String mode;
@@ -61,10 +61,8 @@ public final class ThemePrefs {
     public static String migrateLegacyPreset(String legacy) {
         if (legacy == null) return SKIN_SHISE;
         return switch (legacy) {
-            case "PAPER" -> SKIN_NATIVE;
-            case "MONET" -> SKIN_SHISE;
             case "MINIMAL" -> SKIN_QIUSUO;
-            case SKIN_SHISE, SKIN_NATIVE, SKIN_QIUSUO, SKIN_ZHUYUE -> legacy;
+            case SKIN_SHISE, SKIN_QIUSUO, SKIN_ZHUYUE, SKIN_SUJIAN -> legacy;
             default -> SKIN_SHISE;
         };
     }
@@ -103,13 +101,13 @@ public final class ThemePrefs {
         return new ThemePrefs(skin, mode, uifont, nextReadFont, fs, palLight, palDark);
     }
 
-    /** 将 (skin, mode) 编码为主力 theme.js 约定的 cc.theme 字符串（如 ss-auto / qs-dark / light）。 */
+    /** 将 (skin, mode) 编码为主力 theme.js 约定的 cc.theme 字符串（如 ss-auto / qs-dark / zy-light）。 */
     public String encodeWebThemePref() {
         String prefix = switch (skin) {
             case SKIN_QIUSUO -> "qs-";
             case SKIN_ZHUYUE -> "zy-";
-            case SKIN_SHISE -> "ss-";
-            default -> "";
+            case SKIN_SUJIAN -> "sj-";
+            default -> "ss-";
         };
         return prefix + mode;
     }
@@ -245,7 +243,7 @@ public final class ThemePrefs {
     public static String normalizeSkin(String raw) {
         if (raw == null) return SKIN_SHISE;
         return switch (raw) {
-            case SKIN_SHISE, SKIN_NATIVE, SKIN_QIUSUO, SKIN_ZHUYUE -> raw;
+            case SKIN_SHISE, SKIN_QIUSUO, SKIN_ZHUYUE, SKIN_SUJIAN -> raw;
             default -> migrateLegacyPreset(raw);
         };
     }

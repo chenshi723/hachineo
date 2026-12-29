@@ -16,6 +16,7 @@ import ha.chi.neo.ui.model.WorkIslandModels.StatusSummary;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.net.WorkIslandClient;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FlowRow;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
@@ -192,7 +193,7 @@ final class DeviceWorkIslandCard extends FrameLayout {
         masterBlock.headerRow().setTitle(NativeTheme.t("工作岛（实时状态）"));
         masterBlock.headerRow().setDescription(
             NativeTheme.t("在系统实时通知 / 灵动岛（Android 16+）或触摸穿透悬浮胶囊上实时展示工作进度与待确认项，任务完成后 8 秒自动收起。"));
-        retryBtn.setText(NativeTheme.t("重试"));
+        retryBtn.setText(UiCopy.retry());
         sysRow.setTitle(NativeTheme.t("系统实时通知 / 灵动岛（Android 16+）"));
         iconModeRow.setTitle(NativeTheme.t("灵动岛图标"));
         iconModeSeg.setOptions(
@@ -206,7 +207,7 @@ final class DeviceWorkIslandCard extends FrameLayout {
     }
 
     private void refreshErrBanner() {
-        errBanner.setBanner("warn", NativeTheme.t("读取失败") + (lastErrMsg.isEmpty() ? "" : "：" + lastErrMsg));
+        errBanner.setBanner("warn", UiCopy.readFailed() + (lastErrMsg.isEmpty() ? "" : "：" + lastErrMsg));
     }
 
     private void syncControlsEnabled() {
@@ -268,7 +269,7 @@ final class DeviceWorkIslandCard extends FrameLayout {
                 if (!r.ok()) {
                     if (lastGw != null) masterSw.setChecked(lastGw.wanted(), false);
                     syncControlsEnabled();
-                    cb.toast(visit, NativeTheme.f("保存失败：{0}", r.message().isEmpty() ? NativeTheme.t("保存失败") : r.message()));
+                    cb.toast(visit, UiCopy.saveFailed(r.message().isEmpty() ? UiCopy.saveFailed() : r.message()));
                 } else {
                     if (lastGw != null) {
                         lastGw = new GatewayIslandStatus(lastGw.supported(), lastGw.builtin(), checked, checked, lastGw.error());
@@ -302,7 +303,7 @@ final class DeviceWorkIslandCard extends FrameLayout {
                 if (!r.ok() || r.status() == null) {
                     if (lastGw != null && lastHost != null) render(lastGw, lastHost, hasErr);
                     else syncControlsEnabled();
-                    cb.toast(visit, NativeTheme.f("保存失败：{0}", r.error().isEmpty() ? NativeTheme.t("保存失败") : r.error()));
+                    cb.toast(visit, UiCopy.saveFailed(r.error().isEmpty() ? UiCopy.saveFailed() : r.error()));
                     if (cb.isVisible(visit)) loadStatus(visit);
                     return;
                 }
@@ -329,7 +330,7 @@ final class DeviceWorkIslandCard extends FrameLayout {
                 previewBusy = false;
                 syncControlsEnabled();
                 if (!r.ok()) {
-                    cb.toast(visit, NativeTheme.f("操作失败：{0}", r.error().isEmpty() ? "?" : r.error()));
+                    cb.toast(visit, UiCopy.opFailed(r.error().isEmpty() ? "?" : r.error()));
                     return;
                 }
                 if (r.status() != null) {
@@ -349,7 +350,7 @@ final class DeviceWorkIslandCard extends FrameLayout {
         cb.execActionIo(() -> {
             WorkIslandClient.OpResult r = call.get();
             if (!r.ok()) {
-                mainHandler.post(() -> cb.toast(visit, NativeTheme.f("操作失败：{0}", r.message().isEmpty() ? "?" : r.message())));
+                mainHandler.post(() -> cb.toast(visit, UiCopy.opFailed(r.message().isEmpty() ? "?" : r.message())));
             }
         });
     }

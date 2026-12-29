@@ -41,6 +41,7 @@ export function makeMockEnginePorts(overrides = {}) {
       setPoolPermMode: noop,
       getLiveAgentIds: () => [],
       getLiveAgentRecords: () => [],
+      readAgentSteps: async () => ({ items: [], more: false }),
       getPool: () => new Map(),
       evictSessionForLogout: async () => false,
       listPlugins: async () => ({ installed: [] }),

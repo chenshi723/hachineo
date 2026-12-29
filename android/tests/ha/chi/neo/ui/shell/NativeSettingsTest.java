@@ -12,17 +12,20 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Run against the Java runner's output plus android.jar; no Android runtime calls. */
 public final class NativeSettingsTest {
     public static void main(String[] args) throws Exception {
         initialCategoryResolution();
         drawerSettingsEntryBehavior();
+        accountMenuSyncOnLanguageChangeAndContract();
         diagnosticStageCatalogAndIsolation();
         coldStartWalRecoveryWithoutAutoBench();
         dialogAndSkinHeightInvariants();
@@ -80,7 +83,7 @@ public final class NativeSettingsTest {
     private static void drawerSettingsEntryBehavior() {
         List<String> expectedBaseLabels = List.of(
             "设置", "头像与昵称", "切换接口 / 账户", "用量", "更新",
-            "帮助", "更新日志", "到 GitHub 反馈", "交流群 · 讨论区"
+            "到 GitHub 反馈"
         );
         List<String> expectedBaseCalls = List.of(
             "openSettings::false:false",
@@ -88,10 +91,7 @@ public final class NativeSettingsTest {
             "openSettings:provider:false:false",
             "openCenter:usage:",
             "openSettings:update:false:false",
-            "openCenter:help:",
-            "openCenter:changelog:",
-            "openSettings:trouble:true:false",
-            "openCenter:help:community"
+            "openSettings:trouble:true:false"
         );
 
         // 1. (loginMode=false, loggedIn=null, updateCount=0), without chaos console
@@ -99,13 +99,13 @@ public final class NativeSettingsTest {
         NativeSettingsEntry e1 = new NativeSettingsEntry(r1, null);
         e1.updateAccountState(false, null, 0);
         List<Action> a1 = e1.actions();
-        check(a1.size() == 9, "base state without chaos console has 9 actions (got " + a1.size() + ")");
+        check(a1.size() == 6, "base state without chaos console has 6 actions (got " + a1.size() + ")");
         check(a1.stream().map(Action::label).toList().equals(expectedBaseLabels),
             "base state labels match exact order");
         check("".equals(a1.get(4).small()), "update badge empty when updateCount=0");
-        check(a1.get(5).separated() && !a1.get(5).danger(), "帮助 starts separated section");
+        check(a1.get(5).separated() && !a1.get(5).danger(), "到 GitHub 反馈 starts separated section");
         for (Action act : a1) act.open().run();
-        check(r1.calls.equals(expectedBaseCalls), "all 9 base actions invoke exact router calls: " + r1.calls);
+        check(r1.calls.equals(expectedBaseCalls), "all 6 base actions invoke exact router calls: " + r1.calls);
         e1.destroy();
         check(r1.calls.get(r1.calls.size() - 1).equals("closeSettings"), "destroy() routes to closeSettings()");
 
@@ -115,10 +115,10 @@ public final class NativeSettingsTest {
         NativeSettingsEntry e2 = new NativeSettingsEntry(r2, chaosClicks::incrementAndGet);
         e2.updateAccountState(true, true, 3);
         List<Action> a2 = e2.actions();
-        check(a2.size() == 11, "logged-in with chaos console has 11 actions (got " + a2.size() + ")");
+        check(a2.size() == 8, "logged-in with chaos console has 8 actions (got " + a2.size() + ")");
         check("有 3 项可更新".equals(a2.get(4).small()), "update badge shows 有 3 项可更新 (got " + a2.get(4).small() + ")");
-        Action logoutAct = a2.get(9);
-        Action chaosAct = a2.get(10);
+        Action logoutAct = a2.get(6);
+        Action chaosAct = a2.get(7);
         check("退出登录".equals(logoutAct.label()) && logoutAct.separated() && logoutAct.danger(),
             "logged-in state shows separated danger 退出登录 action");
         check("流畅度压测台".equals(chaosAct.label()) && chaosAct.separated() && !chaosAct.danger()
@@ -135,9 +135,9 @@ public final class NativeSettingsTest {
         NativeSettingsEntry e3 = new NativeSettingsEntry(r3, null);
         e3.updateAccountState(true, false, 0);
         List<Action> a3 = e3.actions();
-        check(a3.size() == 10, "logged-out without chaos console has 10 actions (got " + a3.size() + ")");
+        check(a3.size() == 7, "logged-out without chaos console has 7 actions (got " + a3.size() + ")");
         check("".equals(a3.get(4).small()), "logged-out updateCount=0 keeps empty badge");
-        Action loginAct = a3.get(9);
+        Action loginAct = a3.get(6);
         check("登录账户".equals(loginAct.label()) && "ic_swap".equals(loginAct.icon())
                 && loginAct.separated() && !loginAct.danger(),
             "logged-out state shows separated non-danger 登录账户 action");
@@ -152,11 +152,80 @@ public final class NativeSettingsTest {
         NativeSettingsEntry e4 = new NativeSettingsEntry(r4, chaosClicks4::incrementAndGet);
         e4.updateAccountState(true, null, -2);
         List<Action> a4 = e4.actions();
-        check(a4.size() == 10, "unknown login state omits login/logout and keeps chaos console (got " + a4.size() + ")");
+        check(a4.size() == 7, "unknown login state omits login/logout and keeps chaos console (got " + a4.size() + ")");
         check("".equals(a4.get(4).small()), "negative updateCount clamped to 0 (empty badge)");
-        check("流畅度压测台".equals(a4.get(9).label()), "10th action is 流畅度压测台 when loggedIn is null");
-        a4.get(9).open().run();
+        check("流畅度压测台".equals(a4.get(6).label()), "7th action is 流畅度压测台 when loggedIn is null");
+        a4.get(6).open().run();
         check(chaosClicks4.get() == 1 && r4.calls.isEmpty(), "invoking 流畅度压测台 fires only chaos callback");
+    }
+
+    private static void accountMenuSyncOnLanguageChangeAndContract() throws IOException {
+        // 1. NativeUiSyncHelper.onLanguageChanged() synchronously pushes cached account state before any async HTTP completes
+        RecordingRouter r = new RecordingRouter();
+        NativeSettingsEntry entry = new NativeSettingsEntry(r, () -> {});
+        AtomicReference<List<Action>> delivered = new AtomicReference<>(List.of());
+        AtomicInteger syncCalls = new AtomicInteger(0);
+        AtomicInteger asyncRefreshes = new AtomicInteger(0);
+        NativeUiSyncHelper sync = new NativeUiSyncHelper(new NativeUiSyncHelper.Listener() {
+            @Override public void onAccountMenuStateChanged(boolean loginMode, Boolean loggedIn, int updateCount) {
+                syncCalls.incrementAndGet();
+                entry.updateAccountState(loginMode, loggedIn, updateCount);
+                delivered.set(entry.actions());
+            }
+            @Override public void onLoggedOut() {}
+        }, asyncRefreshes::incrementAndGet);
+        sync.seedAccountStateForTest(true, true, 3);
+
+        // Simulate language switch while offline/gateway unreachable (async hook records scheduling but never calls back)
+        sync.onLanguageChanged();
+        check(syncCalls.get() == 1, "onLanguageChanged notifies listener synchronously before HTTP finishes");
+        check(asyncRefreshes.get() == 1, "onLanguageChanged still schedules background account refresh");
+        List<Action> snap = delivered.get();
+        check(snap.size() == 8 && "有 3 项可更新".equals(snap.get(4).small()) && "退出登录".equals(snap.get(6).label()),
+            "synchronous language-switch emission rebuilds actions + update badge from cached state");
+
+        // After destroy(), onLanguageChanged() must be a no-op
+        sync.destroy();
+        sync.onLanguageChanged();
+        check(syncCalls.get() == 1 && asyncRefreshes.get() == 1, "destroyed NativeUiSyncHelper ignores onLanguageChanged");
+
+        // 2. Contract guard: DrawerAccountPopover renders pre-localized Action.label verbatim (zero double-translation)
+        //    and NativeSurfaceCoordinator routes onLanguageChanged through uiSync.onLanguageChanged()
+        String root = System.getProperty("repo.root", ".");
+        String popoverSrc = Files.readString(
+            Path.of(root, "android", "java", "ha", "chi", "neo", "ui", "drawer", "DrawerAccountPopover.java"),
+            StandardCharsets.UTF_8);
+        check(!popoverSrc.contains("NativeTheme.t(action.label())"),
+            "DrawerAccountPopover must not double-translate pre-localized Action.label()");
+        String coordSrc = Files.readString(
+            Path.of(root, "android", "java", "ha", "chi", "neo", "ui", "shell", "NativeSurfaceCoordinator.java"),
+            StandardCharsets.UTF_8);
+        check(coordSrc.contains("uiSync.onLanguageChanged();"),
+            "NativeSurfaceCoordinator.onLanguageChanged must trigger synchronous uiSync.onLanguageChanged()");
+        String shellSrc = Files.readString(
+            Path.of(root, "android", "java", "ha", "chi", "neo", "ui", "shell", "NativeWorkspaceShell.java"),
+            StandardCharsets.UTF_8);
+        check(shellSrc.contains("surfaces.onLanguageChanged(null);"),
+            "NativeWorkspaceShell.onHostConfigChanged must route OS-locale auto changes through surfaces.onLanguageChanged(null)");
+        String drawerChromeSrc = Files.readString(
+            Path.of(root, "android", "java", "ha", "chi", "neo", "ui", "drawer", "DrawerChromeViews.java"),
+            StandardCharsets.UTF_8);
+        int applyIdx = drawerChromeSrc.indexOf("void applyTheme(");
+        check(applyIdx > 0 && drawerChromeSrc.substring(applyIdx).contains("NativeTheme.t(\"新对话\")")
+                && drawerChromeSrc.substring(applyIdx).contains("NativeTheme.t(\"清空回收站\")"),
+            "DrawerChromeViews.applyTheme refreshes localized drawer buttons on language switch");
+        String pillSrc = Files.readString(
+            Path.of(root, "android", "java", "ha", "chi", "neo", "ui", "composer", "ComposerPillBar.java"),
+            StandardCharsets.UTF_8);
+        int pillApplyIdx = pillSrc.indexOf("void applyTheme(");
+        check(pillApplyIdx > 0 && pillSrc.substring(pillApplyIdx).contains("inputEdit.setHint(NativeTheme.t(\"输入 / 调用技能和命令\"))"),
+            "ComposerPillBar.applyTheme refreshes localized composer hint on language switch");
+        String drawerViewSrc = Files.readString(
+            Path.of(root, "android", "java", "ha", "chi", "neo", "ui", "drawer", "SessionDrawerView.java"),
+            StandardCharsets.UTF_8);
+        int dvApplyIdx = drawerViewSrc.indexOf("public void applyTheme(");
+        check(dvApplyIdx > 0 && drawerViewSrc.substring(dvApplyIdx).contains("rebuildRows();"),
+            "SessionDrawerView.applyTheme rebuilds drawer rows when language changes");
     }
 
     private static void diagnosticStageCatalogAndIsolation() {
@@ -260,10 +329,9 @@ public final class NativeSettingsTest {
         check(GeneralDialogsHelper.shouldUseCompactChoiceDialog(5), "5-item choice picker uses compact dialog");
         check(!GeneralDialogsHelper.shouldUseCompactChoiceDialog(10), "10-item language picker keeps full dialog");
 
-        // 2) Switching across all 4 skins (including shise / softTonal) keeps identical vertical padding sum in SegmentedBar & NativeThemeSegHelper
-        String[] skins = { "shise", "native", "qiusuo", "zhuyue" };
+        // 2) Switching across all 4 skins (including shise / softTonal & sujian) keeps identical vertical padding sum in SegmentedBar & NativeThemeSegHelper
         int expectedNormalSum = -1, expectedCompactSum = -1, expectedThemeSheetSum = -1;
-        for (String skin : skins) {
+        for (String skin : ThemePalettes.WEB_SKINS) {
             SkinRules rules = ThemePalettes.forWebSkin(skin, "#6750A4", false, 1.0f, false).rules;
             int normalSum = SegmentTrackView.trackPadDp(rules, false) + SegmentTrackView.itemPadVDp(rules, false);
             int compactSum = SegmentTrackView.trackPadDp(rules, true) + SegmentTrackView.itemPadVDp(rules, true);

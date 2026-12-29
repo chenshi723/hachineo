@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -24,6 +23,7 @@ import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.settings.NativeSettingsOverlay;
 import ha.chi.neo.ui.settings.SettingsHost;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -34,27 +34,17 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
- * Coordinates the 100% native center-page host (all 9 center management pages)
+ * Coordinates the 100% native center-page host (all 5 center management pages)
  * and the 100% native 9-category settings overlay (zero WebView for A+B!).
  */
-public final class NativeSurfaceCoordinator {
+public final class NativeSurfaceCoordinator implements ShellLayoutHelper.SurfaceInsetsTarget {
     static final int REQ_SURFACE_FILE = 23;
     static final int REQ_PATH_SAVE_AS = 1802;
     private static final int REQ_SURFACE_FILE_SLOTS = 64;
 
     private record PendingFileReq(boolean fromSettings, long ownerGen, Consumer<Uri[]> callback) {}
 
-    interface ShellHooks {
-        void onCenterPageVisibilityChanged(boolean open);
-        void onOpenFilesAt(String path);
-        void onOpenFileSource(String path);
-        void onOpenTerminalAt(String cwd);
-        default void onOpenTerminalAt(String cwd, String login) { onOpenTerminalAt(cwd); }
-        void onOpenDrawerForPinEdit();
-        void onCloseOverlayDrawer();
-        void onHideKeyboard();
-        default void onEvictHiddenTerminal() {}
-    }
+    interface ShellHooks extends ShellSurfacePolicy.Hooks {}
 
     private final Activity act;
     private final FrameLayout settingsSlot;
@@ -98,11 +88,7 @@ public final class NativeSurfaceCoordinator {
     }
 
     public static boolean shouldRefreshAccountState(String apiPath) {
-        return apiPath != null && (apiPath.startsWith("/api/providers")
-            || apiPath.startsWith("/api/codex/provider")
-            || apiPath.startsWith("/api/login/")
-            || apiPath.startsWith("/api/settings")
-            || apiPath.startsWith("/api/app/upd_"));
+        return ShellSurfacePolicy.shouldRefreshAccountState(apiPath);
     }
 
     boolean isSettingsOpen() { return settingsOverlay.isOpen(); }
@@ -132,9 +118,7 @@ public final class NativeSurfaceCoordinator {
     }
 
     static boolean shouldEvictStandbyOnTrim(int level) {
-        return (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
-                && level < ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
-            || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND;
+        return ShellSurfacePolicy.shouldEvictStandbyOnTrim(level);
     }
 
     void onTrimMemory(int level) {
@@ -193,8 +177,18 @@ public final class NativeSurfaceCoordinator {
         settingsOverlay.applyTheme(next);
     }
 
-    void setCenterInsets(int l, int t, int r, int b) { centerPages.setInsets(l, 0, r, b); }
-    void setWindowInsets(int l, int t, int r, int b) { settingsOverlay.setInsets(l, t, r, b); }
+    void onLanguageChanged(String lang) {
+        if (destroyed) return;
+        if (lang != null && !lang.isEmpty()) NativeHostBridge.setLang(lang);
+        evictStandbyPanes();
+        centerPages.onLanguageChanged();
+        settingsOverlay.onLanguageChanged();
+        uiSync.onLanguageChanged();
+        chatView.applySelectedTheme(NativeTheme.defaultTheme(act));
+    }
+
+    @Override public void setCenterInsets(int l, int t, int r, int b) { centerPages.setInsets(l, 0, r, b); }
+    @Override public void setWindowInsets(int l, int t, int r, int b) { settingsOverlay.setInsets(l, t, r, b); }
 
     void onSaveInstanceState(Bundle out) { PathSaveAsStore.writeToBundle(out, act, restoredSaveAsPath); }
     void onRestoreInstanceState(Bundle in) { restoredSaveAsPath = PathSaveAsStore.readFromBundle(in); }
@@ -361,30 +355,17 @@ public final class NativeSurfaceCoordinator {
                 }
             }
 
-            @Override public void editNavPins() {
-                if (destroyed) return;
-                finishSettingsClosed(true);
-                shellHooks.onOpenDrawerForPinEdit();
-            }
-
             @Override public void onThemePreferenceChanged() {
                 if (destroyed) return;
                 NativeHostBridge.syncThemePrefs(act);
                 chatView.applySelectedTheme(NativeTheme.defaultTheme(act));
-                UserFontSync.ensureActiveCached(act, () -> { if (!destroyed) chatView.applySelectedTheme(NativeTheme.defaultTheme(act)); });
             }
 
             @Override public void onUiPrefChanged(String key, Object value) { if (!destroyed) uiSync.applyUiChange(key, value); }
             @Override public void onProfileChanged(String profileJson) { if (!destroyed) uiSync.applyStoredProfile(profileJson); }
 
             @Override public void onLanguageChanged(String lang) {
-                if (destroyed) return;
-                if (lang != null && !lang.isEmpty()) NativeHostBridge.setLang(lang);
-                evictStandbyPanes();
-                centerPages.onLanguageChanged();
-                settingsOverlay.onLanguageChanged();
-                uiSync.refreshAccountState();
-                chatView.applySelectedTheme(NativeTheme.defaultTheme(act));
+                NativeSurfaceCoordinator.this.onLanguageChanged(lang);
             }
 
             @Override public void onDataMutated(String apiPath) {
@@ -401,6 +382,7 @@ public final class NativeSurfaceCoordinator {
             }
 
             @Override public void requestPickDevkit() { if (!destroyed) NativeHostBridge.requestPickDevkit(act); }
+            @Override public void requestPickCodex() { if (!destroyed) NativeHostBridge.requestPickCodex(act); }
             @Override public void requestUninstall(String item) { if (!destroyed) NativeHostBridge.requestUninstall(act, item == null ? "" : item); }
             @Override public void saveAsBytes(byte[] data, String suggestedName, String mime) {
                 if (!destroyed) NativeSaveAsHelper.startSaveBytes(act, data, suggestedName, mime, null);
@@ -416,7 +398,7 @@ public final class NativeSurfaceCoordinator {
                 if (destroyed || text == null) return;
                 ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(label == null ? NativeTheme.appLabel() : label, text));
-                toast(NativeTheme.t("已复制"));
+                toast(UiCopy.copied());
             }
 
             @Override public int currentVisitToken() { return 0; }

@@ -207,7 +207,7 @@ async function termNew({ cols, rows, login, cwd: want } = {}) {
     const hasCli = housekeepPort().isCliReady({ home: CFG.home });
     const { cmd, hint } = loginTermCommand(login, hasCli);
     setTimeout(() => {
-      try { out(`\r\n[${hint}]\r\n`); if (cmd) child.stdin.write(cmd); } catch {}
+      try { out(`\r\n[${hint}]\r\n`); if (cmd) child.stdin.write(cmd); } catch (e) { log(`[term] 写入初始命令失败：${e?.message || e}`); }
     }, 400);
   }
   child.stdin.on("error", () => {});
@@ -218,7 +218,7 @@ async function termNew({ cols, rows, login, cwd: want } = {}) {
     out(t.decErr.end());
     t.alive = false;
     t.code = code;
-    for (const r of t.subs) { sseSend(r, "exit", { code: t.code }); try { r.end(); } catch {} }
+    for (const r of t.subs) { sseSend(r, "exit", { code: t.code }); try { r.end(); } catch { /* 订阅连接已断开时 end 抛错不影响清理 */ } }
     t.subs.clear();
   };
   // 起不来（ENOENT/EACCES）时只有 error 和 close、没有 exit：这里也得收尾，不然占着名额永远「活着」（审查 v0.5.3 B4）
@@ -238,7 +238,7 @@ function sseSend(res, ev, data, t) {
   try {
     if (res.writableLength > SSE_MAX) { if (t) t.subs.delete(res); res.destroy(); return; }
     res.write(Buffer.from(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`));
-  } catch {}
+  } catch { /* SSE 客户端已断开，后续由 req close 移出订阅集 */ }
 }
 
 /** 这个终端名下还活着的进程（含自己 setsid 跑掉的）：按环境里的 CCAPP_TERM_ID 找。
@@ -252,15 +252,15 @@ function killTermProcs(id) {
       try { env = fs.readFileSync(`/proc/${d}/environ`, "latin1"); } catch { continue; }   // 同 uid 才读得到
       if (env.split("\0").includes("CCAPP_TERM_ID=" + id)) pids.push(+d);
     }
-  } catch {}
-  for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch {} }
+  } catch (e) { log(`[term] 扫描残留终端后代进程失败：${e?.message || e}`); }
+  for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch { /* 目标进程已退出（ESRCH） */ } }
   return pids.length;
 }
 function termKill(t) {
   if (!t) return;
-  if (t.alive) { try { t.child.stdin.end(); } catch {} setTimeout(() => { if (t.alive) killTree(t.child); }, 1500); }
+  if (t.alive) { try { t.child.stdin.end(); } catch { /* 终端 stdin 管道已关闭 */ } setTimeout(() => { if (t.alive) killTree(t.child); }, 1500); }
   TERMS.delete(t.id);
-  for (const r of t.subs) { try { r.end(); } catch {} }
+  for (const r of t.subs) { try { r.end(); } catch { /* SSE 订阅连接已断开 */ } }
   t.subs.clear();
   // ptyhost 退出后，躲在 setsid 里的子孙还在：等它收完再扫一遍（关闭是用户明确要结束这个终端）
   setTimeout(() => { const n = killTermProcs(t.id); if (n) log(`[term] ${t.id} 关闭时结束了 ${n} 个后代进程`); }, 1600).unref?.();
@@ -293,7 +293,7 @@ async function handleTerm(req, res, p) {
     sseSend(res, "replay", { data: t.buf, total: t.total });
     if (!t.alive) { sseSend(res, "exit", { code: t.code }); return res.end(); }
     t.subs.add(res);
-    const ka = setInterval(() => { try { res.write(": k\n\n"); } catch {} }, 25000);
+    const ka = setInterval(() => { try { res.write(": k\n\n"); } catch { /* SSE 心跳写入时客户端连接已关闭 */ } }, 25000);
     req.on("close", () => { clearInterval(ka); t.subs.delete(res); });
     return;
   }
@@ -302,7 +302,7 @@ async function handleTerm(req, res, p) {
     const body = await readBody(req);
     // 进程已经退出：以前照样回 200，输入被静默吞掉（195-H.5）。现在明确告诉界面
     if (!t.alive) return sendJson(res, 409, { error: "exited", message: tz("终端进程已经退出，输入没有送出去") });
-    try { t.child.stdin.write(body); } catch {}
+    try { t.child.stdin.write(body); } catch (e) { log(`[term] 写入终端输入失败 (${t.id})：${e?.message || e}`); }
     return sendJson(res, 200, { ok: true });
   }
   const b = await readJsonObj(req, res);
@@ -310,7 +310,7 @@ async function handleTerm(req, res, p) {
   if (op === "resize") {
     t.cols = Math.max(20, Math.min(500, b.cols | 0 || t.cols));
     t.rows = Math.max(5, Math.min(300, b.rows | 0 || t.rows));
-    if (t.alive) try { t.child.stdio[3].write(`${t.rows} ${t.cols}\n`); } catch {}
+    if (t.alive) try { t.child.stdio[3].write(`${t.rows} ${t.cols}\n`); } catch (e) { log(`[term] 同步终端窗口尺寸失败 (${t.id})：${e?.message || e}`); }
     return sendJson(res, 200, { ok: true });
   }
   if (op === "rename") {

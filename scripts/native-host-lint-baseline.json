@@ -5,34 +5,16 @@
   "packedLineMaxChars": 180,
   "packedLineMinSemicolons": 2,
   "rootMaxLines": {
-    "GatewayService.java": 1027,
-    "MainActivity.java": 1497,
-    "NativeHostBridge.java": 529,
+    "GatewayService.java": 969,
+    "MainActivity.java": 1457,
+    "NativeHostBridge.java": 477,
     "Share.java": 640,
-    "WorkIsland.java": 644
+    "WorkIsland.java": 629
   },
-  "packedLinesBaseline": {
-    "ui/files/WorkspaceArchivePanel.java": 67,
-    "ui/pages/SessionsPageView.java": 28,
-    "ui/shell/NativeWorkspaceController.java": 6,
-    "ui/widgets/PageShellKit.java": 1
-  },
-  "shellMutualPairs": [
-    "ChatLivenessSync <-> NativeChatView",
-    "ChatLivenessSync <-> NativePathRouteHelper",
-    "ChatTopbarMenu <-> NativeChatChrome",
-    "IdleFrameProbe <-> NativePerfBench",
-    "InterruptedResendHelper <-> NativeSessionMetaSync",
-    "LinkClassifier <-> NativeChatView",
-    "NativeCenterPageHost <-> NativeSurfaceCoordinator",
-    "NativeChatController <-> NativeChatStreamHelper",
-    "NativeChatLayoutHelper <-> NativeChatView",
-    "NativeChatView <-> NativePathRouteHelper",
-    "NativeChatView <-> ShellLayoutHelper",
-    "NativeWhatsNewBlocksHelper <-> NativeWhatsNewDialog",
-    "NativeWorkspaceDrawerHost <-> OverlayDrawerSwipeHelper",
-    "ShellLayoutHelper <-> WorkspaceColumns"
-  ],
+  "packedLinesBaseline": {},
+  "shellMutualPairs": [],
+  "shellSccs": [],
+  "shellSccEdges": [],
   "legacyJavaWaveTests": [
     "ha/chi/neo/P0BridgeEnvTest.java",
     "ha/chi/neo/P1SafeBinderTest.java",

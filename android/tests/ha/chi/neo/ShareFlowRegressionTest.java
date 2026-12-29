@@ -39,6 +39,7 @@ public final class ShareFlowRegressionTest {
         testMimeAndQqMapping();
         testBatchShareUploadAndFailedUriCleanup();
         testHostUploadStreamEndToEnd();
+        testShareCleanupNoFollowSymlink();
         testSourceContracts();
         System.out.println("PASS ShareFlowRegressionTest (" + passed + " assertions)");
     }
@@ -162,7 +163,7 @@ public final class ShareFlowRegressionTest {
             "lightbox allows normal external path");
     }
 
-    private static void testSanitizeShareName() {
+    private static void testSanitizeShareName() throws Exception {
         check("方案设计 (终稿).md".equals(Share.sanitizeShareName("方案设计 (终稿).md")),
             "Chinese filename and spaces preserved");
         check("passwd".equals(Share.sanitizeShareName("../../etc/passwd")),
@@ -176,7 +177,27 @@ public final class ShareFlowRegressionTest {
 
         String longChinese = "测试文档名称".repeat(40) + ".md";
         String cut = Share.sanitizeShareName(longChinese);
-        check(cut.length() <= 180 && cut.endsWith(".md"), "long name truncated cleanly preserving extension");
+        check(cut.length() <= 180 && cut.getBytes(StandardCharsets.UTF_8).length <= 200 && cut.endsWith(".md"),
+            "long name truncated cleanly within UTF-8 byte budget preserving extension");
+
+        // L-02: 90 个中文字符 + .png（94 字符 / 274 UTF-8 字节）必须按 UTF-8 字节截断并能在真实文件系统落盘
+        String longImg = "测".repeat(90) + ".png";
+        String cutImg = Share.sanitizeShareName(longImg);
+        check(cutImg.endsWith(".png") && cutImg.getBytes(StandardCharsets.UTF_8).length <= 200
+            && !cutImg.contains("\uFFFD"),
+            "L-02: 90 Chinese chars + .png truncated to <= 200 UTF-8 bytes without corruption");
+        String emojiName = "a".repeat(194) + "🚀".repeat(5) + ".png";
+        String cutEmoji = Share.sanitizeShareName(emojiName);
+        check(cutEmoji.endsWith(".png") && cutEmoji.getBytes(StandardCharsets.UTF_8).length <= 200
+            && !cutEmoji.contains("\uFFFD") && cutEmoji.codePointCount(0, cutEmoji.length()) > 0,
+            "L-02: emoji boundary truncation preserves valid UTF-16 surrogate pairs");
+        Path diskDir = Files.createTempDirectory("hachineo-share-l02-");
+        try {
+            Path created = Files.write(diskDir.resolve(cutImg), new byte[] { 1, 2, 3 });
+            check(Files.isRegularFile(created), "L-02: truncated long Chinese share filename creates real file on disk");
+        } finally {
+            deleteTree(diskDir);
+        }
     }
 
     private static void testMimeAndQqMapping() {
@@ -189,19 +210,19 @@ public final class ShareFlowRegressionTest {
         check("application/octet-stream".equals(Share.sendMime("*/*")), "*/* normalized to octet-stream");
         check("application/octet-stream".equals(Share.sendMime("")), "empty normalized to octet-stream");
 
-        check("text/plain".equals(NativeHostBridge.shareMimeFor("方案.md", "")), ".md -> text/plain");
-        check("text/plain".equals(NativeHostBridge.shareMimeFor("notes.markdown", "")), ".markdown -> text/plain");
-        check("text/plain".equals(NativeHostBridge.shareMimeFor("doc.mdx", "")), ".mdx -> text/plain");
-        check("text/html".equals(NativeHostBridge.shareMimeFor("index.html", "")), ".html -> text/html");
-        check("text/csv".equals(NativeHostBridge.shareMimeFor("usage.csv", "")), ".csv -> text/csv");
-        check("application/pdf".equals(NativeHostBridge.shareMimeFor("report.pdf", "")), ".pdf -> application/pdf");
+        check("text/plain".equals(Share.sendMime(Share.mimeOfName("方案.md"))), ".md -> text/plain");
+        check("text/plain".equals(Share.sendMime(Share.mimeOfName("notes.markdown"))), ".markdown -> text/plain");
+        check("text/plain".equals(Share.sendMime(Share.mimeOfName("doc.mdx"))), ".mdx -> text/plain");
+        check("text/html".equals(Share.sendMime(Share.mimeOfName("index.html"))), ".html -> text/html");
+        check("text/csv".equals(Share.sendMime(Share.mimeOfName("usage.csv"))), ".csv -> text/csv");
+        check("application/pdf".equals(Share.sendMime(Share.mimeOfName("report.pdf"))), ".pdf -> application/pdf");
         check("application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            .equals(NativeHostBridge.shareMimeFor("报告.docx", "")), ".docx mime resolved");
+            .equals(Share.sendMime(Share.mimeOfName("报告.docx"))), ".docx mime resolved");
         check("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            .equals(NativeHostBridge.shareMimeFor("表格.xlsx", "")), ".xlsx mime resolved");
+            .equals(Share.sendMime(Share.mimeOfName("表格.xlsx"))), ".xlsx mime resolved");
         check("application/vnd.openxmlformats-officedocument.presentationml.presentation"
-            .equals(NativeHostBridge.shareMimeFor("演示.pptx", "")), ".pptx mime resolved");
-        check("text/plain".equals(NativeHostBridge.shareMimeFor("方案.md", "text/markdown")),
+            .equals(Share.sendMime(Share.mimeOfName("演示.pptx"))), ".pptx mime resolved");
+        check("text/plain".equals(Share.sendMime("text/markdown")),
             "explicit text/markdown normalized to text/plain");
     }
 
@@ -754,8 +775,13 @@ public final class ShareFlowRegressionTest {
         check(routeSrc.contains("NativeHostBridge.prepareLocalShareFile(")
             && routeSrc.contains("NativeHostBridge.sendSharedFile(")
             && routeSrc.contains("NativeHostBridge.sanitizeShareFileName(")
+            && routeSrc.contains("NativeHostBridge.createShareStagingSubdir(")
+            && routeSrc.contains("NativeHostBridge.deleteShareStagingNoFollow(")
+            && !routeSrc.contains("deleteRecursivelyQuiet")
             && !routeSrc.contains("replaceAll(\"[^A-Za-z0-9._-]\", \"_\")"),
-            "NativePathRouteHelper uses unified Share pipeline and preserves UTF-8 filenames");
+            "R3-H04: NativePathRouteHelper uses unified no-follow Share staging without recursive symlink delete");
+        check(shareSrc.contains("ShareCleanupHelper.ensureRealLogShareDir("),
+            "R3-H04: Share.bundleLogs uses ShareCleanupHelper.ensureRealLogShareDir");
 
         String drawerSrc = readRepoFile("android/java/ha/chi/neo/ui/shell/NativeDrawerController.java");
         check(drawerSrc.contains("NativePathRouteHelper.shareFile(act, r.file(), \"application/zip\")"),
@@ -776,7 +802,7 @@ public final class ShareFlowRegressionTest {
             "NativePathRouteHelper.LIGHTBOX_SHARE wires ChatLightboxDialog.ShareDelegate to unified NativeHostBridge Share pipeline");
         for (String caller : new String[] {
             "android/java/ha/chi/neo/ui/shell/NativeChatView.java",
-            "android/java/ha/chi/neo/ui/shell/NativeWorkspaceController.java",
+            "android/java/ha/chi/neo/ui/shell/NativeWorkspaceActions.java",
             "android/java/ha/chi/neo/ui/shell/ChatLivenessSync.java",
             "android/java/ha/chi/neo/ui/shell/NativeWorkspaceTools.java",
             "android/java/ha/chi/neo/ui/shell/NativePathRouteHelper.java"
@@ -836,5 +862,103 @@ public final class ShareFlowRegressionTest {
         java.util.List<String> resetKeys = java.util.Arrays.asList(FactoryReset.KEYS);
         check(resetKeys.contains("ccapp-peer-bridge.json") && resetKeys.contains("ccapp-peer-sessions.json"),
             "FactoryReset.KEYS includes ccapp-peer-bridge.json and ccapp-peer-sessions.json");
+    }
+
+    private static void testShareCleanupNoFollowSymlink() throws Exception {
+        Path root = Files.createTempDirectory("hachineo-r2m07-share-clean-");
+        try {
+            Path home = root.resolve("home");
+            Path victimDir = root.resolve("victim-outside");
+            Files.createDirectories(home);
+            Files.createDirectories(victimDir);
+            Path victimMarker = victimDir.resolve("marker.txt");
+            Files.writeString(victimMarker, "DO_NOT_DELETE", StandardCharsets.UTF_8);
+
+            Path sharedDir = ShareCleanupHelper.ensureRealSubdir(home.toFile(), "exports", "shared");
+            Path uniqueSub = ShareCleanupHelper.createUniqueSubdir(sharedDir);
+            check(Files.isDirectory(uniqueSub, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                "R2-M07: createUniqueSubdir creates real private subdir");
+
+            Path expiredSub = sharedDir.resolve("expired-normal");
+            Files.createDirectories(expiredSub);
+            Files.writeString(expiredSub.resolve("old.png"), "old", StandardCharsets.UTF_8);
+            Files.setLastModifiedTime(expiredSub,
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 48L * 3600L * 1000L));
+
+            Path dirSym = sharedDir.resolve("sym-to-victim");
+            boolean canSym = false;
+            try {
+                Files.createSymbolicLink(dirSym, victimDir);
+                canSym = true;
+            } catch (UnsupportedOperationException | IOException ignored) { /* 平台不支持软链跳过 */ }
+
+            if (canSym) {
+                ShareCleanupHelper.pruneExpiredChildrenNoFollow(sharedDir, System.currentTimeMillis() + 60_000L);
+                check(!Files.exists(dirSym, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                    "R2-M07: expired directory symlink itself removed");
+                check(!Files.exists(expiredSub, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                    "R2-M07: expired normal subdir removed");
+                check(Files.isDirectory(victimDir) && Files.isRegularFile(victimMarker),
+                    "R2-M07: pruneExpiredChildrenNoFollow MUST NOT follow directory symlink to delete external marker");
+
+                Path directSym = root.resolve("direct-sym");
+                Files.createSymbolicLink(directSym, victimDir);
+                ShareCleanupHelper.deleteNoFollow(directSym, 2);
+                check(!Files.exists(directSym, java.nio.file.LinkOption.NOFOLLOW_LINKS) && Files.isRegularFile(victimMarker),
+                    "R2-M07: deleteNoFollow unlinks symlink itself without entering target directory");
+
+                Path symHome = root.resolve("sym-home");
+                Files.createDirectories(symHome);
+                Files.createSymbolicLink(symHome.resolve("exports"), victimDir);
+                boolean refused = false;
+                try {
+                    ShareCleanupHelper.ensureRealSubdir(symHome.toFile(), "exports", "shared");
+                } catch (IOException expected) {
+                    refused = true;
+                }
+                check(refused, "R2-M07: ensureRealSubdir refuses symlinked exports dir");
+
+                // R3-H04: 覆盖 files/cache/share/{files,apk,media}（NativePathRouteHelper.stageShareFile）与日志分享目录（Share.bundleLogs）
+                Path filesRoot = root.resolve("files-r3h04");
+                Path shareFilesDir = filesRoot.resolve("cache/share/files");
+                Files.createDirectories(shareFilesDir);
+                Path stageSym = shareFilesDir.resolve("expired-stage-sym");
+                Files.createSymbolicLink(stageSym, victimDir);
+                Thread.sleep(15L);
+                Path prepared = ShareCleanupHelper.prepareShareSubdir(filesRoot.toFile(), "files", 0L).toPath();
+                check(Files.isDirectory(prepared, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                    "R3-H04: prepareShareSubdir creates real unique staging subdir under cache/share/files");
+                check(!Files.exists(stageSym, java.nio.file.LinkOption.NOFOLLOW_LINKS) && Files.isRegularFile(victimMarker),
+                    "R3-H04: prepareShareSubdir prunes symlink itself without following into external victim dir");
+
+                Path stageDelSym = filesRoot.resolve("del-target-sym");
+                Files.createSymbolicLink(stageDelSym, victimDir);
+                ShareCleanupHelper.deletePathNoFollow(stageDelSym.toFile());
+                check(!Files.exists(stageDelSym, java.nio.file.LinkOption.NOFOLLOW_LINKS) && Files.isRegularFile(victimMarker),
+                    "R3-H04: deletePathNoFollow removes symlink itself and preserves external victim marker");
+
+                // cache/share/apk 本身为目录软链时 prepareShareSubdir 必须拒绝抛出 IOException
+                Files.createSymbolicLink(filesRoot.resolve("cache/share/apk"), victimDir);
+                boolean apkSymRefused = false;
+                try {
+                    ShareCleanupHelper.prepareShareSubdir(filesRoot.toFile(), "apk", 3600_000L);
+                } catch (IOException expected) {
+                    apkSymRefused = true;
+                }
+                check(apkSymRefused, "R3-H04: prepareShareSubdir refuses symlinked cache/share/apk dir");
+
+                // Share.bundleLogs 使用的 ensureRealLogShareDir：清理过期日志 zip 软链不得影响外部文件
+                Path logShareDir = filesRoot.resolve("cache/share");
+                Path fakeLogSym = logShareDir.resolve("hachineo-logs-old.zip");
+                Files.createSymbolicLink(fakeLogSym, victimMarker);
+                Path logDirReal = ShareCleanupHelper.ensureRealLogShareDir(filesRoot.toFile(), System.currentTimeMillis() + 60_000L).toPath();
+                check(Files.isDirectory(logDirReal, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                        && !Files.exists(fakeLogSym, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                        && Files.isRegularFile(victimMarker),
+                    "R3-H04: ensureRealLogShareDir unlinks expired log zip symlink without touching target file");
+            }
+        } finally {
+            deleteTree(root);
+        }
     }
 }

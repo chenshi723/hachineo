@@ -1,4 +1,4 @@
-// 换全局接口清空跟随项目与定时任务的旧模型名行为测试（原 a0610-main-provswitch.test.mjs 迁移，去除源码窗口断言）
+// 换全局接口清空跟随项目的旧模型名行为测试（原 a0610-main-provswitch.test.mjs 迁移，去除源码窗口断言）
 // 覆盖：0.6.9 审计 195-E.1（直接函数与 POST /api/settings 换接口联调）与 195-O.2（自动压缩线夹紧）。
 import { CFG } from "../gw/config.mjs";
 import { test } from "node:test";
@@ -14,12 +14,6 @@ test("只清没单独指定接口的；指定了接口的、本来就跟随的�
       { id: "pb", name: "b", path: "", model: "own-m", provider: "custom-x" },
       { id: "pc", name: "c", path: "", model: "", provider: "" },
     ],
-    "ccapp-sched.json": {
-      tasks: [
-        { id: "ta", name: "a", model: "old-m" },
-        { id: "tb", name: "b", model: "own-m", provider: "custom-x" },
-      ],
-    },
   }, `
     import fs from "node:fs";
     import path from "node:path";
@@ -27,7 +21,6 @@ test("只清没单独指定接口的；指定了接口的、本来就跟随的�
     const { bindAgyEnginePorts } = await import(GW + "/engine-agy-adapter.mjs");
     bindAgyEnginePorts();
     const { clearFollowingModels, PROJECTS } = await import(GW + "/projects.mjs");
-    const { clearFollowingTaskModels, _schedForTest: S } = await import(GW + "/sched.mjs");
     const { upsertProvider } = await import(GW + "/providers.mjs");
     const { routeSettings } = await import(GW + "/settings.mjs");
     const { makeMockReqRes } = await import(${JSON.stringify(new URL("./fixtures/http-mock.mjs", import.meta.url).href)});
@@ -38,12 +31,9 @@ test("只清没单独指定接口的；指定了接口的、本来就跟随的�
     const nProj = clearFollowingModels();
     const projAfterDirect = PROJECTS.map((p) => p.model);
     const projDiskAfterDirect = JSON.parse(fs.readFileSync(path.join(CFG.home, "ccapp-projects.json"), "utf8"))[0].model;
-    const nTask = clearFollowingTaskModels();
-    const schedDiskAfterDirect = JSON.parse(fs.readFileSync(path.join(CFG.home, "ccapp-sched.json"), "utf8")).tasks.map((t) => t.model);
 
-    // 2) 重新写入跟随旧模型名，经真实 POST /api/settings 切换全局厂商，验证路由内部自动清掉项目和定时任务的旧模型
+    // 2) 重新写入跟随旧模型名，经真实 POST /api/settings 切换全局厂商，验证路由内部自动清掉项目的旧模型
     PROJECTS[0].model = "old-via-settings";
-    S.DB.tasks[0].model = "old-task-via-settings";
     upsertProvider("gemini-key", { apiKey: "sk-test-switch-fixture" });
     const { req, res, parsedUrl } = makeMockReqRes({
       method: "POST",
@@ -53,30 +43,23 @@ test("只清没单独指定接口的；指定了接口的、本来就跟随的�
     await routeSettings(req, res, parsedUrl, parsedUrl.pathname);
 
     const projAfterRoute = PROJECTS.map((p) => p.model);
-    const schedAfterRoute = JSON.parse(fs.readFileSync(path.join(CFG.home, "ccapp-sched.json"), "utf8")).tasks.map((t) => t.model);
 
     console.log(JSON.stringify({
       nProj,
       projAfterDirect,
       projDiskAfterDirect,
-      nTask,
-      schedDiskAfterDirect,
       routeStatus: res.statusCode,
       routeProvider: res.json()?.provider,
       projAfterRoute,
-      schedAfterRoute,
     }));
   `);
   assert.equal(r.rc, 0, r.stderr);
   assert.equal(r.json.nProj, 1);
   assert.deepEqual(r.json.projAfterDirect, ["", "own-m", ""]);
   assert.equal(r.json.projDiskAfterDirect, "", "落盘");
-  assert.equal(r.json.nTask, 1);
-  assert.deepEqual(r.json.schedDiskAfterDirect, ["", "own-m"]);
   assert.equal(r.json.routeStatus, 200);
   assert.equal(r.json.routeProvider, "gemini-key");
   assert.deepEqual(r.json.projAfterRoute, ["", "own-m", ""], "POST /api/settings 换厂商必须清掉跟随项目旧模型");
-  assert.deepEqual(r.json.schedAfterRoute, ["", "own-m"], "POST /api/settings 换厂商必须清掉跟随定时任务旧模型");
 });
 
 test("195-O.2：压缩线按实际认的 100k～1M 夹住（旧设置里存的 20k 显示成 100k）", async () => {

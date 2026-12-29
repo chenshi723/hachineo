@@ -42,6 +42,7 @@ public final class ComposerMetaBarAdversarialTest {
         testExhaustiveSingleRowHeightAndLayoutInvariants();
         testExtremeZeroAndMicroWidthClamping();
         testPriorityPreservationOnRealisticPhonesAndSplitScreens();
+        testResponsiveTypographyTierContracts();
         testNoOrphanOrAdjacentSeparatorsUnderAnySubset();
         testFormattingAndWiringContracts();
         System.out.println("PASS ComposerMetaBarAdversarialTest (" + checks + " assertions)");
@@ -250,6 +251,48 @@ public final class ComposerMetaBarAdversarialTest {
             "280dp all-9 stress keeps timer >= 50dp");
         check(split280All.childW()[ComposerMetaLayout.IDX_MODEL] >= dp(density, 60),
             "280dp all-9 stress keeps modelLabel >= 60dp");
+    }
+
+    /** 响应式字号分档契约：平板宽屏（>=540dp）放大且全项无截断，手机窄屏（<540dp）偏小省空间。 */
+    private static void testResponsiveTypographyTierContracts() {
+        check(ComposerMetaLayout.WIDE_MAIN_SP > ComposerMetaLayout.COMPACT_MAIN_SP
+                && ComposerMetaLayout.WIDE_STATS_SP > ComposerMetaLayout.COMPACT_STATS_SP,
+            "wide tablet typography strictly larger than compact phone typography");
+        for (float d : new float[] { 1.0f, 2.0f, 2.5f, 3.0f }) {
+            check(!ComposerMetaLayout.isWideTypography(0, d), "0px uses compact tier");
+            check(!ComposerMetaLayout.isWideTypography(Integer.MAX_VALUE, d), "UNSPECIFIED uses compact tier");
+            check(!ComposerMetaLayout.isWideTypography(dp(d, 360), d), "360dp phone uses compact tier");
+            check(!ComposerMetaLayout.isWideTypography(dp(d, 412), d), "412dp phone uses compact tier");
+            check(!ComposerMetaLayout.isWideTypography(dp(d, 539), d), "539dp narrow pane uses compact tier");
+            check(ComposerMetaLayout.isWideTypography(dp(d, 540), d), "540dp tablet pane uses wide tier");
+            check(ComposerMetaLayout.isWideTypography(dp(d, 828), d), "828dp tablet column uses wide tier");
+        }
+        float d = 2.0f;
+        int padL = dp(d, 4), padR = dp(d, 4), padV = 2 * dp(d, 1);
+        int wideUiH = Math.round(ComposerMetaLayout.WIDE_MAIN_SP * 1.22f * d);
+        int wideBoldH = wideUiH + dp(d, 1);
+        int wideMonoH = Math.round(ComposerMetaLayout.WIDE_STATS_SP * 1.28f * d);
+        int wideSlotH = ComposerMetaLayout.computeSingleRowHeight(
+            dp(d, 20), wideUiH + padV, wideBoldH + padV, dp(d, 13) + padV,
+            wideUiH + padV, wideMonoH + padV, dp(d, 2));
+        ComposerMetaLayout.Scratch scratch = new ComposerMetaLayout.Scratch();
+        scratch.updateFloors(dp(d, 48), dp(d, 72), dp(d, 48), dp(d, 60), dp(d, 60));
+
+        int sepW = estTextW("·", ComposerMetaLayout.WIDE_MAIN_SP, d, 1.0f, false) + 2 * dp(d, 6);
+        int projW = dp(d, 13) + dp(d, 4) + estTextW("hachineo", ComposerMetaLayout.WIDE_MAIN_SP, d, 1.0f, false) + 2 * dp(d, 1);
+        int modelW = estTextW("gemini-4-neon · xhigh", ComposerMetaLayout.WIDE_MAIN_SP, d, 1.0f, false) + 2 * dp(d, 1);
+        int permW = dp(d, 13) + dp(d, 3) + estTextW("无守卫放行", ComposerMetaLayout.WIDE_MAIN_SP, d, 1.0f, true) + 2 * dp(d, 1);
+        int timerW = estTextW("21m 23s · ↓11k tok", ComposerMetaLayout.WIDE_STATS_SP, d, 1.0f, false) + 2 * dp(d, 1);
+        int[] wideNatW = { projW, sepW, modelW, sepW, permW, sepW, timerW, 0, 0 };
+        int[] wideNatH = buildAdversarialNatHeights(d, wideUiH, wideBoldH, wideMonoH, padV, true, true, false);
+        var tab540 = ComposerMetaLayout.simulateBar(
+            dp(d, 548), false, padL, padR, dp(d, 2), 0, dp(d, 20), wideSlotH, scratch.floors,
+            true, true, false, wideNatW, wideNatH, false);
+        check(tab540.childW()[ComposerMetaLayout.IDX_PROJECT] == projW
+                && tab540.childW()[ComposerMetaLayout.IDX_MODEL] == modelW
+                && tab540.childW()[ComposerMetaLayout.IDX_PERM] == permW
+                && tab540.childW()[ComposerMetaLayout.IDX_TIMER] == timerW,
+            "540dp wide tablet tier fits full project+model+noGuard+stats with ZERO truncation");
     }
 
     /** 穷举全部 32 种子项可见/归零子集，断言绝不会产生开头、结尾或连续两个分隔符。 */

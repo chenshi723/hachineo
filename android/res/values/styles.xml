@@ -19,4 +19,16 @@
     <style name="NoAnimDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowAnimationStyle">@style/NoWindowAnim</item>
     </style>
+    <style name="NoAnimFullscreenDialog" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowAnimationStyle">@style/NoWindowAnim</item>
+    </style>
 </resources>

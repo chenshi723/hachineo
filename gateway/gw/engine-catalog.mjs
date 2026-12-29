@@ -156,7 +156,6 @@ export const AGY_COMMAND_META = Object.freeze({
   learn:       { cat: "工作流", desc: "总结经验并沉淀为可复用技能或规则", local: false },
   boost:       { cat: "工作流", desc: "启用 Boost 多代理编排深度思考与验证", local: false },
   btw:         { cat: "会话",   desc: "发起不打断当前任务的旁路提问", local: false },
-  fork:        { cat: "会话",   desc: "从当前对话分支出新会话", local: false },
   rewind:      { cat: "会话",   desc: "回退对话历史与文件状态到指定节点", local: false },
   context:     { cat: "上下文", desc: "查看当前上下文窗口占用明细", local: false },
   usage:       { cat: "配置",   desc: "查看当前账户额度与用量统计", local: false },
@@ -283,7 +282,6 @@ const ENGINE_PROFILE_AGY = deepFreeze({
     extraSpecs: [
       { rel: ".gemini/antigravity-cli/skills", source: "antigravity" },
       { rel: ".agents/skills", source: "agents" },
-      { rel: ".claude/skills", source: "claude-legacy" },
     ],
   },
   tasksSubdir: "tasks",

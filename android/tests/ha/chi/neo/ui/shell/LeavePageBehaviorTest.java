@@ -2,7 +2,10 @@ package ha.chi.neo.ui.shell;
 
 import ha.chi.neo.ui.model.DrawerModels;
 import ha.chi.neo.ui.model.LiveStatusModels;
+import ha.chi.neo.ui.model.MsgFooterBlock;
 import ha.chi.neo.ui.model.SessionSummary;
+import ha.chi.neo.ui.model.UiBlock;
+import ha.chi.neo.ui.net.NativeChatClient;
 import ha.chi.neo.ui.pages.CenterPageView;
 import ha.chi.neo.ui.theme.NativeTheme;
 
@@ -36,6 +39,8 @@ public final class LeavePageBehaviorTest {
         testWorkspaceToolsDirtyViewerCloseThen();
         testLeavePageGateInvariants();
         testRuntimeLeaveCommitTimingAndBackNavigation();
+        testFilesBackBehavior();
+        testR3CursorOutOfRangeAndAnchoredTurnAfterCount();
         System.out.println("PASS LeavePageBehaviorTest (" + passed + " assertions)");
     }
 
@@ -462,7 +467,7 @@ public final class LeavePageBehaviorTest {
                     return true;
                 }, ctrlGate::onPageCleared, after);
 
-            ctrl.setSurfaceHooks(null, closePageThen, null, null, null, null, null);
+            ctrl.setSurfaceHooks(null, closePageThen, null, null, null, null);
 
             // Trigger all 4 user switch entry points while dirty center page holds confirmation pending
             ctrl.onSwitchToNewChat();
@@ -618,5 +623,80 @@ public final class LeavePageBehaviorTest {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("R-105/R-152 reflection contract setup failed: " + e, e);
         }
+    }
+
+    private static void testFilesBackBehavior() {
+        WorkspaceGeometry.Limits limits = new WorkspaceGeometry.Limits(
+            840, 1000, 1, 220, 360, 340, 260, 520);
+        // Tablet wide screen with docked files panel open: Back must close files before center page / app exit
+        WorkspaceGeometry.Plan tabletDocked = WorkspaceGeometry.plan(
+            1200, List.of(), limits, true, Boolean.TRUE, 260, 320, false);
+        check(tabletDocked.filesDocked() && !tabletDocked.filesOverlay() && tabletDocked.filesOpen(),
+            "tabletDocked plan docks files without overlay");
+        check(NativeWorkspaceShell.shouldHandleFilesBack(tabletDocked, false),
+            "Back handles docked files panel on tablet even when hasFileOverlay=false");
+
+        // Phone narrow screen with files overlay open: Back must handle overlay files
+        WorkspaceGeometry.Plan phoneOverlay = WorkspaceGeometry.plan(
+            400, List.of(), limits, false, Boolean.TRUE, 260, 320, false);
+        check(phoneOverlay.filesOverlay() && !phoneOverlay.filesDocked(),
+            "phoneOverlay plan uses overlay mode for files");
+        check(NativeWorkspaceShell.shouldHandleFilesBack(phoneOverlay, true),
+            "Back handles overlay files panel on narrow screen");
+
+        // Tablet wide screen with files explicitly closed: Back must NOT intercept files
+        WorkspaceGeometry.Plan tabletClosed = WorkspaceGeometry.plan(
+            1200, List.of(), limits, true, Boolean.FALSE, 260, 320, false);
+        check(!tabletClosed.filesDocked() && !tabletClosed.filesOverlay() && !tabletClosed.filesOpen(),
+            "tabletClosed plan leaves files closed");
+        check(!NativeWorkspaceShell.shouldHandleFilesBack(tabletClosed, false),
+            "Back falls through when files panel is closed");
+
+        // Null plan fallback respects hasFileOverlay
+        check(!NativeWorkspaceShell.shouldHandleFilesBack(null, false),
+            "null plan with no file overlay does not consume Back");
+        check(NativeWorkspaceShell.shouldHandleFilesBack(null, true),
+            "null plan with active file overlay consumes Back");
+
+        // Rapid double-Back & immediate revealFiles before onMeasure: synchronous requestedFilesOpen wins over stale plan
+        check(!NativeWorkspaceShell.shouldHandleFilesBack(tabletDocked, false, Boolean.FALSE),
+            "rapid second Back with requestedFilesOpen=false does not swallow Back on stale tabletDocked plan");
+        check(NativeWorkspaceShell.shouldHandleFilesBack(tabletClosed, false, Boolean.TRUE),
+            "immediate Back after revealFiles with requestedFilesOpen=true closes Files even on stale tabletClosed plan");
+        check(NativeWorkspaceShell.shouldHandleFilesBack(tabletDocked, false, null),
+            "auto-docked tablet (requestedFilesOpen=null) still closes visible Files first");
+
+        // Terminal temporarily covering docked files: once terminal closes, behind filesOpen stays true
+        WorkspaceGeometry.Plan withTerm = WorkspaceGeometry.withTerminal(
+            1200, List.of(), limits, true, Boolean.TRUE, 260, 320, false, 360);
+        check(withTerm.files().width() == 0 && withTerm.filesOpen(),
+            "withTerminal preserves behind filesOpen=true even while files Span is EMPTY");
+        check(NativeWorkspaceShell.shouldHandleFilesBack(withTerm, false, null),
+            "shouldHandleFilesBack detects filesOpen=true behind terminal plan");
+    }
+
+    private static void testR3CursorOutOfRangeAndAnchoredTurnAfterCount() {
+        // R3-H03: HTTP 409 cursor_out_of_range 识别，触发安全重载恢复而不永久卡死
+        check(NativeChatController.isNewerCursorOutOfRange(new NativeChatClient.PageResult(false, null, 409, "cursor_out_of_range")),
+            "R3-H03: HTTP 409 PageResult identified as cursor out-of-range");
+        check(!NativeChatController.isNewerCursorOutOfRange(new NativeChatClient.PageResult(false, null, 500, "err")),
+            "R3-H03: HTTP 500 does not trigger cursor reset");
+        check(!NativeChatController.isNewerCursorOutOfRange(new NativeChatClient.PageResult(true, null, 200, "")),
+            "R3-H03: HTTP 200 ok result is not cursor out-of-range");
+        check(!NativeChatController.isNewerCursorOutOfRange(null),
+            "R3-H03: null PageResult is not cursor out-of-range");
+
+        // R3-L02: 锚点分页窗口 (hasMoreNewer=true) 内缺少稳定 uuid 时必须返回 -1 拒删，防按窗口局部 after 错删真实尾部
+        List<UiBlock> blocks = List.of(
+            new MsgFooterBlock("u0:foot", "live:r1:u0", "user", "", "Q1", false),
+            new MsgFooterBlock("a0:foot", "live:r1:a0", "assistant", "", "A1", false),
+            new MsgFooterBlock("u1:foot", "u:11111111-1111-4111-8111-000000000001", "user", "", "Q2", false)
+        );
+        check(NativeWorkspaceSessionOps.resolveTurnAfterCount(blocks, 0, "", true) == -1,
+            "R3-L02: missing uuid inside anchored window (hasMoreNewer=true) fails closed with -1");
+        check(NativeWorkspaceSessionOps.resolveTurnAfterCount(blocks, 0, "", false) == 1,
+            "R3-L02: missing uuid at live tail (hasMoreNewer=false) counts remaining user turns accurately");
+        check(NativeWorkspaceSessionOps.resolveTurnAfterCount(blocks, 0, "11111111-1111-4111-8111-000000000001", true) == 1,
+            "R3-L02: stable uuid inside anchored window stays allowed");
     }
 }

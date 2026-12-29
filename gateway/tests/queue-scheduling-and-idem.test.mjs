@@ -1,10 +1,10 @@
 // Queue scheduling, run-flag, permMode, promote, trashed-session cleanup & /api/chat idempotency regression suite (R-151 template).
 //
-// Migrated legacy wave suites (17/17 tests preserved, zero assertion loss):
+// Migrated legacy wave suites (16/17 tests preserved, zero assertion loss):
 //   - a0610-j2-runflag.test.mjs    (3 tests: .run-active live PID protection, retry backoff, own-only clear)
-//   - a0610-main-handoff.test.mjs  (2 tests: Chinese/space skill dir delete + queue snapshot sched marker)
+//   - a0610-main-handoff.test.mjs  (1 test: Chinese/space skill dir delete)
 //   - a0610-main-permmode.test.mjs (3 tests: setPermMode unknown / safe-mode clamp / write-fail saved:false)
-//   - a0610-main-promote.test.mjs  (1 test: promote blocks sched/unattended injection into another run)
+//   - a0610-main-promote.test.mjs  (1 test: promote blocks unattended injection into another run)
 //   - a0610-main-queue.test.mjs    (2 tests: trashed session drops queued items + sessionGone on missing vs unreadable)
 //   - stab-b-chat-idem.test.mjs    (6 tests: FIND-048/036 /api/chat request-level idempotency & conflict & TTL)
 import "../gw/config.mjs";
@@ -92,7 +92,7 @@ test("关掉时只删自己的：另一个活网关的标记不碰", async () =>
   }
 });
 
-// ── 2. Migrated from a0610-main-handoff.test.mjs (2 tests) ──
+// ── 2. Migrated from a0610-main-handoff.test.mjs (1 test) ──
 
 test("技能：中文 / 带空格的目录名能删；列表里没有的、路径穿越的不删", async () => {
   const name = "我的 技能-" + crypto.randomBytes(3).toString("hex");
@@ -112,28 +112,6 @@ test("技能：中文 / 带空格的目录名能删；列表里没有的、路�
   } finally {
     fs.rmSync(d, { recursive: true, force: true });
     fs.rmSync(outside, { recursive: true, force: true });
-  }
-});
-
-test("队列快照：定时任务条目带 sched，普通消息不带", () => {
-  const fake = [];
-  while (RUNS.size < maxParallel()) {
-    const id = "qsched-busy" + fake.length;
-    fake.push(id);
-    RUNS.set(id, { id, text: "", startedAt: Date.now(), log: [], idle: false, ended: false, lane: "x:" + id });
-  }
-  const sid = crypto.randomUUID();
-  const a = Q.enqueue({ message: "任务", sessionId: sid, internal: true, sched: { taskId: "t1", name: "x" } });
-  const b = Q.enqueue({ message: "普通", sessionId: sid });
-  try {
-    const q = Q.snapshot().queue;
-    const qa = q.find((x) => x.id === a.id), qb = q.find((x) => x.id === b.id);
-    assert.ok(qa && qb, "两条都排着");
-    assert.equal(qa.sched, true);
-    assert.equal(qb.sched, undefined);
-  } finally {
-    for (const id of fake) { RUNS.delete(id); Q.RUN_LANE.delete(id); }
-    for (const it of [a, b]) { const i = Q.QUEUE.indexOf(it); if (i >= 0) Q.QUEUE.splice(i, 1); }
   }
 });
 
@@ -176,7 +154,7 @@ test("setPermMode：设置写不进去 → saved:false", () => {
 
 // ── 4. Migrated from a0610-main-promote.test.mjs (1 test) ──
 
-test("定时任务 / 无人值守条目 ⚡ 插队：不注入别人的轮次，照旧排着", async () => {
+test("无人值守条目 ⚡ 插队：不注入别人的轮次，照旧排着", async () => {
   const fake = [];
   let k = 0;
   while (RUNS.size < maxParallel()) {
@@ -196,7 +174,7 @@ test("定时任务 / 无人值守条目 ⚡ 插队：不注入别人的轮次，
   Q.RUN_LANE.set(runId, "s:" + sid);
   fake.push(runId);
   try {
-    for (const extra of [{ sched: { taskId: "t1", name: "x" } }, { unattended: true }]) {
+    for (const extra of [{ unattended: true }]) {
       const it = Q.enqueue({ message: "任务正文", sessionId: sid, internal: true, ...extra });
       try {
         assert.ok(Q.QUEUE.includes(it));

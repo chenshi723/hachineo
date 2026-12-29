@@ -4,26 +4,27 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Handler;
 import ha.chi.neo.ui.composer.ComposerView;
+import ha.chi.neo.ui.model.ChatState;
 import ha.chi.neo.ui.model.DrawerLogic;
 import ha.chi.neo.ui.model.MiniJson;
 import ha.chi.neo.ui.model.MsgFooterBlock;
-import ha.chi.neo.ui.model.SessionSummary;
 import ha.chi.neo.ui.model.UiBlock;
 import ha.chi.neo.ui.net.NativeActionClient;
 import ha.chi.neo.ui.net.NativeDrawerClient;
 import ha.chi.neo.ui.net.SessionForkClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.function.Consumer;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
- * 封装消息书签、转发、重发、分叉、撤回与删除编排（弹窗与撤销条 UI 委托 NativeWorkspaceSessionUi）。
+ * 封装消息书签、转发、重发、撤回与删除编排（弹窗与撤销条 UI 委托 NativeWorkspaceSessionUi）。
  */
 final class NativeWorkspaceSessionOps {
     private final Activity act;
@@ -32,22 +33,19 @@ final class NativeWorkspaceSessionOps {
     private final NativeChatView chatView;
     private final ComposerView composer;
     private final Runnable onBookmarksMutated;
-    private final Consumer<SessionSummary> onOpenSession;
     private final Set<String> pendingBookmarkMsgs = new HashSet<>();
-    private boolean forking;
 
     NativeWorkspaceSessionOps(Activity act, Handler ui, ExecutorService io,
                               NativeChatView chatView, ComposerView composer, Runnable onBookmarksMutated) {
-        this(act, ui, io, chatView, composer, onBookmarksMutated, null);
-    }
-
-    NativeWorkspaceSessionOps(Activity act, Handler ui, ExecutorService io,
-                              NativeChatView chatView, ComposerView composer, Runnable onBookmarksMutated,
-                              Consumer<SessionSummary> onOpenSession) {
         this.act = act; this.ui = ui; this.io = io;
         this.chatView = chatView; this.composer = composer;
         this.onBookmarksMutated = onBookmarksMutated;
-        this.onOpenSession = onOpenSession;
+    }
+
+    private boolean submitIo(Runnable task) {
+        if (io.isShutdown() || act.isFinishing() || act.isDestroyed()) return false;
+        try { io.execute(task); return true; }
+        catch (RejectedExecutionException ignored) { /* 销毁阶段忽略提交 */ return false; }
     }
 
     void handleToggleBookmark(String sessionId, String blockId, String payload) {
@@ -55,26 +53,35 @@ final class NativeWorkspaceSessionOps {
     }
 
     void handleToggleBookmark(String sessionId, String blockId, String payload, String fallbackRunId) {
-        if (sessionId == null || sessionId.isEmpty()) { toast("请等待首轮回复保存后再添加书签"); return; }
+        if (sessionId == null || sessionId.isEmpty()) { toast(NativeTheme.t("这个会话还没存下来，答完一轮再加书签")); return; }
+        String lockedMsgId = "";
         try {
             Map<String, Object> m = MiniJson.asObj(MiniJson.parse(payload));
             String msgId = MiniJson.str(m, "msgId", ""), role = MiniJson.str(m, "role", "assistant"), copyText = MiniJson.str(m, "copyText", "");
             if (msgId.isEmpty() || !pendingBookmarkMsgs.add(msgId)) return;
+            lockedMsgId = msgId;
             List<String> existing = chatView.controller().bookmarkIdsForMsg(msgId);
             if (!existing.isEmpty()) {
-                io.execute(() -> {
+                if (!submitIo(() -> {
                     NativeDrawerClient.OpResult r = NativeDrawerClient.deleteBookmarks(act, existing);
                     ui.post(() -> {
                         pendingBookmarkMsgs.remove(msgId);
+                        if (act.isFinishing() || act.isDestroyed()) return;
+                        boolean sameSession = sessionId.equals(chatView.controller().store().getState().sessionId());
                         if (r.ok()) {
-                            for (String bmId : existing) chatView.controller().removeBookmarkLocally(sessionId, bmId, msgId);
-                            chatView.refreshFootersForBookmarks();
-                            toast("已取消书签");
-                            chatView.controller().refreshSessionBookmarks();
+                            if (sameSession) {
+                                for (String bmId : existing) chatView.controller().removeBookmarkLocally(sessionId, bmId, msgId);
+                                chatView.refreshFootersForBookmarks();
+                                chatView.controller().refreshSessionBookmarks();
+                            }
+                            toast(NativeTheme.t("已取消书签"));
                             if (onBookmarksMutated != null) onBookmarksMutated.run();
-                        } else toast("取消书签失败：" + r.error());
+                        } else toast(UiCopy.deleteFailed(r.error()));
                     });
-                });
+                })) {
+                    pendingBookmarkMsgs.remove(msgId);
+                }
+                lockedMsgId = "";
                 return;
             }
             String uuid = DrawerLogic.extractUuidFromMsgId(msgId);
@@ -84,25 +91,38 @@ final class NativeWorkspaceSessionOps {
             int nth = uuid.isEmpty()
                 ? DrawerLogic.countLaterBookmarkMatches(chatView.controller().store().getState().blocks(), blockId, role, copyText, activeRunId)
                 : 0;
-            String head = copyText.trim();
-            if (head.length() > 200) head = head.substring(0, 200);
-            String excerpt = head.replaceAll("\\s+", " ");
-            if (excerpt.length() > 120) excerpt = excerpt.substring(0, 120);
+            String head = DrawerLogic.normalizeBookmarkHead(copyText);
+            String excerpt = head.replaceAll("\\s+", " ").trim();
+            if (excerpt.length() > 120) {
+                int cut = Character.isHighSurrogate(excerpt.charAt(119)) ? 119 : 120;
+                excerpt = excerpt.substring(0, cut);
+            }
             final String fHead = head, fExcerpt = excerpt;
-            io.execute(() -> {
+            if (!submitIo(() -> {
                 NativeDrawerClient.AddBookmarkResult r = NativeDrawerClient.addBookmark(act, sessionId, uuid, fHead, role, 0, fExcerpt, nth);
                 ui.post(() -> {
                     pendingBookmarkMsgs.remove(msgId);
+                    if (act.isFinishing() || act.isDestroyed()) return;
+                    boolean sameSession = sessionId.equals(chatView.controller().store().getState().sessionId());
                     if (r.ok()) {
-                        if (r.item() != null) chatView.controller().bindBookmarkLocally(sessionId, msgId, r.item());
-                        chatView.refreshFootersForBookmarks();
-                        toast("已添加书签");
-                        chatView.controller().refreshSessionBookmarks();
+                        if (sameSession) {
+                            if (r.item() != null) chatView.controller().bindBookmarkLocally(sessionId, msgId, r.item());
+                            chatView.refreshFootersForBookmarks();
+                            chatView.controller().refreshSessionBookmarks();
+                        }
+                        toast(NativeTheme.t("已加书签"));
                         if (onBookmarksMutated != null) onBookmarksMutated.run();
-                    } else toast(r.statusCode() == 409 ? "该会话书签数量已达上限" : ("添加书签失败：" + r.error()));
+                    } else toast(r.statusCode() == 409 ? NativeTheme.f("这个会话的书签已满 {0} 个，先删掉一些", 50)
+                        : (r.error() == null || r.error().isEmpty() ? NativeTheme.t("书签没保存上：存储满了或没有权限") : r.error()));
                 });
-            });
-        } catch (Exception e) { toast("书签操作失败：" + e.getMessage()); }
+            })) {
+                pendingBookmarkMsgs.remove(msgId);
+            }
+            lockedMsgId = "";
+        } catch (Exception e) {
+            if (!lockedMsgId.isEmpty()) pendingBookmarkMsgs.remove(lockedMsgId);
+            toast(e.getMessage() == null || e.getMessage().isEmpty() ? NativeTheme.t("书签没保存上：存储满了或没有权限") : e.getMessage());
+        }
     }
 
     void handleShareMsg(String payload) {
@@ -111,7 +131,7 @@ final class NativeWorkspaceSessionOps {
             if (copyText.isEmpty()) return;
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, copyText);
             act.startActivity(Intent.createChooser(send, NativeTheme.t("转发")));
-        } catch (Exception e) { toast(e.getMessage() == null ? "分享失败" : e.getMessage()); }
+        } catch (Exception e) { toast(e.getMessage() == null ? NativeTheme.t("分享失败") : e.getMessage()); }
     }
 
     void handleResendMsg(String payload) {
@@ -123,6 +143,16 @@ final class NativeWorkspaceSessionOps {
 
     private record TurnAnchor(String which, String userText, int after, String uuid, String replyUuid) {}
 
+    /** 纯 JVM 可测：计算锚点轮次后方的用户轮数；在带 hasMoreNewer 的中间分页窗口内若无稳定 uuid，拒绝按窗口局部计数错删（R3-L02）。 */
+    static int resolveTurnAfterCount(List<UiBlock> blocks, int turnUserIdx, String uuid, boolean hasMoreNewer) {
+        if ((uuid == null || uuid.isEmpty()) && hasMoreNewer) return -1;
+        int afterCount = 0;
+        for (int i = turnUserIdx + 1; i < blocks.size(); i++) {
+            if (blocks.get(i) instanceof MsgFooterBlock fb && "user".equals(fb.role())) afterCount++;
+        }
+        return afterCount;
+    }
+
     private TurnAnchor locateTurn(String blockId, String payload) {
         String msgId = "", role = "";
         try {
@@ -131,7 +161,8 @@ final class NativeWorkspaceSessionOps {
             role = MiniJson.str(m, "role", "");
         } catch (Exception ignored) { /* 降级按 blockId 定位 */ }
 
-        List<UiBlock> blocks = chatView.controller().store().getState().blocks();
+        ChatState state = chatView.controller().store().getState();
+        List<UiBlock> blocks = state.blocks();
         int targetIdx = -1;
         for (int i = 0; i < blocks.size(); i++) {
             if (blocks.get(i) instanceof MsgFooterBlock fb
@@ -155,49 +186,18 @@ final class NativeWorkspaceSessionOps {
             }
         }
         if (turnUserFooter == null) return null;
-        int afterCount = 0;
-        for (int i = turnUserIdx + 1; i < blocks.size(); i++) {
-            if (blocks.get(i) instanceof MsgFooterBlock fb && "user".equals(fb.role())) afterCount++;
-        }
         String uuid = DrawerLogic.extractUuidFromMsgId(turnUserFooter.msgId());
+        int afterCount = resolveTurnAfterCount(blocks, turnUserIdx, uuid, state.hasMoreNewer());
+        if (afterCount < 0) return null;
         String replyUuid = "user".equals(which) ? "" : DrawerLogic.extractUuidFromMsgId(targetFooter.msgId());
         return new TurnAnchor(which, turnUserFooter.copyText(), afterCount, uuid, replyUuid);
-    }
-
-    void handleForkMsg(String sessionId, String blockId, String payload) {
-        if (sessionId == null || sessionId.isEmpty()) { toast(NativeTheme.t("请等待首轮回复保存后再分叉")); return; }
-        if (chatView.controller().store().getState().liveStreaming()) { toast(NativeTheme.t("正在生成，等它答完再分叉")); return; }
-        if (forking || io.isShutdown()) return;
-        TurnAnchor anchor = locateTurn(blockId, payload);
-        if (anchor == null) { toast(NativeTheme.f("分叉失败：{0}", NativeTheme.t("找不到对应提问"))); return; }
-        forking = true;
-        toast(NativeTheme.t("正在分叉会话…"));
-        io.execute(() -> {
-            SessionForkClient.ForkResult r = SessionForkClient.forkSession(
-                act, sessionId, anchor.userText(), anchor.after(), anchor.uuid());
-            ui.post(() -> {
-                forking = false;
-                if (act.isFinishing() || act.isDestroyed()) return;
-                if (r.ok() && !r.sessionId().isEmpty()) {
-                    String title = r.title().isEmpty() ? "(无标题)" : r.title();
-                    SessionSummary summary = new SessionSummary(
-                        r.sessionId(), title, System.currentTimeMillis(), 0L, false, 0, r.cwd());
-                    if (onOpenSession != null) onOpenSession.accept(summary);
-                    toast(r.truncatedEarlier()
-                        ? (r.engineTruncated() ? NativeTheme.t("已从此处分叉到新会话") : NativeTheme.t("已分叉到新会话（仅本地截断）"))
-                        : NativeTheme.t("已分叉到新会话"));
-                } else {
-                    toast(NativeTheme.f("分叉失败：{0}", r.message()));
-                }
-            });
-        });
     }
 
     void handleDeleteMsg(String sessionId, String blockId, String payload) {
         if (sessionId == null || sessionId.isEmpty()) { toast(NativeTheme.t("请等待首轮回复保存后再删除")); return; }
         if (chatView.controller().store().getState().liveStreaming()) { toast(NativeTheme.t("正在生成，等它答完再删")); return; }
         TurnAnchor anchor = locateTurn(blockId, payload);
-        if (anchor == null) { toast(NativeTheme.f("删除失败：{0}", NativeTheme.t("找不到对应提问"))); return; }
+        if (anchor == null) { toast(UiCopy.deleteFailed(NativeTheme.t("找不到对应提问"))); return; }
         final String which = anchor.which();
         final String userText = anchor.userText();
         final int after = anchor.after();
@@ -206,7 +206,7 @@ final class NativeWorkspaceSessionOps {
         final boolean isUser = "user".equals(which);
 
         final long draftRevBefore = composer.draftRevision();
-        Runnable doRewind = () -> io.execute(() -> {
+        Runnable doRewind = () -> submitIo(() -> {
             SessionForkClient.RewindResult r = SessionForkClient.rewindTurn(act, sessionId, userText, after, uuid);
             ui.post(() -> {
                 if (act.isFinishing() || act.isDestroyed()) return;
@@ -236,12 +236,12 @@ final class NativeWorkspaceSessionOps {
             });
         });
 
-        Runnable doDelete = () -> io.execute(() -> {
+        Runnable doDelete = () -> submitIo(() -> {
             NativeActionClient.SimpleResult r = NativeActionClient.deleteMessage(
                 act, sessionId, userText, after, which, uuid, replyUuid, List.of());
             ui.post(() -> {
                 if (act.isFinishing() || act.isDestroyed()) return;
-                if (!r.ok()) { toast(NativeTheme.f("删除失败：{0}", r.message())); return; }
+                if (!r.ok()) { toast(UiCopy.deleteFailed(r.message())); return; }
                 String undoToken = "";
                 try { undoToken = MiniJson.str(MiniJson.asObj(MiniJson.parse(r.rawBody())), "undo", ""); }
                 catch (Exception ignored) { /* 无 undo 字段时仅刷新列表 */ }

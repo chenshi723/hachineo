@@ -151,7 +151,7 @@ test("P1 acp.mjs createAcpClient.close() 立刻 reject 在途 RPC，不挂死锁
   try { process.kill(c.child.pid, "SIGKILL"); } catch {}
 });
 
-test("P1 acp.mjs restrictedRun (autocompact/unattended/sched/allowedTools) 不注入 --dangerously-skip-permissions 且不绕过 askPermission", async () => {
+test("P1 acp.mjs restrictedRun (autocompact/unattended/auto=idle/allowedTools) 不注入 --dangerously-skip-permissions 且不绕过 askPermission", async () => {
   const { runAcpTurn } = await import("../gw/acp.mjs");
   const mock = createMockAcp({
     permissionRequest: {
@@ -176,7 +176,7 @@ test("P1 acp.mjs restrictedRun (autocompact/unattended/sched/allowedTools) 不�
     const restrictedCases = [
       { label: "allowedTools", opts: { allowedTools: ["Read"], run: { id: "r-meta-allow" } } },
       { label: "unattended", opts: { run: { id: "r-meta-unatt", unattended: true } } },
-      { label: "sched", opts: { run: { id: "r-meta-sched", sched: true } } },
+      { label: "auto=idle", opts: { run: { id: "r-meta-idle", auto: "idle" } } },
       { label: "auto=compact", opts: { run: { id: "r-meta-compact", auto: "compact" } } },
     ];
     for (const { label, opts } of restrictedCases) {

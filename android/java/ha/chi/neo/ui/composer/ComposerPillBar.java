@@ -242,6 +242,7 @@ public final class ComposerPillBar extends LinearLayout {
         inputEdit.setMinHeight(theme.dp(style.sendBtnSizeDp()));
         inputEdit.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
 
+        inputEdit.setHint(NativeTheme.t("输入 / 调用技能和命令"));
         inputEdit.setTextColor(theme.fg);
         inputEdit.setHintTextColor(theme.fgMuted);
         ComposerAttachMenuHelper.applyAccentCursor(inputEdit, theme);
@@ -257,8 +258,10 @@ public final class ComposerPillBar extends LinearLayout {
             inputEdit.setLineSpacing(0f, 1.0f);
         }
 
+        plusBtn.setContentDescription(NativeTheme.t("添加附件"));
         ThemeIcons.applyTo(plusBtn, "ic_plus", theme.fgSub);
 
+        interjectBtn.setContentDescription(NativeTheme.t("插话"));
         interjectBg.setColor(theme.tokens.accentSoft);
         interjectBg.setCornerRadius(theme.dpF(17f));
         interjectBg.setStroke(0, 0);

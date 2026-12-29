@@ -126,9 +126,9 @@ test("B04 删了提问再删它的回复：网关核对回复 uuid，对不上�
   const r = deleteMessage(s.sid, "U1", 1, "bot", s.ids.U1, s.ids.a2);
   assert.equal(r.ok, false); assert.equal(r.status, 409);
   assert.deepEqual(s.lines().map((e) => e.message.content[0]?.text ?? e.message.content), ["U1", "A1", "A2", "U3", "A3"]);
-  // 重新打开会话后 A1、A2 画成一个气泡，带的是 A1 的 uuid：两段一起删，和界面看到的一致
+  // H1/R2-H01：孤立起点持久化后，A1 与 A2 在重开会话后仍独立显示为两个气泡；删 A1 时不得越界连删孤立的 A2
   assert.equal(deleteMessage(s.sid, "U1", 1, "bot", s.ids.U1, s.ids.a1).ok, true);
-  assert.deepEqual(s.lines().map((e) => e.message.content[0]?.text ?? e.message.content), ["U1", "U3", "A3"]);
+  assert.deepEqual(s.lines().map((e) => e.message.content[0]?.text ?? e.message.content), ["U1", "A2", "U3", "A3"]);
   // 正常删：回复 uuid 对得上
   assert.equal(deleteMessage(s.sid, "U3", 0, "bot", s.ids.U3, s.ids.a3).ok, true);
 });
@@ -197,7 +197,7 @@ test("B01 一家正在跑时改它的地址或密钥被拒；只改默认型号�
 });
 
 // ── 定时任务 ──
-test("B05 定时任务不塞进同一会话里空闲着的手动轮次", async () => {
+test("B05 无人值守轮次不塞进同一会话里空闲着的手动轮次", async () => {
   const { enqueue, QUEUE } = await import("../gw/queue.mjs");
   const { RUNS } = await import("../gw/runs.mjs");
   let injected = 0;
@@ -208,41 +208,13 @@ test("B05 定时任务不塞进同一会话里空闲着的手动轮次", async (
   fs.mkdirSync(path.dirname(tf), { recursive: true }); fs.writeFileSync(tf, "");
   RUNS.set("b05-manual", { id: "b05-manual", text: "", startedAt: Date.now(), log: [], sessionId: sid, idle: true, ended: false, inputOpen: true, provider: "x", lane: "s:" + sid, inject: () => { injected++; return true; }, pendingInject: [] });
   try {
-    const it = enqueue({ internal: true, message: "定时任务正文", sessionId: sid, sched: { taskId: "t", key: "k" }, unattended: true, timeoutMs: 60000 });
+    const it = enqueue({ internal: true, message: "无人值守正文", sessionId: sid, unattended: true, timeoutMs: 60000 });
     assert.equal(!!it.injected, false);
     assert.equal(injected, 0);
     const i = QUEUE.findIndex((q) => q.id === it.id);
     assert.ok(i >= 0, "排在队里等那一轮结束");
     QUEUE.splice(i, 1);
   } finally { RUNS.delete("b05-manual"); fs.rmSync(path.dirname(tf), { recursive: true, force: true }); }
-});
-
-test("B16/B17 一次性任务到点排队：计时不把它当过期关掉；排队中被删，醒来后不再入队", async (t) => {
-  const { _schedForTest: S } = await import("../gw/sched.mjs");
-  const { QUEUE } = await import("../gw/queue.mjs");
-  const { RUNS, maxParallel } = await import("../gw/runs.mjs");
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const task = { id: "b17", name: "b17", prompt: "做事", on: true, freq: { kind: "once" }, nextAt: null, busy: "queue", session: "new", perm: "read" };
-  S.DB.tasks.push(task);
-  // 0.6.10：busy 按 RUNS.size >= maxParallel 算（和 queue.pump 同口径），要把并行槽占满才会排队
-  const fakes = [];
-  for (let i = 0; i < maxParallel(); i++) { const id = "b17-busy" + i; fakes.push(id); RUNS.set(id, { id, text: "", startedAt: Date.now(), log: [], idle: false, ended: false }); }
-  t.after(() => { for (const id of fakes) RUNS.delete(id); });
-  const allow = S.DB.allowLogin; S.DB.allowLogin = true;   // 测试环境默认接口是订阅账户：不放开的话一进来就跳过了
-  t.after(() => { S.DB.allowLogin = allow; });
-  const q0 = QUEUE.length;
-  const going = S.fire(task, { reason: "due" });
-  await new Promise((r) => setImmediate(r));
-  S.tick();                                        // 排队中：nextAt 是空的
-  assert.equal(task.on, true, "排队中的一次性任务不能被当成时间已过关掉");
-  assert.ok(!S.runlog().some((r) => r.taskId === "b17" && /时间已过/.test(r.msg)));
-  // 排队中被删，别的对话又正好在醒来前结束
-  S.DB.tasks.splice(S.DB.tasks.indexOf(task), 1);
-  for (const id of fakes) RUNS.delete(id);
-  t.mock.timers.tick(30000);
-  await going;
-  assert.equal(QUEUE.length, q0, "删了的任务不能再入队");
-  assert.ok(S.runlog().some((r) => r.taskId === "b17" && /被关掉或删了/.test(r.msg)));
 });
 
 test("B19 全局是 API 接口、某个会话单独用订阅登录账户在跑：不许退出登录", async (t) => {
@@ -400,34 +372,4 @@ test("B18 新会话只暂存了型号、项目默认另一家：界面预览和�
     const g = effectiveModel(null, "b18p", { provider: run.P.id === b.body.id ? undefined : b.body.id, model: "x" });
     assert.ok(g.provider);
   } finally { PROJECTS.splice(PROJECTS.findIndex((p) => p.id === "b18p"), 1); }
-});
-
-test("复核 中-1/中-2 定时任务已入队：条目被 ✕ 掉不再一直「在跑」；入队后任务被删就不开跑", async (t) => {
-  const { _schedForTest: S } = await import("../gw/sched.mjs");
-  const { QUEUE, START_GUARDS } = await import("../gw/queue.mjs");
-  const { RUNS, maxParallel } = await import("../gw/runs.mjs");
-  const allow = S.DB.allowLogin; S.DB.allowLogin = true;
-  // 并行占满：入队的条目留在队列里，不会真起 claude
-  const fake = [];
-  for (let i = 0; i < maxParallel(); i++) { const id = "dsk-busy" + i; fake.push(id); RUNS.set(id, { id, text: "", startedAt: Date.now(), log: [], idle: false, ended: false, lane: "x:" + i }); }
-  t.after(() => { S.DB.allowLogin = allow; for (const id of fake) RUNS.delete(id); });
-  const mk = (id) => { const task = { id, name: id, prompt: "做事", on: true, freq: { kind: "once" }, nextAt: null, busy: "run", session: "new", perm: "read" }; S.DB.tasks.push(task); return task; };
-  // 中-1
-  const a = mk("dsk-a");
-  const ia = await S.fire(a, { reason: "due" });
-  assert.ok(ia && QUEUE.includes(ia), "排在队列里");
-  assert.ok(S.running().some((x) => x.taskId === "dsk-a"));
-  QUEUE.splice(QUEUE.indexOf(ia), 1);            // 用户在队列里 ✕ 掉
-  assert.ok(!S.running().some((x) => x.taskId === "dsk-a"), "队列里没了就不算在跑");
-  S.tick();
-  assert.equal(a.on, false, "一次性任务照常按时间已过关掉，不会冻住");
-  // 中-2
-  const b = mk("dsk-b");
-  const ib = await S.fire(b, { reason: "due" });
-  assert.ok(ib && QUEUE.includes(ib));
-  S.DB.tasks.splice(S.DB.tasks.indexOf(b), 1);    // 入队之后删掉任务
-  assert.equal(START_GUARDS.every((g) => g(ib) !== false), false, "开跑前要拦下");
-  assert.ok(!S.running().some((x) => x.taskId === "dsk-b") || QUEUE.includes(ib));
-  QUEUE.splice(QUEUE.indexOf(ib), 1);
-  S.DB.tasks.splice(S.DB.tasks.indexOf(a), 1);
 });

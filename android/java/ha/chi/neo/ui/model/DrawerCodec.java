@@ -208,7 +208,8 @@ public final class DrawerCodec {
             if ("tool_use".equals(role)) {
                 Map<String, Object> inp = MiniJson.asObj(m.get("input"));
                 String sum = firstNonEmpty(inp, "toolSummary", "description", "CommandLine", "command",
-                    "Path", "TargetFile", "file_path", "path", "Query", "query", "Pattern", "pattern");
+                    "Path", "TargetFile", "file_path", "path", "Query", "query", "Pattern", "pattern",
+                    "ImageName", "Role", "Recipient", "URL", "url");
                 if (text.isEmpty() && !inp.isEmpty()) text = JsonWriter.stringify(inp);
                 out.add(new DrawerModels.AgentStepItem(role, id, name, sum, text, true, false));
             } else if ("tool_result".equals(role)) {

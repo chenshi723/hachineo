@@ -21,6 +21,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -56,7 +57,7 @@ final class WorkspaceViewerPanelHelper {
                 WorkspaceViewerBackend.StatResult st = backend.stat(path);
                 if (!stillValid.getAsBoolean()) return;
                 if (st == null || !st.ok()) {
-                    String err = (st != null && !st.error().isEmpty()) ? st.error() : NativeTheme.t("读取失败");
+                    String err = (st != null && !st.error().isEmpty()) ? st.error() : UiCopy.readFailed();
                     main.post(() -> { if (stillValid.getAsBoolean()) cb.onError(err, retry); });
                     return;
                 }
@@ -104,7 +105,7 @@ final class WorkspaceViewerPanelHelper {
         WorkspaceViewerBackend.RawFileResult raw = backend.readRaw(path);
         if (!stillValid.getAsBoolean()) return;
         if (raw == null) {
-            main.post(() -> { if (stillValid.getAsBoolean()) cb.onError(NativeTheme.t("读取失败"), retry); });
+            main.post(() -> { if (stillValid.getAsBoolean()) cb.onError(UiCopy.readFailed(), retry); });
             return;
         }
         if (raw.tooLarge()) {
@@ -117,7 +118,7 @@ final class WorkspaceViewerPanelHelper {
             return;
         }
         if (!raw.ok()) {
-            String err = raw.error().isEmpty() ? NativeTheme.t("读取失败") : raw.error();
+            String err = raw.error().isEmpty() ? UiCopy.readFailed() : raw.error();
             main.post(() -> { if (stillValid.getAsBoolean()) cb.onError(err, retry); });
             return;
         }
@@ -396,7 +397,7 @@ final class WorkspaceViewerPanelHelper {
 
     static String safeErr(Exception e) {
         String m = e == null ? "" : e.getMessage();
-        return (m == null || m.isEmpty()) ? NativeTheme.t("操作失败") : m;
+        return (m == null || m.isEmpty()) ? UiCopy.opFailed() : m;
     }
 
     static Activity findActivity(Context ctx) {

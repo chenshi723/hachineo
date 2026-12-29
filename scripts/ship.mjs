@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ─────────────────────────────────────────────────────────────────────
-//  ship.mjs —— App 发版一条命令：改版本号 → 更新日志 → 提交 → 打包 → 核包 →（点头后）推送 → Release → 对账 → 装机
+//  ship.mjs —— App 发版一条命令：改版本号 → 提交 → 打包 → 核包 →（点头后）推送 → Release → 对账 → 装机
 //
 //  用法:  node scripts/ship.mjs <版本> [--engine agy|codex] [--title "一句话"]  本地走到核包为止（改版本号、提交、打包），不碰网络
 //         node scripts/ship.mjs <版本> [--engine agy|codex] --publish [--dry-run] 接着推送、建 Release、下载核哈希、发签名静态清单
@@ -8,10 +8,9 @@
 //         node scripts/ship.mjs <版本> --from <步骤>                            从某步重来（之前的步骤视为已完成）
 //         node scripts/ship.mjs <版本> --check                                  只对账：清单、包、提交、Release 逐项核一遍，不改东西
 //         node scripts/ship.mjs dev [--engine agy|codex] [--install]            只打包当前工作树（不改版本号、不提交），给装机自测用
-//  步骤:  preflight → bump → changelog → commit → build → verify ┃ push → release → check → feed → site ┃ install
+//  步骤:  preflight → bump → commit → build → verify ┃ push → release → check → feed → site ┃ install
 //  状态记在 ~/.work/ship/<版本>[-codex]/state.json：断了再跑同一条命令，从没做完的那步接着来。
 //
-//  发版前要写好 android/assets/whatsnew[-codex]/v<版本>.zh.md 和 .en.md（App 里弹的、Release 正文都是它）。
 //  推送和发布对外可见，所以必须显式给 --publish；按约定要先得到用户点头。
 //  钥匙、令牌都在构建机私有目录，脚本只把路径交给 build.sh / release.sh，不读出来、不打印。
 // ─────────────────────────────────────────────────────────────────────
@@ -29,7 +28,7 @@ const HOME = process.env.HOME;
 const F = "/data/user/0/li.dsh.claudecli/files", P = `${F}/toolchain/dshtc/prefix`, OLD = fs.existsSync(P);
 const BLD = process.env.BLDTOOLS || (OLD ? `${F}/bldtools` : path.join(HOME, ".bldtools"));
 const MANI = path.join(ROOT, "android/AndroidManifest.xml");
-const STEPS = ["preflight", "bump", "changelog", "commit", "build", "verify", "push", "release", "check", "feed", "site", "install"];
+const STEPS = ["preflight", "bump", "commit", "build", "verify", "push", "release", "check", "feed", "site", "install"];
 const PUBLIC = ["push", "release", "check", "feed", "site"];
 // 官网：HachiNeo 暂无独立站点（E-09）。HACHINEO_SITE 没配时 S.site() 直接跳过；
 // 若误配 HACHINEO_SITE 则直接报错停下，待 HachiNeo 有自有站点后再接入。
@@ -55,9 +54,6 @@ const REPO = process.env.REPO || (IS_CODEX ? "chenshi723/codnexture" : "chenshi7
 const PKG = IS_CODEX ? "ha.chi.codnexture" : "ha.chi.neo";
 const APK_NAME = IS_CODEX ? "codnexture.apk" : "hachineo.apk";
 const APK36_NAME = IS_CODEX ? "codnexture-36.apk" : "hachineo-36.apk";
-const WN_REL = IS_CODEX ? "android/assets/whatsnew-codex" : "android/assets/whatsnew";
-const CL_REL = IS_CODEX ? "gateway/web/changelog-codex" : "gateway/web/changelog";
-const WN = path.join(ROOT, WN_REL);
 const TARGETS = releaseTargetsFor(ENGINE);
 const APK = path.join(ROOT, defaultOutApkRelPath(28, ENGINE));
 // 双方案（Q4=A）：targetSdk 28（默认、兼容最好）与 targetSdk 36；正式发版双包均须验收通过
@@ -91,7 +87,6 @@ const git = (...a) => sh("git", ["-c", "safe.directory=*", "-C", ROOT, ...a]);
 const gitc = (...a) => sh("git", ["-c", "safe.directory=*", "-C", ROOT, ...a]);
 const shaFile = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 const mani = () => { const s = fs.readFileSync(MANI, "utf8"); return { code: +s.match(/android:versionCode="(\d+)"/)[1], name: s.match(/android:versionName="([^"]*)"/)[1] }; };
-const wn = (lang) => path.join(WN, `v${VER}.${lang}.md`);
 // /sdcard 是 FUSE，刚写的小文件 stat 可能报旧大小：提交前逐个核 stat 与实际读到的字节数
 function fuseOk(files) {
   const bad = files.filter((f) => fs.existsSync(f) && fs.statSync(f).size !== fs.readFileSync(f).length);
@@ -117,13 +112,8 @@ const S = {
     }
     const cur = mani();
     if (cur.name !== VER && cmpVer(VER, cur.name) <= 0) throw new Error(`${VER} 不比当前 ${cur.name} 新`);
-    for (const l of ["zh", "en"]) if (!fs.existsSync(wn(l)) || !fs.readFileSync(wn(l), "utf8").trim()) throw new Error(`缺更新说明 ${path.relative(ROOT, wn(l))}`);
     // 允许没提交的只有这次发版自己要提交的东西
-    const allowed = (f) => f === "android/AndroidManifest.xml"
-      || f.startsWith("android/assets/whatsnew/")
-      || f.startsWith("android/assets/whatsnew-codex/")
-      || f.startsWith("gateway/web/changelog/")
-      || f.startsWith("gateway/web/changelog-codex/");
+    const allowed = (f) => f === "android/AndroidManifest.xml";
     // sh() 会 trim，第一行开头的空格没了，不能按固定 3 个字符切路径
     const dirty = git("status", "--porcelain").split("\n").filter(Boolean).map((l) => l.replace(/^[ MADRCUT?!]{1,2} /, "")).filter((f) => !allowed(f));
     if (dirty.length) throw new Error("工作区还有别的没提交的改动，先提交或收起：\n  " + dirty.join("\n  "));
@@ -170,20 +160,12 @@ const S = {
     state.code = code;
     console.log(`  versionCode ${cur.code} → ${code}，versionName → ${VER}`);
   },
-  changelog() {
-    run("node", [path.join(ROOT, "scripts/changelog.mjs"), "--engine", ENGINE], { cwd: ROOT });
-    if (VER.includes("-")) { console.log(`  预发布版本 ${VER} 不写入正式更新日志`); return; }
-    for (const l of ["zh", "en"]) {
-      const j = JSON.parse(fs.readFileSync(path.join(ROOT, `${CL_REL}/${l}.json`), "utf8"));
-      if (!j.some((x) => x.v === VER)) throw new Error(`更新日志 ${CL_REL}/${l}.json 里没有 ${VER}`);
-    }
-  },
   commit() {
-    const files = ["android/AndroidManifest.xml", `${WN_REL}/v${VER}.zh.md`, `${WN_REL}/v${VER}.en.md`, `${CL_REL}/zh.json`, `${CL_REL}/en.json`];
+    const files = ["android/AndroidManifest.xml"];
     fuseOk(files.map((f) => path.join(ROOT, f)));
     git("add", ...files);
     if (!git("diff", "--cached", "--name-only")) { console.log("  没有要提交的（已提交过）"); state.commit = git("rev-parse", "HEAD"); return; }
-    const title = TITLE || fs.readFileSync(wn("zh"), "utf8").split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find(Boolean) || "";
+    const title = TITLE || "";
     gitc("commit", "-q", "-m", `v${VER}${title ? "：" + title : ""}`);
     state.commit = git("rev-parse", "HEAD");
     console.log("  " + git("log", "--oneline", "-1"));

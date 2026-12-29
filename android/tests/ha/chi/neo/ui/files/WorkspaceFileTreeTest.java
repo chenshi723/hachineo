@@ -552,7 +552,8 @@ public final class WorkspaceFileTreeTest {
         String actionsSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceFileActionsHelper.java"));
         String popoverSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceFileMenuPopover.java"));
         String filesCtrlSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceFilesController.java"));
-        String archiveSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceArchivePanel.java"));
+        String archiveSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceArchivePanel.java"))
+            + "\n" + Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceArchiveDialogs.java"));
         String browserSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/web/BrowserPaneChrome.java"));
         String pdfSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/shell/PdfFileChooser.java"));
         String pickerSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/shell/WorkspaceProjectPicker.java"));
@@ -924,7 +925,8 @@ public final class WorkspaceFileTreeTest {
         String termSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/web/TerminalPane.java"));
         String pdfSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/shell/PdfFileChooser.java"));
         String shellSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/shell/NativeWorkspaceShell.java"));
-        String archiveSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceArchivePanel.java"));
+        String archiveSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceArchivePanel.java"))
+            + "\n" + Files.readString(Path.of("android/java/ha/chi/neo/ui/files/WorkspaceArchiveDialogs.java"));
         String drawerSrc = Files.readString(Path.of("android/java/ha/chi/neo/ui/drawer/DrawerDialogs.java"));
         check(termSrc.contains("ThemeDialogControls.safeDismiss(") && pdfSrc.contains("ThemeDialogControls.safeDismiss(")
                 && shellSrc.contains("ThemeDialogControls.safeRunAll("),
@@ -993,7 +995,8 @@ public final class WorkspaceFileTreeTest {
                                 || name.equals("android.widget.PopupWindow")
                                 || name.startsWith("ha.chi.neo.ui.theme.ThemeDialogControls")
                                 || name.startsWith("ha.chi.neo.ui.theme.ThemeDialogHelper")
-                                || name.startsWith("ha.chi.neo.ui.theme.ThemeAnchorBounds"))) {
+                                || name.startsWith("ha.chi.neo.ui.theme.ThemeAnchorBounds")
+                                || name.startsWith("ha.chi.neo.ui.theme.UiOverlayAnim"))) {
                             try { c = findClass(name); } catch (ClassNotFoundException ignored) { /* 委托父类加载 */ }
                         }
                         if (c == null) c = super.loadClass(name, false);
@@ -1068,44 +1071,89 @@ public final class WorkspaceFileTreeTest {
         }
     }
 
+    private static void testArea1OptimisticDeleteAndTransition() {
+        // 1. 乐观删除 + 失败局部回滚：支持当前目录，不误恢复已删项
+        WorkspaceFileTree t = new WorkspaceFileTree();
+        t.reset(folder("/ws", dir("docs"), file("a.txt"), file("b.txt"), file("c.txt")));
+        check(t.rows().size() == 4, "initial tree has 4 visible rows");
+
+        List<WorkspaceFileTree.RemovedEntry> snap = t.removePaths(List.of("/ws/a.txt", "/ws/c.txt"));
+        check(snap.size() == 2 && !t.hasVisiblePath("/ws/a.txt") && !t.hasVisiblePath("/ws/c.txt")
+            && t.hasVisiblePath("/ws/b.txt") && t.hasVisiblePath("/ws/docs") && t.rows().size() == 2,
+            "optimistic removePaths immediately hides deleted items");
+
+        // 模拟部分失败：a.txt 删除成功，c.txt 删除失败 -> 只恢复 c.txt 到原位，绝不闪回 a.txt
+        WorkspaceFilesController.Source partialFailSrc = new WorkspaceFilesController.Source() {
+            @Override public WorkspaceFiles.Directory list(String path) { return null; }
+            @Override public WorkspaceFiles.Document file(String path) { return null; }
+            @Override public WorkspaceFiles.Document diff(String path) { return null; }
+            @Override public void delete(String path) throws java.io.IOException {
+                if ("/ws/c.txt".equals(path)) throw new java.io.IOException("EACCES");
+            }
+        };
+        WorkspaceFileActionsHelper.BatchDeleteOutcome outcome = WorkspaceFileActionsHelper.executeDeletes(
+            partialFailSrc, List.of("/ws/a.txt", "/ws/c.txt"));
+        check(outcome.failedPaths().equals(List.of("/ws/c.txt")) && "EACCES".equals(outcome.firstError()),
+            "executeDeletes records exact failed path and first error message");
+        List<WorkspaceFileTree.RemovedEntry> toRestore = WorkspaceFileActionsHelper.selectFailedEntries(snap, outcome.failedPaths());
+        check(toRestore.size() == 1 && t.restoreRemoved(toRestore),
+            "selectFailedEntries isolates only failed entry and restoreRemoved reinserts it");
+        check(t.hasVisiblePath("/ws/c.txt") && !t.hasVisiblePath("/ws/a.txt")
+            && t.rows().size() == 3,
+            "partial rollback restores only failed c.txt without resurrecting succeeded deletes");
+
+        // 删除目录条目时同步从可见行中移除
+        t.removePaths(List.of("/ws/docs"));
+        check(!t.hasVisiblePath("/ws/docs"),
+            "removing directory removes it from visible paths");
+
+        // 2. DialogHolder.guardTransition：先执行二次弹窗过渡（不提前 dismiss），仅在未接管时收口旧窗
+        WorkspaceFileDialogs.DialogHolder h = new WorkspaceFileDialogs.DialogHolder();
+        Object tokMenu = new Object(), tokConfirm = new Object();
+        FakeDialogHandle menuDlg = new FakeDialogHandle(true, false, false);
+        FakeDialogHandle confirmDlg = new FakeDialogHandle(true, false, false);
+        h.openHandle(menuDlg, tokMenu, true);
+        boolean[] menuStillShowingWhenConfirmOpens = { false };
+        Runnable transClick = h.guardTransition(tokMenu, () -> {
+            menuStillShowingWhenConfirmOpens[0] = menuDlg.isShowing() && menuDlg.dismissCalls == 0;
+            h.openHandle(confirmDlg, tokConfirm, true);
+        });
+        transClick.run();
+        transClick.run(); // one-shot
+        check(menuStillShowingWhenConfirmOpens[0] && confirmDlg.isShowing() && h.isActiveToken(tokConfirm)
+            && menuDlg.dismissCalls == 1,
+            "guardTransition keeps old menu alive until confirm dialog opens, eliminating inter-dialog white flash");
+
+        // 若 action 未接管旧窗，guardTransition 自动兜底 dismiss 旧窗
+        FakeDialogHandle orphanDlg = new FakeDialogHandle(true, false, false);
+        Object tokOrphan = new Object();
+        h.openHandle(orphanDlg, tokOrphan, true);
+        h.guardTransition(tokOrphan, () -> {}).run();
+        check(!orphanDlg.isShowing() && orphanDlg.dismissCalls == 1,
+            "guardTransition dismisses old dialog if action did not take over holder");
+    }
+
     public static void run() throws Exception {
         WorkspaceFileTree t = new WorkspaceFileTree();
         t.reset(folder("/repo", dir("src"), dir("link"), file("README.md")));
-        check(t.rows().size() == 3 && !t.isOpen("/repo/src"), "directory entries start collapsed");
-        check(t.open("/repo/src") && t.rows().get(0).loading(), "first open begins an async load");
-        check(!t.open("/repo/src"), "repeated taps don't duplicate the in-flight request");
-        t.close("/repo/src");
-        t.completed("/repo/src", folder("/repo/src", file("Foo.java")), "");
-        check(t.rows().size() == 3 && !t.hasVisiblePath("/repo/src/Foo.java"), "late result of closed branch is cached, not shown");
-        check(!t.open("/repo/src") && t.rows().get(1).path().equals("/repo/src/Foo.java")
-            && t.rows().get(1).depth() == 1, "reopening inserts children before the next sibling without refetching");
-        check(t.open("/repo/link"), "start symlink lookup");
-        t.completed("/repo/link", folder("/other", file("Foo.java")), "");
-        check(t.rows().stream().anyMatch(row -> row.path().equals("/repo/link/Foo.java")),
-            "symlink content keeps the browsed path rather than conflicting with another branch");
+        check(t.rows().size() == 3 && t.hasVisiblePath("/repo/src") && t.findRow("/repo/README.md") != null,
+            "reset populates flat directory rows and index");
         t.reset(folder("/next", dir("new")));
-        t.completed("/repo/src", folder("/repo/src", file("Late.java")), "");
-        check(t.rows().size() == 1 && t.rows().get(0).path().equals("/next/new"), "switching work roots discards stale branch data");
-        check(t.open("/next/new"), "new root starts its own request");
-        t.completed("/next/new", null, "denied");
-        check(t.rows().get(0).error().equals("denied") && t.open("/next/new"), "error belongs to the folder row and can be retried");
+        check(t.rows().size() == 1 && t.rows().get(0).path().equals("/next/new") && !t.hasVisiblePath("/repo/src"),
+            "switching work roots discards stale directory rows");
         t.cancelLoads();
-        check(!t.rows().get(0).loading() && t.open("/next/new"), "closing the pane cancels pending tree state");
+        check(t.rows().size() == 1, "cancelLoads leaves current root rows intact");
 
         var entries = new ArrayList<WorkspaceFiles.Entry>();
-        for (int i = 0; i < 1000; i++) entries.add(file("x" + i));
-        t.reset(folder("/big", dir("a"), dir("b"), dir("c")));
-        for (String name : List.of("a", "b", "c")) {
-            String path = "/big/" + name;
-            t.open(path);
-            t.completed(path, new WorkspaceFiles.Directory(path, "/big", entries, List.of(), false), "");
-        }
-        check(t.rows().size() == 2500 && t.partial(), "very wide trees cap row count and tell the user");
+        for (int i = 0; i < 2600; i++) entries.add(file("x" + i));
+        t.reset(new WorkspaceFiles.Directory("/big", "/", entries, List.of(), false));
+        check(t.rows().size() == 2500 && t.partial(), "very wide directories cap row count and tell the user");
         testR112DialogHolderLifecycleContracts();
         testStoragePermissionAndBreadcrumbs();
         testUnifiedNativeDialogStyleContracts();
         testAdaptivePhoneTabletMenuContracts();
         testFormalHardeningCe1ToCe14();
+        testArea1OptimisticDeleteAndTransition();
         System.out.println("PASS WorkspaceFileTreeTest (" + passed + " assertions)");
     }
 

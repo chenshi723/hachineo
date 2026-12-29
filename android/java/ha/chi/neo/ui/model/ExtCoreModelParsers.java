@@ -193,6 +193,7 @@ final class ExtCoreModelParsers {
             String dir = MiniJson.str(s, "dir", "");
             if (dir.isEmpty()) continue;
             String name = MiniJson.str(s, "name", dir);
+            boolean ro = MiniJson.bool(s, "readonly", false);
             out.add(new ExtCoreModels.SkillItem(
                 dir,
                 name.isEmpty() ? dir : name,
@@ -202,8 +203,10 @@ final class ExtCoreModelParsers {
                 MiniJson.bool(s, "official", false),
                 MiniJson.bool(s, "orphan", false),
                 MiniJson.str(s, "source", "claude"),
-                MiniJson.bool(s, "readonly", false),
-                MiniJson.str(s, "mode", "on")));
+                ro,
+                MiniJson.str(s, "mode", "on"),
+                MiniJson.bool(s, "deletable", !ro),
+                MiniJson.bool(s, "toggleable", !ro)));
         }
         return new ExtCoreModels.SkillsResponse(
             true,

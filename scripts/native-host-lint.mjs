@@ -37,7 +37,7 @@ const SCROLLABLE_RE = /\b(?:new\s+(?:[\w]+\.)*(?:ScrollView|HorizontalScrollView
 const OVER_SCROLL_NEVER_RE = /\bOVER_SCROLL_NEVER\b/g;
 const OVER_SCROLL_BAD_RE = /\b(?:OVER_SCROLL_IF_CONTENT_SCROLLS|OVER_SCROLL_ALWAYS)\b/g;
 const BODY_TYPEFACE_RE = /\.body(?:Bold)?Typeface\b/g;
-const RAW_SKIN_LITERAL_RE = /(?<!\\)"(?:goucheng|shise|zhuyue|qiusuo|native)"/g;
+const RAW_SKIN_LITERAL_RE = /(?<!\\)"(?:goucheng|shise|zhuyue|qiusuo|sujian|native)"/g;
 const SKIN_CONST_RE = /\bThemePrefs\.SKIN_[A-Z0-9_]+\b/g;
 const INFINITE_ANIM_RE = /\b(?:ValueAnimator|ObjectAnimator)\.INFINITE\b/g;
 const REMOVED_UIMOTION_RE = /\b(?:popIn|sheetSlideIn|dialogFadeScaleIn|rotateTo|fadeScaleVisible|bounceTick|staggerRevealRow)\s*\(/g;
@@ -191,6 +191,80 @@ export function findPackedLines(raw, maxChars = PACKED_LINE_MAX_CHARS, minSemico
     if (semis >= minSemicolons) hits.push(idx + 1);
   }
   return hits;
+}
+
+/** Tarjan 强连通分量计算（仅返回 size > 1 的非平凡 SCC，成员与分量均稳定排序）。 */
+export function computeShellSccs(nodes, adj) {
+  let index = 0;
+  const stack = [];
+  const onStack = new Set();
+  const idxMap = new Map();
+  const lowMap = new Map();
+  const sccs = [];
+
+  function strongconnect(v) {
+    idxMap.set(v, index);
+    lowMap.set(v, index);
+    index++;
+    stack.push(v);
+    onStack.add(v);
+
+    for (const w of [...(adj.get(v) || [])].sort()) {
+      if (!adj.has(w)) continue;
+      if (!idxMap.has(w)) {
+        strongconnect(w);
+        lowMap.set(v, Math.min(lowMap.get(v), lowMap.get(w)));
+      } else if (onStack.has(w)) {
+        lowMap.set(v, Math.min(lowMap.get(v), idxMap.get(w)));
+      }
+    }
+
+    if (lowMap.get(v) === idxMap.get(v)) {
+      const comp = [];
+      let w;
+      do {
+        w = stack.pop();
+        onStack.delete(w);
+        comp.push(w);
+      } while (w !== v);
+      if (comp.length > 1) sccs.push(comp.sort());
+    }
+  }
+
+  for (const node of nodes) {
+    if (!idxMap.has(node)) strongconnect(node);
+  }
+  return sccs.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
+}
+
+/** 计算从 to 回到 from 的 BFS 最短有向环路径 [from, to, ..., from]。 */
+export function findShortestShellCycle(from, to, adj) {
+  if (from === to) return [from, to];
+  const visited = new Set([to]);
+  const parent = new Map();
+  const queue = [to];
+  let head = 0;
+  while (head < queue.length) {
+    const cur = queue[head++];
+    for (const next of [...(adj.get(cur) || [])].sort()) {
+      if (next === from) {
+        const rev = [];
+        let node = cur;
+        while (node !== undefined) {
+          rev.push(node);
+          node = parent.get(node);
+        }
+        rev.reverse();
+        return [from, ...rev, from];
+      }
+      if (!visited.has(next) && adj.has(next)) {
+        visited.add(next);
+        parent.set(next, cur);
+        queue.push(next);
+      }
+    }
+  }
+  return null;
 }
 
 function loadBaseline(root, opts, recordFail) {
@@ -376,17 +450,30 @@ export function runNativeHostLint(opts = {}) {
     }
   }
 
-  // ── R-21.4 ui/shell/ 同包词法双向互引收缩守卫 ────────────────────────────
+  // ── R-21.4 ui/shell/ 同包词法双向互引与多跳 SCC 强连通分量收缩守卫 ──────
+  const baselineWhere = opts.baselinePath ? rel(path.resolve(opts.baselinePath)) : DEFAULT_BASELINE_NAME;
   const shellNames = [...shellTokens.keys()].sort();
+  const shellNameSet = new Set(shellNames);
+  const shellAdj = new Map();
+  for (const name of shellNames) {
+    const deps = new Set();
+    for (const tok of shellTokens.get(name)) {
+      if (tok !== name && shellNameSet.has(tok)) deps.add(tok);
+    }
+    shellAdj.set(name, deps);
+  }
+
   const observedMutualPairs = [];
+  const reportedNewMutualPairs = new Set();
   const shellDirRel = rel(path.join(uiRoot, "shell"));
   for (let i = 0; i < shellNames.length; i++) {
     for (let j = i + 1; j < shellNames.length; j++) {
       const a = shellNames[i], b = shellNames[j];
-      if (shellTokens.get(a).has(b) && shellTokens.get(b).has(a)) {
+      if (shellAdj.get(a).has(b) && shellAdj.get(b).has(a)) {
         const pair = `${a} <-> ${b}`;
         observedMutualPairs.push(pair);
         if (!allowedMutualPairs.has(pair)) {
+          reportedNewMutualPairs.add(pair);
           recordFail(
             shellDirRel,
             `ui/shell/ 禁止新增同包双向互引：${pair}（请拆分为单向依赖或回调接口）`,
@@ -396,7 +483,86 @@ export function runNativeHostLint(opts = {}) {
     }
   }
 
-  const baselineWhere = opts.baselinePath ? rel(path.resolve(opts.baselinePath)) : DEFAULT_BASELINE_NAME;
+  const hasShellSccsProp = Object.prototype.hasOwnProperty.call(baseline, "shellSccs");
+  const hasShellSccEdgesProp = Object.prototype.hasOwnProperty.call(baseline, "shellSccEdges");
+  const baseSccSets = [];
+  if (hasShellSccsProp) {
+    if (!Array.isArray(baseline.shellSccs)) {
+      recordFail(baselineWhere, "shellSccs 必须是字符串数组的数组");
+    } else {
+      for (const comp of baseline.shellSccs) {
+        if (!Array.isArray(comp) || comp.length < 2 || comp.some((x) => typeof x !== "string" || !x.trim())) {
+          recordFail(baselineWhere, `shellSccs 包含非法强连通分量条目：${JSON.stringify(comp)}`);
+          continue;
+        }
+        baseSccSets.push(new Set(comp.map((x) => x.trim())));
+      }
+    }
+  }
+  const allowedSccEdges = new Set();
+  if (hasShellSccEdgesProp) {
+    if (!Array.isArray(baseline.shellSccEdges)) {
+      recordFail(baselineWhere, "shellSccEdges 必须是字符串数组");
+    } else {
+      for (const edge of baseline.shellSccEdges) {
+        if (typeof edge !== "string" || !edge.includes(" -> ")) {
+          recordFail(baselineWhere, `shellSccEdges 包含非法有向边条目：${JSON.stringify(edge)}`);
+          continue;
+        }
+        allowedSccEdges.add(edge.trim());
+      }
+    }
+  }
+
+  const observedSccs = computeShellSccs(shellNames, shellAdj);
+  const observedSccEdges = [];
+  for (const scc of observedSccs) {
+    const memberSet = new Set(scc);
+    for (const u of scc) {
+      for (const v of [...shellAdj.get(u)].sort()) {
+        if (memberSet.has(v)) observedSccEdges.push(`${u} -> ${v}`);
+      }
+    }
+    // 2 节点 SCC 等价于 2 跳双向互引：若已由 shellMutualPairs 报错或未声明 shellSccs 且在 allowedMutualPairs 内，避免重复报错
+    if (scc.length === 2) {
+      const pair = `${scc[0]} <-> ${scc[1]}`;
+      if (reportedNewMutualPairs.has(pair)) continue;
+      if (!hasShellSccsProp && allowedMutualPairs.has(pair)) continue;
+    }
+    const isSubsetOfSingleBase = baseSccSets.some((bSet) => scc.every((node) => bSet.has(node)));
+    if (!isSubsetOfSingleBase) {
+      const overlapped = baseSccSets.filter((bSet) => scc.some((node) => bSet.has(node)));
+      if (overlapped.length > 1) {
+        recordFail(
+          shellDirRel,
+          `ui/shell/ 禁止合并多个历史 SCC 循环依赖（${scc.length} 类合并了 ${overlapped.length} 个独立基线 SCC）：${scc.join(", ")}`,
+        );
+      } else {
+        const base = overlapped[0];
+        const added = base ? scc.filter((node) => !base.has(node)) : scc;
+        recordFail(
+          shellDirRel,
+          `ui/shell/ 禁止新增或扩张多跳循环依赖 SCC（${scc.length} 类，超出基线成员：${added.join(", ")}）`,
+        );
+      }
+    }
+  }
+  observedSccEdges.sort();
+
+  if (hasShellSccEdgesProp) {
+    for (const edgeKey of observedSccEdges) {
+      if (allowedSccEdges.has(edgeKey)) continue;
+      const [from, to] = edgeKey.split(" -> ");
+      const pair = from < to ? `${from} <-> ${to}` : `${to} <-> ${from}`;
+      if (reportedNewMutualPairs.has(pair)) continue;
+      const cycle = findShortestShellCycle(from, to, shellAdj);
+      const cycleText = cycle ? cycle.join(" -> ") : `${from} -> ${to} -> ... -> ${from}`;
+      recordFail(
+        shellDirRel,
+        `ui/shell/ 禁止新增 SCC 环内有向边：${edgeKey}（最短环：${cycleText}）`,
+      );
+    }
+  }
 
   // ── R-21.5 android/tests/**/*.java 波次测试命名冻结守卫 ────────────────
   const hasLegacyWaveProp = Object.prototype.hasOwnProperty.call(baseline, "legacyJavaWaveTests");
@@ -460,6 +626,8 @@ export function runNativeHostLint(opts = {}) {
     packedFiles: packedFilesCount,
     packedLines: packedLinesTotal,
     shellMutualPairs: observedMutualPairs,
+    shellSccs: observedSccs,
+    shellSccEdges: observedSccEdges,
   };
 }
 
@@ -480,7 +648,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     for (const e of res.errors) console.error("  - " + e);
     process.exit(1);
   }
+  const sccDesc = res.shellSccs.length ? `${res.shellSccs.length} 个（${res.shellSccs.map((c) => c.length).join("+")} 类/${res.shellSccEdges.length} 边）` : "0 个";
   console.log(
-    `✓ native-host-lint 通过（root ${res.rootFiles} 文件 · ui ${res.uiFiles} 文件 · packed ${res.packedLines} 行/${res.packedFiles} 文件 · shell 互引 ${res.shellMutualPairs.length} 对）`,
+    `✓ native-host-lint 通过（root ${res.rootFiles} 文件 · ui ${res.uiFiles} 文件 · packed ${res.packedLines} 行/${res.packedFiles} 文件 · shell 互引 ${res.shellMutualPairs.length} 对 · SCC ${sccDesc}）`,
   );
 }

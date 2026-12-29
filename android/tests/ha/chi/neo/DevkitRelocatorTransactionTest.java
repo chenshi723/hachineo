@@ -60,6 +60,7 @@ public final class DevkitRelocatorTransactionTest {
         testB5InstallerFinishRelocationGate();
         testPythonStdlibRelocationPycacheCleanupAndDataUser0Alias();
         testHealPythonScopingTempSweepCheckpointAndJmodTempSafety();
+        testArchiveZipBombAndDuplicateEntryRefusal();
 
         System.out.println("DevkitRelocatorTransactionTest: passed=" + passed + " failed=" + failed);
         if (failed > 0) System.exit(1);
@@ -1414,6 +1415,115 @@ public final class DevkitRelocatorTransactionTest {
                 check("重建后的 JMOD 内文本路径正确重定位到 targetUsr",
                     ("home=" + uC.getPath() + "\n").equals(netProps) && zf.size() == manyEntries.length);
             }
+        } finally {
+            deleteTree(tmp);
+        }
+    }
+
+    private static void testArchiveZipBombAndDuplicateEntryRefusal() throws Exception {
+        File tmp = Files.createTempDirectory("reloc-zip-hardening-").toFile();
+        try {
+            String pkg = "ha.chi.codnexture";
+            File dataDir = new File(tmp, "data/user/0/" + pkg);
+            File usr = new File(dataDir, "files/usr");
+            File home = new File(dataDir, "files/home");
+            File libDir = new File(usr, "share/java");
+            libDir.mkdirs();
+            home.mkdirs();
+
+            // 1) ZIP decompression bomb (> 256 MiB uncompressed): 260 MiB of zeros compresses to ~260 KiB
+            File bombZip = new File(libDir, "bomb.jar");
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(bombZip.toPath()))) {
+                byte[] zeros = new byte[1 << 20];
+                for (int i = 0; i < 260; i++) {
+                    zos.putNextEntry(new ZipEntry("pad/chunk-" + i + ".bin"));
+                    zos.write(zeros);
+                    zos.closeEntry();
+                }
+            }
+            byte[] bombOrig = Files.readAllBytes(bombZip.toPath());
+
+            boolean bombOk = DevkitCrossPkgRelocator.migrateExistingInstall(dataDir, usr, home, pkg);
+            Map<String, Object> bombTx = DevkitCrossPkgRelocator.readTransactionState(usr);
+            String bombTxJson = bombTx == null ? "" : bombTx.toString();
+            File[] leftAfterBomb = libDir.listFiles((d, n) -> n.startsWith(".reloc-tmp-"));
+            check("超过 256 MiB 解压总量的 ZIP 炸弹被 zip_too_large 拒绝、原文件不动且无残留临时文件",
+                !bombOk && bombTxJson.contains("zip_too_large")
+                && Arrays.equals(bombOrig, Files.readAllBytes(bombZip.toPath()))
+                && (leftAfterBomb == null || leftAfterBomb.length == 0));
+
+            // 2) Truncated/corrupt ZIP after initial valid hit -> cleanly recorded as refusal, preserves original bytes, zero temp residue
+            File dataDir2 = new File(tmp, "corrupt/data/user/0/" + pkg);
+            File usr2 = new File(dataDir2, "files/usr");
+            File home2 = new File(dataDir2, "files/home");
+            File libDir2 = new File(usr2, "share/java");
+            libDir2.mkdirs();
+            home2.mkdirs();
+            File badZip = new File(libDir2, "corrupt.jar");
+            byte[] validZip = buildTestZip(new String[][] {
+                { "cfg.properties", "home=/data/data/ha.chi.neo/files/usr\n", "deflate" },
+            }, null, null);
+            byte[] truncated = Arrays.copyOf(validZip, Math.max(10, validZip.length - 12));
+            Files.write(badZip.toPath(), truncated);
+            boolean badOk = DevkitCrossPkgRelocator.migrateExistingInstall(dataDir2, usr2, home2, pkg);
+            Map<String, Object> badTx = DevkitCrossPkgRelocator.readTransactionState(usr2);
+            File[] leftAfterBad = libDir2.listFiles((d, n) -> n.startsWith(".reloc-tmp-"));
+            check("损坏截断 ZIP 被安全收口为 refusal、保留原文件且不留临时文件",
+                !badOk && badTx != null && listSize(badTx.get("refusals")) >= 1
+                && Arrays.equals(truncated, Files.readAllBytes(badZip.toPath()))
+                && (leftAfterBad == null || leftAfterBad.length == 0));
+
+            // 3) 合法 22B 空 ZIP (PK\x05\x06) 必须放通而非误判 zip_corrupt
+            File dataDir3 = new File(tmp, "empty/data/user/0/" + pkg);
+            File usr3 = new File(dataDir3, "files/usr");
+            File home3 = new File(dataDir3, "files/home");
+            File libDir3 = new File(usr3, "share/java");
+            libDir3.mkdirs(); home3.mkdirs();
+            File emptyZip = new File(libDir3, "empty.jar");
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(emptyZip.toPath()))) { zos.finish(); }
+            check("合法 22B 空 ZIP (EOCD) 不误判 zip_corrupt",
+                DevkitCrossPkgRelocator.migrateExistingInstall(dataDir3, usr3, home3, pkg));
+
+            // 4) 改写撞名重复条目（data/data/ha.chi.neo/... 与 data/user/0/ha.chi.neo/... 改写后撞名）必须以 zip_duplicate_entry 拒绝
+            File dataDir4 = new File(tmp, "dup/data/user/0/" + pkg);
+            File usr4 = new File(dataDir4, "files/usr");
+            File home4 = new File(dataDir4, "files/home");
+            File libDir4 = new File(usr4, "share/java");
+            libDir4.mkdirs(); home4.mkdirs();
+            File dupZip = new File(libDir4, "dup-collision.jar");
+            byte[] dupBytes = buildTestZip(new String[][] {
+                { "data/data/ha.chi.neo/files/usr/a.txt", "v1\n", "stored" },
+                { "data/user/0/ha.chi.neo/files/usr/a.txt", "v2\n", "stored" },
+            }, null, null);
+            Files.write(dupZip.toPath(), dupBytes);
+            boolean dupOk = DevkitCrossPkgRelocator.migrateExistingInstall(dataDir4, usr4, home4, pkg);
+            Map<String, Object> dupTx = DevkitCrossPkgRelocator.readTransactionState(usr4);
+            check("改写后撞名重复条目在 Pass 1 被 zip_duplicate_entry 拒绝并保留原件",
+                !dupOk && dupTx != null && dupTx.toString().contains("zip_duplicate_entry")
+                && Arrays.equals(dupBytes, Files.readAllBytes(dupZip.toPath())));
+
+            // 5) 损坏 DEFLATE 流（EOCD 完好但条目载荷被截断）抛 EOFException 时必须被捕获转为 zip_corrupt 而非整事务崩溃
+            File dataDir5 = new File(tmp, "eof/data/user/0/" + pkg);
+            File usr5 = new File(dataDir5, "files/usr");
+            File home5 = new File(dataDir5, "files/home");
+            File libDir5 = new File(usr5, "share/java");
+            libDir5.mkdirs(); home5.mkdirs();
+            File eofZip = new File(libDir5, "corrupt-deflate.jar");
+            byte[] goodZip = buildTestZip(new String[][] {
+                { "cfg.properties", "home=/data/data/ha.chi.neo/files/usr\n" + "x".repeat(256), "deflate" },
+            }, null, null);
+            // 仅把压缩载荷区的字节清零破坏 zlib 尾流，保持 LFH 与 CEN/EOCD 结构完好，使 ZipFile 构造成功而读条目流时触发 ZipException/EOFException
+            byte[] damaged = Arrays.copyOf(goodZip, goodZip.length);
+            int lfhNameLen = (damaged[26] & 0xFF) | ((damaged[27] & 0xFF) << 8);
+            int lfhExtraLen = (damaged[28] & 0xFF) | ((damaged[29] & 0xFF) << 8);
+            int payloadOff = 30 + lfhNameLen + lfhExtraLen;
+            for (int i = payloadOff; i < Math.min(payloadOff + 16, damaged.length - 22); i++) damaged[i] ^= (byte) 0xFF;
+            Files.write(eofZip.toPath(), damaged);
+            boolean eofOk = DevkitCrossPkgRelocator.migrateExistingInstall(dataDir5, usr5, home5, pkg);
+            Map<String, Object> eofTx = DevkitCrossPkgRelocator.readTransactionState(usr5);
+            check("损坏 DEFLATE 压缩流安全收口为 zip_corrupt refusal 并保留原件",
+                !eofOk && eofTx != null && eofTx.toString().contains("zip_corrupt")
+                && Arrays.equals(damaged, Files.readAllBytes(eofZip.toPath())));
         } finally {
             deleteTree(tmp);
         }

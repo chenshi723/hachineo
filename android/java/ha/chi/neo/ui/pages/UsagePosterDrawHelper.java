@@ -34,8 +34,8 @@ final class UsagePosterDrawHelper {
         int fg3 = theme.tokens.fg3Decor;
         int on = theme.bg;
         int acc2 = dark
-                ? SkinRules.mixColors(0xFFFFFFFF, acc, 0.30f)
-                : SkinRules.mixColors(0xFF000000, acc, 0.15f);
+                ? SkinRules.mixColors(ha.chi.neo.ui.theme.UiColorTokens.INK_WHITE, acc, 0.30f)
+                : SkinRules.mixColors(ha.chi.neo.ui.theme.UiColorTokens.INK_PURE_BLACK, acc, 0.15f);
         int tileCol = ThemeTokens.withAlpha(fg, dark ? 14 : 13);
         int calRows = Math.max(1, (st.firstWeekdayMon0() + st.cal().size() + 6) / 7);
         int cell = (POSTER_WIDTH - 2 * PAD - 6 * 14) / 7;

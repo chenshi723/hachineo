@@ -1,4 +1,4 @@
-// #52 复测残留的网关一侧：认消息不猜、定时任务次数、读错不当空
+// #52 复测残留的网关一侧：认消息不猜、读错不当空
 import "../gw/config.mjs";   // 放最前：没走 scripts/test.mjs（没有临时 home）就在这里拦下，下面一行都不跑
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -51,21 +51,6 @@ test("认消息：没 uuid 时同文好几条，条数恰好对上才认，对�
   assert.match(r.message, /好几次|several/);
   assert.equal(locateUserTurn(sid, "别的", 9).best, 1, "只有一条同文：条数不准也是它");
   assert.equal(locateUserTurn(sid, "没说过", 0).ok, false);
-});
-
-test("定时任务：直接调接口也不收 0 次、没日期的有效期（E10）", async () => {
-  const { routeSched } = await import("../gw/sched.mjs");
-  const go = await serve(routeSched);
-  const post = (until) => go("/api/sched", { method: "POST", body: JSON.stringify({ name: "测", prompt: "测", until }) });
-  for (const until of [{ kind: "count", count: 0 }, { kind: "count" }, { kind: "count", count: -2 }, { kind: "count", count: 1.5 }, { kind: "date" }, { kind: "date", date: "明天" }]) {
-    const r = await post(until);
-    assert.equal(r.status, 400, JSON.stringify(until));
-  }
-  const ok = await post({ kind: "count", count: 3 });
-  assert.equal(ok.status, 200);
-  const { task } = await ok.json();
-  assert.equal(task.until.count, 3);
-  await go("/api/sched/" + task.id, { method: "DELETE" });
 });
 
 test("项目指令：读不了（不是「没有」）报 500，不当成空的（E06）", async () => {

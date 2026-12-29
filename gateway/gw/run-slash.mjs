@@ -3,8 +3,8 @@
 //
 //  仅通过 engine-port.mjs / engine-catalog.mjs 与端口协同，严禁静态导入 codex-*（规则 #5）。
 // ─────────────────────────────────────────────────────────────────────
-import { execFile } from "node:child_process";
 import { CFG, LAST_LANG, tz } from "./config.mjs";
+import { git, gitPrivate } from "./git-exec.mjs";
 import { SETTINGS } from "./settings-store.mjs";
 import { authPort, poolPort, turnPort, usagePort } from "./engine-port.mjs";
 import { scanCodexLocal } from "./engine-catalog.mjs";
@@ -16,20 +16,35 @@ import { cwdForItem } from "./sessmodel.mjs";
 export const CODEX_SLASH_RE = /^\/(compact|undo|plan|diff|review|mcp|skills|status|init)(?:\s+([\s\S]*))?$/i;
 export const UI_SESSION_CMD_RE = /^\/(clear|new)$/i;
 
-function execGitDiff(cwd) {
+async function execGitDiff(cwd) {
   const en = typeof LAST_LANG === "string" && LAST_LANG.startsWith("en");
-  const runGit = (args) => new Promise((r) => execFile("git", ["-c", "core.fsmonitor=false", "-c", "core.quotePath=false", ...args], { cwd, encoding: "utf8", timeout: 8000, maxBuffer: 512 << 10 }, (e, out, err) => r({ ok: !e, out: String(out || ""), err: String(err || e?.message || "") })));
-  return Promise.all([runGit(["diff", "--no-ext-diff", "--no-textconv", "--stat"]), runGit(["diff", "--no-ext-diff", "--no-textconv"])]).then(([st, df]) => {
-    if (!st.ok && !df.ok) {
-      const raw = (st.err || df.err).trim();
-      return /not a git repository/i.test(raw)
-        ? (en ? "Current workspace is not a Git repository, so `/diff` cannot compare changes here." : "当前目录不是 Git 仓库，没法直接对比改动。想看文件变化对比，需要先在这个项目里初始化 Git 仓库。")
-        : `${en ? "git diff failed: " : "查看改动失败："}${raw.split("\n")[0].slice(0, 200)}`;
-    }
-    if (!df.out.trim() && !st.out.trim()) return en ? "No unstaged workspace changes." : "当前工作区没有未暂存的改动。";
-    const body = df.out.length > 20000 ? `${df.out.slice(0, 20000)}\n... (truncated)` : df.out;
-    return [st.out.trim(), body ? `\`\`\`diff\n${body.trimEnd()}\n\`\`\`` : ""].filter(Boolean).join("\n\n");
-  });
+  if (!cwd || gitPrivate(cwd)) {
+    return en ? "Cannot inspect git diff in a protected directory." : "受保护目录不允许直接执行 `/diff`。";
+  }
+  const top = await git(cwd, ["rev-parse", "--show-toplevel"], { safeEnv: true, timeout: 5000, max: 64 << 10 });
+  if (top.code !== 0) {
+    const raw = (top.err || "").trim();
+    return /not a git repository/i.test(raw)
+      ? (en ? "Current workspace is not a Git repository, so `/diff` cannot compare changes here." : "当前目录不是 Git 仓库，没法直接对比改动。想看文件变化对比，需要先在这个项目里初始化 Git 仓库。")
+      : `${en ? "git diff failed: " : "查看改动失败："}${raw.split("\n")[0].slice(0, 200)}`;
+  }
+  const root = top.out.trim();
+  if (!root || gitPrivate(root)) {
+    return en ? "Cannot inspect git diff in a protected directory." : "受保护目录不允许直接执行 `/diff`。";
+  }
+  const [st, df] = await Promise.all([
+    git(cwd, ["diff", "--stat"], { safeEnv: true, timeout: 8000, max: 512 << 10 }),
+    git(cwd, ["diff"], { safeEnv: true, timeout: 8000, max: 512 << 10 }),
+  ]);
+  if (st.code !== 0 && df.code !== 0) {
+    const raw = (st.err || df.err).trim();
+    return /not a git repository/i.test(raw)
+      ? (en ? "Current workspace is not a Git repository, so `/diff` cannot compare changes here." : "当前目录不是 Git 仓库，没法直接对比改动。想看文件变化对比，需要先在这个项目里初始化 Git 仓库。")
+      : `${en ? "git diff failed: " : "查看改动失败："}${raw.split("\n")[0].slice(0, 200)}`;
+  }
+  if (!df.out.trim() && !st.out.trim()) return en ? "No unstaged workspace changes." : "当前工作区没有未暂存的改动。";
+  const body = df.out.length > 20000 ? `${df.out.slice(0, 20000)}\n... (truncated)` : df.out;
+  return [st.out.trim(), body ? `\`\`\`diff\n${body.trimEnd()}\n\`\`\`` : ""].filter(Boolean).join("\n\n");
 }
 
 export async function handleCodexSlashCommand({ cmd, arg, run, item, sid0, pdef0, P, KEY, emit, execIntent, finishLocalRun, runPort }) {

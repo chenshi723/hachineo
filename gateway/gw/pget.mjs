@@ -17,8 +17,8 @@ const MIN_SEG = 8 << 20;
 
 function killChild(c) {
   if (!c) return;
-  try { if (c.pid) process.kill(-c.pid, "SIGKILL"); } catch {}
-  try { c.kill("SIGKILL"); } catch {}
+  try { if (c.pid) process.kill(-c.pid, "SIGKILL"); } catch { /* 下载子进程组已退出（ESRCH） */ }
+  try { c.kill("SIGKILL"); } catch { /* 下载子进程已退出（ESRCH） */ }
 }
 
 function segsValid(st, total) {
@@ -34,14 +34,15 @@ async function writeSegAtomic(segFile, snap) {
   try {
     await fs.promises.writeFile(tmp, snap);
     await fs.promises.rename(tmp, segFile);
-  } catch {
-    try { await fs.promises.unlink(tmp); } catch {}
+  } catch (e) {
+    log(`[pget] 写入断点续传状态失败：${e?.message || e}`);
+    try { await fs.promises.unlink(tmp); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[pget] 清理状态临时文件失败：${rmErr?.message || rmErr}`); }
   }
 }
 
 export async function pget({ curl, url, file, total, n = 4, curlArgs = [], onProgress = () => {}, cancelled = () => false }) {
   const segFile = file + ".seg";
-  let st = null; try { st = JSON.parse(fs.readFileSync(segFile, "utf8")); } catch {}
+  let st = null; try { st = JSON.parse(fs.readFileSync(segFile, "utf8")); } catch (e) { if (e?.code !== "ENOENT") log(`[pget] 解析断点续传状态失败，将重新下载：${e?.message || e}`); }
   const have = (() => { try { return fs.statSync(file).size; } catch { return 0; } })();
   // .seg 和 .part 对不上（大小变了、.part 被删了或段坐标畸形）：两个都作废重来
   if (st && (!segsValid(st, total) || have !== total)) { st = null; fs.rmSync(segFile, { force: true }); fs.rmSync(file, { force: true }); }
@@ -145,8 +146,8 @@ export async function pget({ curl, url, file, total, n = 4, curlArgs = [], onPro
     return "";
   } finally {
     if (tick) { clearInterval(tick); tick = null; }
-    await saveChain.catch(() => {});
-    await fh.close().catch(() => {});
+    await saveChain.catch((e) => log(`[pget] 进度落盘收尾异常：${e?.message || e}`));
+    await fh.close().catch(() => { /* 分段下载收尾关闭文件句柄失败，不覆盖主下载结果 */ });
   }
 }
 

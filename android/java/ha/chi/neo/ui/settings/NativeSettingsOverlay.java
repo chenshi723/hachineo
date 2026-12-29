@@ -18,6 +18,7 @@ import ha.chi.neo.ui.net.SettingsOpsClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.LinkedHashMap;
@@ -287,7 +288,7 @@ public final class NativeSettingsOverlay extends FrameLayout {
 
     public void onLanguageChanged() {
         backBtn.setContentDescription(NativeTheme.t("返回"));
-        closeBtn.setContentDescription(NativeTheme.t("关闭"));
+        closeBtn.setContentDescription(UiCopy.close());
         for (SettingsCatPane p : panes.values()) p.onLanguageChanged();
         syncHeaderTitle();
         syncNavRows();
@@ -419,7 +420,7 @@ public final class NativeSettingsOverlay extends FrameLayout {
 
     private void syncHeaderTitle() {
         NativeSettingsOverlayHelper.CatSpec sp = (!wideMode && activeCat != null) ? NativeSettingsOverlayHelper.findSpec(activeCat) : null;
-        titleView.setText(sp != null ? NativeSettingsOverlayHelper.catLabel(sp) : NativeTheme.t("设置"));
+        titleView.setText(sp != null ? NativeSettingsOverlayHelper.catLabel(sp) : UiCopy.navSettings());
     }
 
     private void syncNavRows() {

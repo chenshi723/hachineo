@@ -16,35 +16,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const exists = (p) => fs.existsSync(path.join(ROOT, p));
 
-// ── R-01 应用内帮助全文 ──
-test("R-01 help/zh.md 不再写 cccodroid / 官方原版 Claude Code / cccodroid.net，写 HachiNeo 与 Antigravity", () => {
-  const s = read("gateway/web/help/zh.md");
-  // 唯一允许的 cccodroid 是真实磁盘路径 .cccodroid/agents/（子代理交代/汇报存放处）
-  assert.equal((s.match(/cccodroid/g) || []).length, 1, "cccodroid 只应剩 .cccodroid/agents/ 一处");
-  assert.match(s, /\.cccodroid\/agents\//);
-  assert.doesNotMatch(s, /官方原版 Claude Code/);
-  assert.doesNotMatch(s, /cccodroid\.net/);
-  assert.match(s, /# HachiNeo 使用帮助/);
-  assert.match(s, /hachineo\.apk/);
-  assert.match(s, /hachineo-36\.apk/);
-  assert.match(s, /Antigravity/);
-  assert.match(s, /GitHub/);
-  assert.doesNotMatch(s, /账户登录由 Claude Code 自己完成/);
-});
-
-test("R-01 help/en.md 不再写 cccodroid / official, unmodified Claude Code / cccodroid.net", () => {
-  const s = read("gateway/web/help/en.md");
-  // 唯一允许的 cccodroid 是真实磁盘路径 .cccodroid/agents/
-  assert.equal((s.match(/cccodroid/g) || []).length, 1, "cccodroid 只应剩 .cccodroid/agents/ 一处");
-  assert.match(s, /\.cccodroid\/agents\//);
-  assert.doesNotMatch(s, /official, unmodified Claude Code/);
-  assert.doesNotMatch(s, /cccodroid\.net/);
-  assert.match(s, /# HachiNeo help/);
-  assert.match(s, /hachineo\.apk/);
-  assert.match(s, /hachineo-36\.apk/);
-  assert.match(s, /Antigravity/);
-});
-
 // ── R-02 活通知文件：钥匙不在本机，不改内容，只守签名 ──
 test("R-02 notices.json 签名仍有效（无钥匙改了就失效，整个通知源都会被拒）", () => {
   const pubPem = /-----BEGIN PUBLIC KEY-----\\n([A-Za-z0-9+/=]+)\\n/.exec(read("gateway/gw/notices.mjs"))[1];
@@ -136,12 +107,12 @@ test("R-13 ship.mjs 部署目标明确停用", () => {
 });
 
 // ── C-01 孤儿键 ──
-test("C-01 i18n/scan.mjs --all：孤儿键 0，九语仍全译", () => {
+test("C-01 i18n/scan.mjs --all：孤儿键 0，英文仍全译", () => {
   const r = spawnSync(process.execPath, ["i18n/scan.mjs", "--all"], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, "scan --all 应 exit 0：\n" + r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /孤儿键/);
   const translated = [...r.stdout.matchAll(/已译 (\d+)\/(\d+)/g)];
-  assert.equal(translated.length, 9, "应有九语的已译行：\n" + r.stdout);
+  assert.equal(translated.length, 1, "应有英文的已译行：\n" + r.stdout);
   for (const [, a, b] of translated) assert.equal(a, b, `有缺译：已译 ${a}/${b}`);
   const enSrc = read("gateway/web/lang-en.js");
   // 误删后恢复的键：无汉字静态键 2 个 + 动态查键 17 个 + 补的缺译键 1 个（"API Key" 已随 Wave 1 收敛至官方厂商卡移除）
@@ -173,16 +144,10 @@ test("C-03 install-claude.sh 已删；测试临时目录名前缀改成 hachineo
   assert.match(read("gateway/web/vendor/cc-pick.js"), /HachiNeo 预览里的「选取元素」/);
   assert.match(read("gateway/web/vendor/cc-pick.js"), /HachiNeo 界面/);
   assert.match(read("gateway/web/vendor/cc-pick.js"), /\{cc:"pick"\}/);
-  // install-claude.sh 删掉后，它的报错键也随之改名（九语键数与 en 保持完全一致）
+  // install-claude.sh 删掉后，它的报错键也随之改名
   const en = JSON.parse(read("android/assets/i18n/java-en.json"));
   assert.equal(en["install-agy.sh 返回 "], "install-agy.sh returned ");
   assert.equal(en["install-claude.sh 返回 "], undefined);
-  for (const l of ["ar", "es", "fr", "id", "ja", "ko", "ru", "zh-Hant"]) {
-    const d = JSON.parse(read(`android/assets/i18n/java-${l}.json`));
-    assert.equal(Object.keys(d).length, Object.keys(en).length);
-    assert.ok("install-agy.sh 返回 " in d);
-    assert.equal("install-claude.sh 返回 " in d, false);
-  }
 });
 
 // ── C-04/C-05/C-06 ──

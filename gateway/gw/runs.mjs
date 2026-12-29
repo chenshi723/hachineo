@@ -24,10 +24,25 @@ export function deleteSessionRecord(id) {
 export const RUNS = new Map();
 export const runList = () => [...RUNS.values()];
 export const latestRun = () => { let r = null; for (const x of RUNS.values()) if (!r || x.startedAt >= r.startedAt) r = x; return r; };
-/** 会话进了回收站之后同步调用 f(id)：清中断记录、通知界面、定时任务放下 lastSid…
+/** 会话进了回收站之后同步调用 f(id)：清中断记录、通知界面…
  *  只在搬移提交后调用；崩溃或钩子抛错时可能重放，钩子要能重复执行。
- *  放在这里而不是 sessionops：queue / sched 都已经引用这个模块，不会绕成循环引用（#173） */
+ *  放在这里而不是 sessionops：queue 已经引用这个模块，不会绕成循环引用（#173） */
 export const TRASH_HOOKS = [];
+/** 唯一 TRASH_HOOKS 注册入口（幂等去重） */
+export function registerTrashHook(fn) {
+  if (typeof fn === "function" && !TRASH_HOOKS.includes(fn)) TRASH_HOOKS.push(fn);
+}
+/** 跨层共享会话变更互斥锁（L1 归属，供撤回/分叉/移动/原地恢复共享，避免 L2 反向依赖 L3 sessionops） */
+export const SESSION_MUTATING = new Set();
+export const isSessionMutating = (sid) => Boolean(sid && SESSION_MUTATING.has(sid));
+export function tryLockSessionMutating(sid) {
+  if (!sid || SESSION_MUTATING.has(sid)) return false;
+  SESSION_MUTATING.add(sid);
+  return true;
+}
+export function unlockSessionMutating(sid) {
+  if (sid) SESSION_MUTATING.delete(sid);
+}
 export const runOfSession = (sid) => (sid && runList().find((r) => r.sessionId === sid)) || null;
 let acpIdleBurstForProvider = null;
 /** 注册按厂商 ID 查询 ACP 空闲冲刷是否活跃的钩子（由 acp-pool.mjs 注入，避免与 providers.mjs 成环） */
@@ -149,7 +164,7 @@ function withFlagLock(fn) {
   for (let i = 0; i < 2; i++) {
     try {
       fd = fs.openSync(RUN_FLAG_LOCK, "wx", 0o600);
-      try { fs.writeFileSync(fd, RUN_PID); } catch {}
+      try { fs.writeFileSync(fd, RUN_PID); } catch (e) { log(`[runs] 写入运行锁 PID 失败：${e?.message || e}`); }
       break;
     } catch (e) {
       if (e.code === "EEXIST") {
@@ -171,8 +186,8 @@ function withFlagLock(fn) {
   if (fd < 0) return false;
   try { return fn(); }
   finally {
-    try { fs.closeSync(fd); } catch {}
-    try { fs.rmSync(RUN_FLAG_LOCK, { force: true }); } catch {}
+    try { fs.closeSync(fd); } catch { /* 锁文件句柄释放兜底 */ }
+    try { fs.rmSync(RUN_FLAG_LOCK, { force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[runs] 清理运行锁文件失败：${e?.message || e}`); }
   }
 }
 
@@ -223,7 +238,7 @@ export let LAST_SESSION = (() => {
   try {
     const j = JSON.parse(fs.readFileSync(LAST_SESSION_FILE, "utf8"));
     if (j && j.id) return { id: String(j.id), at: Number(j.at) || 0 };
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[runs] 读取最近会话记录失败：${e?.message || e}`); }
   return null;
 })();
 export function rememberSession(id) {

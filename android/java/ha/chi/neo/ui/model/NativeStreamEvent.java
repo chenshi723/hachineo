@@ -32,7 +32,6 @@ public sealed interface NativeStreamEvent permits
     NativeStreamEvent.AgEvent,
     NativeStreamEvent.SubDoneEvent,
     NativeStreamEvent.SessionSwitched,
-    NativeStreamEvent.SchedSignal,
     NativeStreamEvent.CapsUpdated,
     NativeStreamEvent.PayloadTooLarge,
     NativeStreamEvent.VolumeWarning,
@@ -241,15 +240,6 @@ public sealed interface NativeStreamEvent permits
             runId = UiBlock.safe(runId);
             fromSessionId = UiBlock.safe(fromSessionId);
             sessionId = UiBlock.safe(sessionId);
-        }
-    }
-
-    record SchedSignal(String kind, String taskId, String runId, String status) implements NativeStreamEvent {
-        public SchedSignal {
-            kind = UiBlock.safe(kind);
-            taskId = UiBlock.safe(taskId);
-            runId = UiBlock.safe(runId);
-            status = UiBlock.safe(status);
         }
     }
 

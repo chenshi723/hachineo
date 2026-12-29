@@ -106,6 +106,16 @@ public final class LargeContextRecoveryUiTest {
 
         eq(NativeChatRecoveryHelper.getSupportedRecoveryModesForTest(),
             List.of("auto", "compact", "new_session"), "supported modes");
+
+        check(NativeChatRecoveryHelper.matchesActiveSession("sid-a", "sid-a"), "matching active session shows banner");
+        check(!NativeChatRecoveryHelper.matchesActiveSession("sid-b", "sid-a"), "mismatched active session blocks stale banner");
+        check(NativeChatRecoveryHelper.matchesActiveSession("sid-b", ""), "session-less event allowed");
+        check(NativeChatRecoveryHelper.matchesActiveSession("", "sid-new", "run-1", "run-1"),
+            "blank new chat first-turn 413 matched by trackedRunId shows banner");
+        check(!NativeChatRecoveryHelper.matchesActiveSession("", "sid-old", "run-2", "run-1"),
+            "blank new chat rejects stale 413 with mismatched runId");
+        check(!NativeChatRecoveryHelper.matchesActiveSession("", "sid-old", "", "run-1"),
+            "blank new chat without trackedRunId rejects stale session event");
     }
 
     private static void testSessionRecoveryClientContract() {
@@ -175,7 +185,7 @@ public final class LargeContextRecoveryUiTest {
             "继承摘要会话",
             "已打开继承摘要的新会话，原会话仍已保留"
         );
-        for (String lang : List.of("ar", "en", "es", "fr", "id", "ja", "ko", "ru", "zh-Hant")) {
+        for (String lang : List.of("en")) {
             Path f = i18nDir.resolve("java-" + lang + ".json");
             check(Files.isRegularFile(f), "exists " + f);
             String txt = Files.readString(f, StandardCharsets.UTF_8);

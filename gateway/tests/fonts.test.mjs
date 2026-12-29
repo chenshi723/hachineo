@@ -27,7 +27,7 @@ test("认格式：ttf / otf / woff / woff2，ttc 和别的都不收", () => {
   assert.equal(fontFormat(sfnt(0x00010000, "x")), "ttf");
   assert.equal(fontFormat(sfnt(0x4f54544f, "x")), "otf");
   assert.equal(fontFormat(read("ccmono.woff")), "woff");
-  assert.equal(fontFormat(read("hei-400.woff2")), "woff2");
+  assert.equal(fontFormat(read("inter-400.woff2")), "woff2");
   assert.equal(fontFormat(Buffer.from("ttcf\0\x01\0\0\0\0\0\0", "latin1")), "");
   assert.equal(fontFormat(Buffer.from("<html><body>not a font</body></html>")), "");
   assert.equal(fontFormat(Buffer.alloc(4)), "");
@@ -35,7 +35,7 @@ test("认格式：ttf / otf / woff / woff2，ttc 和别的都不收", () => {
 
 test("字体名：sfnt 读中文家族名，woff / woff2 解压后读", async () => {
   assert.equal(await fontNameAsync(sfnt(0x00010000, "霞鹜文楷"), "ttf"), "霞鹜文楷");
-  assert.equal(await fontNameAsync(read("hei-400.woff2"), "woff2"), "CC Hei");
+  assert.equal(await fontNameAsync(read("inter-400.woff2"), "woff2"), "Inter UI");
   assert.equal(await fontNameAsync(read("spectral-400.woff2"), "woff2"), "Spectral");
   assert.ok((await fontNameAsync(read("ccmono.woff"), "woff")).length > 0);
 });

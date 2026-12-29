@@ -1,28 +1,34 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CFG, log, tz } from "./config.mjs";
-import { SETTINGS, SETTINGS_HAD_LEGACY_KEYS, saveSettings } from "./settings-store.mjs";
-import { MODEL_ID_RE, cleanModels, extraModelsOf, normalizeModels, okWindow } from "./model-codec.mjs";
+import { CFG, log, setUpstream, tz } from "./config.mjs";
+import { SETTINGS, SETTINGS_HAD_LEGACY_KEYS, clearProviderReferencesInSettings, resetRetiredProviderSettings } from "./settings-store.mjs";
+import { MODEL_ID_RE, extraModelsOf } from "./model-codec.mjs";
 export { MODEL_ID_RE, extraModelsOf };
 import { RUNS, hasProviderAcpIdleBurst } from "./runs.mjs";
-import { NEXT, fetchText, readJsonObj, sendJson } from "./http.mjs";
+import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 import { readSmallFile } from "./saferead.mjs";
 import { isObj, loadState, saveState, stateUnread } from "./statefile.mjs";
 import { onShutdown } from "./crashguard.mjs";
-import { sealed } from "./edition.mjs";
+import { isEnginePortsBound, proxyPort } from "./engine-port.mjs";
+import { CODEX_PRESETS, engineProfile, isDynamicCodexCustomId } from "./engine-catalog.mjs";
 import {
-  DEFAULT_PROXY_MAX_CONCURRENCY, MAX_PROXY_MAX_CONCURRENCY, MIN_PROXY_MAX_CONCURRENCY, PROXY_MODEL_RE,
-  getEngineName, isEnginePortsBound, normalizeProxyMaxConcurrency, parseProxyMaxConcurrency, proxyPort,
-} from "./engine-port.mjs";
-import { AGY_FALLBACK_MODELS, CODEX_PRESETS, MAX_DYNAMIC_CODEX_CUSTOM, engineProfile, isCodexCustomId, isDynamicCodexCustomId, sanitizeProviderLabel } from "./engine-catalog.mjs";
-import {
-  allocateDynamicCodexId, applyContextWindowPatch, applyExtraModelsPatch, cleanupCodexProviderRuntime,
-  evictCodexShardsForConfigChange, fetchKeyed, geminiModelsUrlOf, isCodexApiPreset, modelsUrlOk, normalizeFetchBase,
-  parseProviderModelsPayload, plainRemote, sameEffectiveOrigin, syncCodexApiProviderStore,
-  testOpenAiCompatible, validateCodexRelayUrlAsync, validateCodexRelayUrlSync, validateOpenAiCompatFields,
+  allocateDynamicCodexId, cleanupCodexProviderRuntime, fetchKeyed, isCodexApiPreset,
+  modelsUrlOk, plainRemote, syncCodexApiProviderStore, validateCodexRelayUrlAsync,
 } from "./providers-sync.mjs";
 export { fetchKeyed, modelsUrlOk };
+import {
+  RETIRED_CUSTOM_IDS, acpAuthType, activePresets, bare, buildProviderView, composeProvider,
+  hasAcpKeyChannel, isAgyOnlyMode, isBuiltinEnabled, isCodexEngine, isDynamicCodexEnabled,
+  isLegacyRetiredProvider, isOpenAiConfiguredModel, isOpenAiDevEnabled, openAiConfiguredModels,
+  presetOf, provShape, resolveOpenAiModel, usesAcp,
+} from "./provider-presets.mjs";
+export {
+  acpAuthType, hasAcpKeyChannel, isAgyOnlyMode, isLegacyRetiredProvider,
+  isOpenAiConfiguredModel, isOpenAiDevEnabled, openAiConfiguredModels, resolveOpenAiModel, usesAcp,
+};
+import { runFetchProviderModels, runTestProvider } from "./provider-probe.mjs";
+import { runUpsertProvider } from "./provider-upsert.mjs";
 
 // ── 厂商配置（正式发行版 4 个内置预设：Google OAuth 订阅与企业、Gemini API Key 官方与自定义；开发版 !sealed() 额外开放 openai 交叉测试桥）──
 const PROVIDERS_FILE = path.join(CFG.home, "ccapp-providers.json");
@@ -31,95 +37,8 @@ export const SEED_FILE = process.env.CCAPP_SEED || "/sdcard/DeepSeekHarness/clau
 // 配置文件缺失时的最小兜底（Codex 回落 ChatGPT 订阅登录，AGY 回落 Google Antigravity）
 export const BUILTIN_PROVIDER = engineProfile().builtinProvider;
 
-// 已下线的历史预设 / 自定义端点（升级时自动平滑迁回 antigravity）
-const RETIRED_PRESET_IDS = new Set([
-  "local", "antigravity-adc", "anthropic", "anthropic-key",
-  "deepseek", "glm", "qwen", "kimi", "minimax", "ark", "mimo", "stepfun", "qianfan", "hunyuan", "longcat", "xai", "meta",
-]);
-const RETIRED_CUSTOM_IDS = new Set();
-const isCodexEngine = () => engineProfile(CFG.engine || (isEnginePortsBound() ? getEngineName() : null)).isCodex;
-export const isOpenAiDevEnabled = () => !sealed();
-const activePresets = () => (isCodexEngine() ? CODEX_PRESETS : PRESETS);
-const isBuiltinEnabled = (id) => Boolean(id && activePresets()[id] && (id !== "openai" || isOpenAiDevEnabled()));
-const isDynamicCodexEnabled = (id) => isCodexEngine() && isDynamicCodexCustomId(id);
-const presetOf = (id) => (isBuiltinEnabled(id) ? activePresets()[id] : (isDynamicCodexEnabled(id) ? CODEX_PRESETS["codex-custom"] : null));
-const isPresetEnabled = (id) => Boolean(presetOf(id));
 const isExistingProvider = (id) => Boolean(isBuiltinEnabled(id) || (isDynamicCodexEnabled(id) && PROVIDERS_RAW.providers[id]));
 export const allocateCodexCustomProviderId = () => (isCodexEngine() ? allocateDynamicCodexId(PROVIDERS_RAW.providers) : null);
-export function isLegacyRetiredProvider(id) {
-  if (typeof id !== "string") return false;
-  if (id === "openai" && !isOpenAiDevEnabled()) return true;
-  return RETIRED_PRESET_IDS.has(id) || RETIRED_CUSTOM_IDS.has(id) || /^custom-(?:\d+|openai-bridge.*)$/.test(id);
-}
-
-// ── 预设目录（正式版 4 个：OAuth ×2、Gemini API Key ×2；开发版额外开放 openai 调试桥）──
-const PRESETS = {
-  antigravity: {
-    label: "Google Antigravity 订阅登录", labelEn: "Google Antigravity sign-in", group: "antigravity", login: true, nativeModels: true, inlineImages: true,
-    authType: "oauth-personal", baseUrl: "https://antigravity.google", authStyle: "oauth", defaultModel: null,
-    hint: "使用个人 Google 账户（Free / Pro / Ultra）登录 Antigravity CLI，通过官方 ACP 协议本地运行，网关不碰凭据。",
-    hintEn: "Sign in with a personal Google account (Free / Pro / Ultra) via official Antigravity CLI ACP; the gateway never touches credentials.",
-    // 窗口未知记 0：`agy models` 不报窗口，写死 1M 会让 learnWindow 学到的真实窗口永远纠正不了（MIG-1；C5 同款）。
-    fallbackModels: AGY_FALLBACK_MODELS,
-  },
-  "antigravity-enterprise": {
-    label: "Google Cloud / Gemini Enterprise", labelEn: "Google Cloud / Gemini Enterprise", group: "antigravity", login: true, nativeModels: true, inlineImages: true,
-    authType: "oauth-business", baseUrl: "https://aiplatform.googleapis.com", authStyle: "oauth", defaultModel: null,
-    hint: "适用于企业 SSO / Google Cloud 项目（Gemini Enterprise 或 Pay As You Go），同样由官方 agy CLI 完成登录。",
-    hintEn: "For Gemini Enterprise / Google Cloud SSO authentication through the official agy CLI.",
-    fallbackModels: [
-      { id: "gemini-4-neon", name: "Gemini 4 Neon", context_window: 0, input_modalities: ["text", "image"], effort: { supported_levels: ["low", "medium", "high", "xhigh"], default_level: "high" } },
-      { id: "gemini-4-carbon", name: "Gemini 4 Carbon", context_window: 0, input_modalities: ["text", "image"], effort: { supported_levels: ["low", "medium", "high"], default_level: "high" } },
-      { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", context_window: 0, input_modalities: ["text", "image"], effort: { supported_levels: ["low", "medium", "high"], default_level: "high" } },
-      { id: "claude-opus-5-5", name: "Claude Opus 5.5", context_window: 0, input_modalities: ["text", "image"], effort: { supported_levels: ["low", "medium", "high"], default_level: "high" } },
-    ],
-  },
-  "gemini-key": {
-    label: "Gemini API Key (AI Studio)", labelEn: "Gemini API Key (AI Studio)", group: "antigravity", nativeModels: true, inlineImages: true,
-    authType: "gemini-api-key", authStyle: "gemini-api-key", modelsAuth: "x-goog-api-key",
-    baseUrl: "https://generativelanguage.googleapis.com",
-    modelsUrl: "https://generativelanguage.googleapis.com/v1beta/models",
-    keyUrl: "https://aistudio.google.com/apikey",
-    defaultModel: "gemini-3.8-flash", fastModel: "gemini-3.8-flash",
-    hint: "使用 Google AI Studio 的 Gemini API Key：自动写入 ~/.gemini/antigravity-cli/settings.json（modelProvider=gemini）并注入 GEMINI_API_KEY。",
-    hintEn: "Uses a Google AI Studio Gemini API key: sets modelProvider=gemini in ~/.gemini/antigravity-cli/settings.json and exports GEMINI_API_KEY.",
-    fallbackModels: [
-      { id: "gemini-4-neon", name: "Gemini 4 Neon", context_window: 0, input_modalities: ["text", "image"] },
-      { id: "gemini-4-carbon", name: "Gemini 4 Carbon", context_window: 0, input_modalities: ["text", "image"] },
-      { id: "gemini-4-argon", name: "Gemini 4 Argon", context_window: 0, input_modalities: ["text", "image"] },
-      { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", context_window: 0, input_modalities: ["text", "image"] },
-      { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro", context_window: 0, input_modalities: ["text", "image"] },
-    ],
-  },
-  "gemini-custom": {
-    label: "自定义 Gemini 兼容端点", labelEn: "Custom Gemini-compatible endpoint", group: "antigravity", custom: true, nativeModels: false, inlineImages: true,
-    authType: "gemini-api-key", authStyle: "gemini-api-key", modelsAuth: "x-goog-api-key", protocol: "gemini",
-    baseUrl: "https://generativelanguage.googleapis.com",
-    modelsUrl: "",
-    defaultModel: "gemini-3.8-flash", fastModel: "gemini-3.8-flash",
-    hint: "通过 GOOGLE_GEMINI_BASE_URL + GEMINI_API_KEY 指向任意 Gemini 兼容代理或自建端点。",
-    hintEn: "Points agy to any Gemini-compatible endpoint via GOOGLE_GEMINI_BASE_URL and GEMINI_API_KEY.",
-    fallbackModels: [
-      { id: "gemini-4-neon", name: "Gemini 4 Neon", context_window: 0, input_modalities: ["text", "image"] },
-      { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", context_window: 0, input_modalities: ["text", "image"] },
-      { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro", context_window: 0, input_modalities: ["text", "image"] },
-    ],
-  },
-  openai: {
-    label: "OpenAI 兼容接口（仅开发调试）", labelEn: "OpenAI-compatible endpoint (dev only)", group: "antigravity", custom: true, nativeModels: false, inlineImages: true,
-    // 仅开发版（!sealed()）用于交叉测试：authType 仅过 ACP authenticate，真正交给 agy 的是网关现生成的本地一次性密钥。
-    authType: "gemini-api-key", authStyle: "bearer", modelsAuth: "bearer", protocol: "openai",
-    baseUrl: "",
-    modelsUrl: "",
-    defaultModel: "",
-    maxConcurrency: DEFAULT_PROXY_MAX_CONCURRENCY,
-    hint: "仅开发版供开发者交叉测试使用（正式发行版已下线）。通过网关内置的 Gemini→OpenAI 适配层连接接口，上游 Key 不出网关。",
-    hintEn: "Dev-only bridge for local cross-testing (disabled in release builds). Connects Chat Completions endpoints via the local Gemini adapter; the upstream key never leaves the gateway.",
-    fallbackModels: [],
-  },
-};
-// 预置条目只从配置文件里取这些"属于用户"的字段；gemini-custom 额外允许编辑地址、清单地址、窗口和补充模型。
-const USER_FIELDS = ["apiKey", "apiKeyEnv", "defaultModel", "fastModel", "extraEnv", "inlineImages", "wireApi"];
 
 // 配置提交同步信号：厂商配置提交落盘后同步通知订阅者（由 models.mjs 订阅并独占缓存世代），切掉 providers -> models 反向边。
 const PROVIDER_COMMIT_LISTENERS = new Set();
@@ -139,97 +58,9 @@ function notifyProviderConfigCommitted(info) {
   }
 }
 
-/** OpenAI 兼容接口已配置的全部有效模型 ID（去重、defaultModel 排第一，依次为 fastModel 和 extraModels） */
-export function openAiConfiguredModels(p) {
-  if (!p || p.protocol !== "openai") return [];
-  const out = [];
-  const seen = new Set();
-  const add = (raw) => {
-    const id = typeof raw === "string" ? raw.trim() : "";
-    if (!id || seen.has(id) || !PROXY_MODEL_RE.test(id)) return;
-    seen.add(id);
-    out.push(id);
-  };
-  add(p.defaultModel);
-  add(p.fastModel);
-  for (const e of extraModelsOf(p)) add(e.id);
-  return out;
-}
-
-export function isOpenAiConfiguredModel(p, id) {
-  const s = typeof id === "string" ? id.trim() : "";
-  return !!s && openAiConfiguredModels(p).includes(s);
-}
-
-export function resolveOpenAiModel(p, want) {
-  if (!p || p.protocol !== "openai") return typeof want === "string" ? want.trim() : "";
-  const w = typeof want === "string" ? want.trim() : "";
-  if (w && isOpenAiConfiguredModel(p, w)) return w;
-  return String(p.defaultModel || "").trim();
-}
-
-/** 合成一条生效配置：只收预设与白名单用户字段（阻止注入 id/explicit/login 等字段） */
-const STR_FIELDS = ["defaultModel", "fastModel", "apiKey", "apiKeyEnv", "baseUrl", "modelsUrl", "wireApi", "label"];
-function cleanRaw(id, raw) {
-  if (!raw || !STR_FIELDS.some((k) => raw[k] != null && typeof raw[k] !== "string")) return raw;
-  const out = { ...raw };
-  for (const k of STR_FIELDS) if (out[k] != null && typeof out[k] !== "string") { log(`⚠️ 接口 ${id} 的 ${k} 不是字符串，不用`); delete out[k]; }
-  return out;
-}
-const CUSTOM_APIKEYENV_WARNED = new Set();
-function composeProvider(id, raw) {
-  const pre = presetOf(id);
-  if (!pre) return null;
-  raw = cleanRaw(id, raw);
-  const v = { ...pre };
-  for (const k of USER_FIELDS) {
-    if (pre.login && (k === "apiKey" || k === "apiKeyEnv")) continue;
-    if (pre.custom && k === "apiKeyEnv") {
-      if (raw && raw.apiKeyEnv && !CUSTOM_APIKEYENV_WARNED.has(id)) {
-        CUSTOM_APIKEYENV_WARNED.add(id);
-        log(`⚠️ [厂商] 自定义端点 ${id} 的 apiKeyEnv 已停用（安全边界，避免分享配置外泄环境变量），请改用 API Key 字段填写密钥`);
-      }
-      continue;
-    }
-    if (raw && raw[k] != null && raw[k] !== "") v[k] = raw[k];
-  }
-  if ((pre.custom || pre.group === "codex") && raw) {
-    if (pre.custom && pre.group === "codex") {
-      const lbl = sanitizeProviderLabel(raw.label);
-      if (lbl) { v.label = lbl; v.labelEn = lbl; }
-      else if (isDynamicCodexCustomId(id)) { const suf = id.slice(13); v.label = `自定义接口 (${suf})`; v.labelEn = `Custom API Endpoint (${suf})`; }
-    }
-    if (pre.custom && typeof raw.baseUrl === "string" && raw.baseUrl.trim()) v.baseUrl = raw.baseUrl.trim().replace(/\/+$/, "");
-    if (pre.custom && "modelsUrl" in raw && typeof raw.modelsUrl === "string") v.modelsUrl = raw.modelsUrl.trim();
-    const cw = Number(raw.contextWindow);
-    if ((pre.custom || (pre.group === "codex" && !pre.login)) && Number.isInteger(cw) && cw >= 1024 && cw <= 16777216) v.contextWindow = cw;
-    if (Array.isArray(raw.extraModels)) {
-      const cleanExtra = extraModelsOf(raw);
-      if (cleanExtra.length) v.extraModels = cleanExtra;
-    }
-    if (pre.protocol === "openai") {
-      const mc = parseProxyMaxConcurrency(raw.maxConcurrency);
-      if (mc != null) v.maxConcurrency = mc;
-    }
-  }
-  if (raw && Array.isArray(raw.fallbackModels) && raw.fallbackModels.length) v.fallbackModels = cleanModels(raw.fallbackModels);
-  if (Array.isArray(v.fallbackModels)) v.fallbackModels = cleanModels(v.fallbackModels);
-  return v;
-}
-
-// 两张表都不带原型：id 是外面传进来的，providers["constructor"] / PRESETS["__proto__"] 不能被当成认识的厂商（v0514 审查低-4）
-Object.setPrototypeOf(PRESETS, null);
-const bare = (o) => Object.assign(Object.create(null), o);
 let PROVIDERS_RAW = { active: null, providers: bare({}) };   // 配置文件原样（只含用户字段）
 let PROV_DISK_H = null;    // 盘上那份最后读写时的样子（见 providersDiskCheck）
 const provHash = (s) => crypto.createHash("sha256").update(s).digest("hex");
-/** 配置文件的形状：顶层是对象，providers 是对象、每条也是对象（别的丢掉） */
-function provShape(j) {
-  if (!isObj(j)) return undefined;
-  const providers = bare({});
-  if (isObj(j.providers)) for (const [k, v] of Object.entries(j.providers)) if (isObj(v)) providers[k] = v;
-  return { ...j, providers };
-}
 // 升级时把已下线旧预设/自定义接口迁回 antigravity 的记录（给 /api/providers 提示界面用）。
 export let PROVIDER_MIGRATED_FROM = null;
 let PROVIDERS_RAW_HAD_ACTIVE = false, CLEANED_LOCAL = false, CLEANED_RETIRED_OPENAI = false;
@@ -252,7 +83,7 @@ function loadProviders() {
     CLEANED_RETIRED_OPENAI = true;
     log("[厂商] 正式发行版已下线 OpenAI 兼容接口：已自动清除旧版 openai 配置与密钥");
     const base = path.join(CFG.home, ".cache", "ccapp-key");
-    for (const f of [base + "-openai", base + "-term-openai"]) { try { fs.unlinkSync(f); } catch { /* 清理不存在的旧密钥缓存可忽略 */ } }
+    for (const f of [base + "-openai", base + "-term-openai"]) { try { fs.unlinkSync(f); } catch (e) { if (e?.code !== "ENOENT") log(`[厂商] 清理旧密钥缓存失败 (${path.basename(f)})：${e?.message || e}`); } }
   }
   for (const [id, raw] of Object.entries(PROVIDERS_RAW.providers)) if (!isExistingProvider(id) && !isDynamicCodexCustomId(id) && raw && typeof raw === "object") RETIRED_CUSTOM_IDS.add(id);
   const defActive = isCodexEngine() ? "codex-chatgpt" : "antigravity";
@@ -271,35 +102,6 @@ function loadProviders() {
     CLEANED_LOCAL = true;
   }
   return { active, providers };
-}
-
-/** 纯 Antigravity CLI 模式（Codex 引擎下恒为 false，避免影响定时任务计费与厂商可见性） */
-export const isAgyOnlyMode = () => !isCodexEngine();
-
-/** ACP authenticate 用的认证方式 */
-export function acpAuthType(p) {
-  if (!p) return null;
-  if (p.authType) return p.authType;
-  if (p.login) return "oauth-personal";
-  if (p.protocol === "gemini") return "gemini-api-key";
-  return `${p.id}-api-key`;
-}
-
-/** 该厂商走 ACP / Codex 时有没有交 key / 凭据的通道 */
-export function hasAcpKeyChannel(p) {
-  if (!p) return false;
-  if (p.login) return true;
-  if (p.id === "codex-openai" || isCodexCustomId(p.id) || p.group === "codex" || p.protocol === "codex-relay" || p.authType === "openai-api-key") return true;
-  // OpenAI 兼容接口走网关内置的 Gemini→OpenAI 适配层，agy 拿到的是本机一次性密钥
-  if (p.protocol === "openai") return true;
-  if (p.authType === "gemini-api-key" || p.authStyle === "gemini-api-key" || p.protocol === "gemini") return true;
-  if (p.authType && /^(oauth-personal|oauth-business)$/.test(p.authType)) return true;
-  return false;
-}
-
-/** 该厂商是否走 ACP（AGY 引擎走 ACP；Codex 引擎走原生 app-server，不走 ACP）。 */
-export function usesAcp(p) {
-  return Boolean(p && p.group !== "codex" && p.protocol !== "codex-relay");
 }
 
 /** 该厂商在选单里算不算能用：登录类或已配密钥即可用。
@@ -335,7 +137,7 @@ function saveProvidersRaw() {
     PROV_DISK_H = provHash(out);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
-    if (created) { try { fs.unlinkSync(temp); } catch {} }
+    if (created) { try { fs.unlinkSync(temp); } catch (e) { if (e?.code !== "ENOENT") log(`[厂商配置] 清理临时文件失败：${e?.message || e}`); } }
   }
   PROVIDERS_CFG = loadProviders();
 }
@@ -354,234 +156,31 @@ if (PROVIDER_MIGRATED_FROM || CLEANED_LOCAL || CLEANED_RETIRED_OPENAI) { try { s
 
 /** 给界面看的一家：密钥只露末四位 */
 function providerView(id, v) {
-  const key = String(v.apiKey || "").trim();
-  return {
-    id, label: v.label || id, labelEn: v.labelEn || "", group: v.group || "antigravity", custom: !!v.custom,
-    login: !!v.login, nativeModels: !!v.nativeModels,
-    baseUrl: v.baseUrl || "", modelsUrl: v.modelsUrl || "", authStyle: v.authStyle || "gemini-api-key",
-    protocol: v.protocol === "gemini" || v.protocol === "openai" || v.protocol === "codex-relay" ? v.protocol : "",
-    ...(v.group === "codex" && !v.login ? { wireApi: (v.wireApi === "chat_completions" || (!v.wireApi && v.protocol === "codex-relay")) ? "chat_completions" : "responses" } : {}),
-    defaultModel: v.defaultModel || null, fastModel: v.fastModel || null, inlineImages: !!v.inlineImages, contextWindow: Number(v.contextWindow) || 0,
-    ...(v.protocol === "openai" ? { maxConcurrency: normalizeProxyMaxConcurrency(v.maxConcurrency) } : {}),
-    extraModels: (v.custom || v.group === "codex") ? extraModelsOf(v) : [],
-    keyUrl: v.keyUrl || null, hint: v.hint || "", hintEn: v.hintEn || "",
-    hasKey: !v.login && !!key, keyTail: !v.login && key ? key.slice(-4) : "",
-    noAcpKeyChannel: !hasAcpKeyChannel(v),
-    plainHttp: plainRemote(v.baseUrl),   // 远程明文 http：Key 明文过网，只警告不拦（0.6.9 审计 199-9-02）
-    active: id === PROVIDER.id,
-  };
+  return buildProviderView(id, v, { activeId: PROVIDER.id, plainRemoteFn: plainRemote });
 }
 
 let pendingCodexCleanup = null;
 
 export function upsertProvider(id, b, opts = {}) {
-  const skipCodexCleanup = opts?.skipCodexCleanup === true;
-  if (!id && b?.create === true && isCodexEngine()) id = allocateCodexCustomProviderId();
-  const pre = presetOf(id);
-  if (!pre) return { error: "unknown_provider", message: tz("不支持该接口预设") };
-  const isNewDynamic = isDynamicCodexCustomId(id) && !PROVIDERS_RAW.providers[id];
-  if (isNewDynamic && (b.clearKey || b.create !== true)) return { error: "unknown_provider", status: b.clearKey ? 400 : 404, message: tz("不支持该接口预设") };
-  if (isNewDynamic && Object.keys(PROVIDERS_RAW.providers).filter(isDynamicCodexCustomId).length >= MAX_DYNAMIC_CODEX_CUSTOM) {
-    return { error: "too_many_providers", status: 400, message: tz("最多可添加 {n} 个自定义兼容接口", { n: MAX_DYNAMIC_CODEX_CUSTOM }) };
-  }
-  const prevRaw = PROVIDERS_RAW.providers[id] || {};
-  const cur = { ...prevRaw };
-  let keyCleared = false;
-  const str = (v) => String(v == null ? "" : v).trim();
-  const customEditable = (pre.custom || pre.group === "codex") && (
-    (pre.custom && "baseUrl" in b && str(b.baseUrl) !== str(prevRaw.baseUrl || pre.baseUrl)) ||
-    (pre.custom && "modelsUrl" in b && str(b.modelsUrl) !== str(prevRaw.modelsUrl || "")) ||
-    (pre.custom && pre.group === "codex" && "label" in b) ||
-    "contextWindow" in b || "extraModels" in b || "wireApi" in b ||
-    (pre.protocol === "openai" && "maxConcurrency" in b)
-  );
-  if (!pre.login && "apiKey" in b && !str(b.apiKey) && !cur.apiKey && !b.clearKey && !customEditable
-    && !["defaultModel", "fastModel"].some((k) => k in b && str(b[k]) && str(b[k]) !== str(cur[k]))) {
-    return { error: "need_key", message: tz("先把 API Key 粘进来再保存") };
-  }
-  let keyIgnored = false;
-  if (pre.login && "apiKey" in b && str(b.apiKey)) keyIgnored = true;
-  if ("apiKey" in b && str(b.apiKey) && !keyIgnored) cur.apiKey = str(b.apiKey);
-  if (b.clearKey) delete cur.apiKey;
-  if ("inlineImages" in b) {
-    if (b.inlineImages === true) cur.inlineImages = true;
-    else if (pre.inlineImages) cur.inlineImages = false;
-    else delete cur.inlineImages;
-  }
-  for (const k of ["defaultModel", "fastModel"]) if (k in b) { if (str(b[k])) cur[k] = str(b[k]); else delete cur[k]; }
-  if (pre.group === "codex" && !pre.login && "wireApi" in b) {
-    const w = str(b.wireApi).toLowerCase();
-    cur.wireApi = (w === "chat" || w === "chat_completions" || w === "chat-completions") ? "chat_completions" : "responses";
-  }
-  if (pre.custom && pre.group === "codex" && "label" in b) {
-    const lbl = sanitizeProviderLabel(b.label);
-    if (lbl) cur.label = lbl; else delete cur.label;
-  }
-  if (!pre.custom && pre.group === "codex" && !pre.login) {
-    const xmErr = applyExtraModelsPatch(cur, b);
-    if (xmErr) return xmErr;
-    const cwErr = applyContextWindowPatch(cur, b);
-    if (cwErr) return cwErr;
-  }
-  const isCodexApi = isCodexApiPreset(id, pre);
-  const explicitEmptyBase = "baseUrl" in b && !str(b.baseUrl);
-  if (isCodexApi && !pre.custom) {
-    if ("baseUrl" in b && str(b.baseUrl)) {
-      const chk = validateCodexRelayUrlSync(str(b.baseUrl));
-      if (!chk.ok) return { error: chk.error, status: chk.status, message: chk.message };
-    } else if (explicitEmptyBase) {
-      delete cur.baseUrl;
-    }
-    if ("modelsUrl" in b && str(b.modelsUrl)) {
-      const mchk = validateCodexRelayUrlSync(str(b.modelsUrl));
-      if (!mchk.ok) return { error: mchk.error, status: mchk.status, message: mchk.message };
-    }
-  }
-  if (pre.custom) {
-    cur.protocol = pre.protocol === "openai" ? "openai" : (pre.protocol === "codex-relay" ? "codex-relay" : "gemini");
-    if ("baseUrl" in b) {
-      const u = str(b.baseUrl);
-      if (isCodexApi) {
-        const chk = validateCodexRelayUrlSync(u);
-        if (!chk.ok) return { error: chk.error, status: chk.status, message: chk.message };
-        if (chk.normalized) cur.baseUrl = chk.normalized; else delete cur.baseUrl;
-      } else {
-        if (u && !/^https?:\/\//i.test(u)) return { error: "bad_baseUrl", message: tz("端点地址要以 http:// 或 https:// 开头") };
-        if (u) {
-          if (pre.protocol === "openai") {
-            try { cur.baseUrl = proxyPort().normalizeBase(u); }
-            catch (e) { return { error: "bad_baseUrl", message: tz("端点地址不对：{msg}", { msg: e.message }) }; }
-          } else cur.baseUrl = u.replace(/\/+$/, "");
-        } else delete cur.baseUrl;
-      }
-    }
-    if ("modelsUrl" in b) {
-      const mu = str(b.modelsUrl);
-      if (isCodexApi && mu) {
-        const mchk = validateCodexRelayUrlSync(mu);
-        if (!mchk.ok) return { error: mchk.error, status: mchk.status, message: mchk.message };
-      }
-      cur.modelsUrl = mu;
-    }
-    const cwErr = applyContextWindowPatch(cur, b);
-    if (cwErr) return cwErr;
-    const xmErr = applyExtraModelsPatch(cur, b);
-    if (xmErr) return xmErr;
-    if (pre.protocol === "openai" && "maxConcurrency" in b) {
-      if (b.maxConcurrency === null || (typeof b.maxConcurrency === "string" && b.maxConcurrency.trim() === "")) {
-        delete cur.maxConcurrency;
-      } else {
-        const mc = parseProxyMaxConcurrency(b.maxConcurrency);
-        if (mc != null) {
-          cur.maxConcurrency = mc;
-        } else {
-          return {
-            error: "bad_max_concurrency",
-            message: tz("并发上限需为 {min} 到 {max} 之间的整数", { min: MIN_PROXY_MAX_CONCURRENCY, max: MAX_PROXY_MAX_CONCURRENCY }),
-          };
-        }
-      }
-    }
-    if (isNewDynamic && !cur.baseUrl) return { error: "bad_baseUrl", message: tz("还没填接口地址") };
-    if (isNewDynamic && !String(cur.apiKey || "").trim()) return { error: "need_key", message: tz("先把 API Key 粘进来再保存") };
-    // OpenAI 兼容接口三项缺一不可：地址、模型名、Key（清 Key 时不拦）
-    if (pre.protocol === "openai" && !b.clearKey) {
-      const compatErr = validateOpenAiCompatFields(composeProvider(id, cur));
-      if (compatErr) return compatErr;
-    }
-    // 改了端点或模型清单 origin 且没给新 Key：清掉旧 Key（P1-2；Codex 将空地址归到官方 OpenAI 源）
-    const origin = (u) => { try { return new URL(u).origin; } catch { return u || ""; } };
-    const prevEff = composeProvider(id, prevRaw), nextEff = composeProvider(id, cur);
-    const newRecipient = isCodexApi
-      ? (!sameEffectiveOrigin(prevEff.baseUrl, nextEff.baseUrl)
-        || !sameEffectiveOrigin(prevEff.modelsUrl || prevEff.baseUrl, nextEff.modelsUrl || nextEff.baseUrl))
-      : (origin(nextEff.baseUrl) !== origin(prevEff.baseUrl)
-        || origin(nextEff.modelsUrl || nextEff.baseUrl) !== origin(prevEff.modelsUrl || prevEff.baseUrl));
-    if (cur.apiKey && !("apiKey" in b && str(b.apiKey)) && newRecipient) {
-      delete cur.apiKey;
-      keyCleared = true;
-    }
-  }
-  const conn = (v) => [
-    v.apiKey, v.baseUrl, v.modelsUrl, v.wireApi,
-    ...(pre.protocol === "openai" ? [v.defaultModel] : []),
-  ].map((x) => String(x || "")).join("\0");
-  const connChanged = conn(prevRaw) !== conn(cur);
-  if (connChanged && ([...RUNS.values()].some((r) => !r.ended && r.provider === id) || hasProviderAcpIdleBurst(id)))
-    return { error: "busy", status: 409, message: tz("这一家正在用，等这一轮跑完再改地址或密钥。") };
-  if (pre.login && cur.apiKey) { delete cur.apiKey; keyCleared = true; }
-  const previous = PROVIDERS_RAW.providers[id];
-  PROVIDERS_RAW.providers[id] = cur;
-  try { saveProvidersRaw(); }
-  catch (error) {
-    if (previous === undefined) delete PROVIDERS_RAW.providers[id]; else PROVIDERS_RAW.providers[id] = previous;
-    throw error;
-  }
-  if (pre.protocol === "openai") {
-    const effNext = composeProvider(id, cur);
-    if (b.clearKey || keyCleared || connChanged) {
-      proxyPort().closeIngress();
-    } else {
-      // maxConcurrency / extraModels / fastModel 不进入连接指纹：原地热更新运行中桥，零 409、零重建桥、零冷重启 ACP_POOL。
-      proxyPort().updateConcurrency(effNext.maxConcurrency, effNext);
-      proxyPort().updateModels(effNext);
-    }
-    if (id === PROVIDER.id) {
-      const allowed = openAiConfiguredModels(effNext);
-      let settingsDirty = false;
-      if (SETTINGS.model && !allowed.includes(String(SETTINGS.model).trim())) {
-        SETTINGS.model = null;
-        settingsDirty = true;
-      }
-      if (SETTINGS.titleModel && SETTINGS.titleModel !== "off" && !allowed.includes(String(SETTINGS.titleModel).trim())) {
-        SETTINGS.titleModel = null;
-        settingsDirty = true;
-      }
-      if (settingsDirty) {
-        try { saveSettings(); } catch (e) { log(`[厂商] 清理失效模型设置失败：${e.message}`); }
-      }
-    }
-  }
-  if (isCodexApi) {
-    const effNext = composeProvider(id, cur);
-    let synced = false;
-    try {
-      synced = Boolean(syncCodexApiProviderStore({
-        id, apiKey: effNext.apiKey || "", baseUrl: explicitEmptyBase ? "" : (effNext.baseUrl || ""),
-        wireApi: effNext.wireApi || (pre.protocol === "codex-relay" ? "chat_completions" : "responses"),
-        defaultModel: effNext.defaultModel || "",
-        extraModels: Array.isArray(effNext.extraModels) ? effNext.extraModels : ("extraModels" in b ? [] : undefined),
-        clearKey: Boolean(b.clearKey || keyCleared),
-      }));
-    } catch (e) { log(`[provider] 同步 ${id} 凭据异常，执行回滚: ${e?.code || e?.message || e}`); }
-    if (!synced) {
-      if (previous === undefined) delete PROVIDERS_RAW.providers[id]; else PROVIDERS_RAW.providers[id] = previous;
-      try { saveProvidersRaw(); } catch (e) { log(`[provider] 回滚 ${id} 失败: ${e?.message || e}`); }
-      return { ok: false, error: "codex_creds_sync_failed", status: 500, message: tz("保存接口凭据失败，配置已回滚。") };
-    }
-    if (!skipCodexCleanup && (b.clearKey || keyCleared || connChanged)) {
-      pendingCodexCleanup = cleanupCodexProviderRuntime({ id, reason: (b.clearKey || keyCleared) ? "provider_clear" : "provider_save", providersMap: PROVIDERS_CFG.providers })
-        .catch((e) => log(`[provider] Codex 清理异常 (${id}): ${e?.message || e}`));
-    } else if (!skipCodexCleanup && (prevRaw.contextWindow !== cur.contextWindow || String(prevRaw.defaultModel || "") !== String(cur.defaultModel || "") || JSON.stringify(prevRaw.extraModels || null) !== JSON.stringify(cur.extraModels || null))) {
-      evictCodexShardsForConfigChange(id, "provider_model_config_changed");
-    }
-  }
-  const baseOriginChanged = !sameEffectiveOrigin(prevRaw.baseUrl || pre.baseUrl || "", cur.baseUrl || pre.baseUrl || "");
-  if (id === PROVIDER.id) applyProvider();
-  notifyProviderConfigCommitted({ id, reason: "upsert", baseOriginChanged });
-  if (b.clearKey || keyCleared) clearProviderKeyCache(id);
-  log(`[provider] 已保存 ${id}${"apiKey" in b && str(b.apiKey) && !keyIgnored ? "（含密钥）" : ""}`);
-  const effBase = composeProvider(id, cur).baseUrl;
-  return { ok: true, id, provider: providerView(id, PROVIDERS_CFG.providers[id]), ...(keyCleared ? { keyCleared: true } : {}),
-    ...(keyIgnored ? { keyIgnored: true, warning: tz("登录类厂商不用填 API Key，登录走官方流程；这次填的密钥没有保存。") } : {}),
-    ...(plainRemote(effBase) ? { plainHttp: true, warning: tz("这个地址是明文 http，密钥和对话内容会不加密地发到对方机器上；能用 https 就换成 https。") } : {}) };
+  return runUpsertProvider(id, b, opts, {
+    allocateCodexCustomProviderId,
+    getRawProviders: () => PROVIDERS_RAW.providers,
+    getProvidersCfg: () => PROVIDERS_CFG,
+    getActiveProviderId: () => PROVIDER.id,
+    saveProvidersRaw,
+    setPendingCodexCleanup: (p) => { pendingCodexCleanup = p; },
+    applyProvider,
+    notifyProviderConfigCommitted,
+    clearProviderKeyCache,
+    providerView,
+  });
 }
 
 function clearProviderKeyCache(id) {
   const safe = String(id).replace(/[^\w.-]/g, "_");
   const base = path.join(CFG.home, ".cache", "ccapp-key");
   for (const f of [base + "-" + safe, base + "-term-" + safe, ...(id === PROVIDER.id ? [base] : [])]) {
-    try { fs.unlinkSync(f); } catch { /* 清理不存在的旧密钥缓存可忽略 */ }
+    try { fs.unlinkSync(f); } catch (e) { if (e?.code !== "ENOENT") log(`[厂商] 清理旧密钥缓存失败 (${path.basename(f)})：${e?.message || e}`); }
   }
 }
 
@@ -614,12 +213,7 @@ export async function deleteProvider(id) {
       return { ok: false, error: "codex_creds_delete_failed", status: 500, message: tz("清理接口凭据失败，未完成删除。") };
     }
   }
-  let settingsDirty = false;
-  if (SETTINGS.provider === id) { SETTINGS.provider = null; SETTINGS.model = null; settingsDirty = true; }
-  if (Array.isArray(SETTINGS.hiddenProviders) && SETTINGS.hiddenProviders.includes(id)) {
-    SETTINGS.hiddenProviders = SETTINGS.hiddenProviders.filter((x) => x !== id); settingsDirty = true;
-  }
-  if (settingsDirty) { try { saveSettings(); } catch (e) { log(`[provider] 清理已删接口设置失败：${e.message}`); } }
+  clearProviderReferencesInSettings(id);
   if (pre.protocol === "openai" && isEnginePortsBound()) proxyPort().closeIngress();
   if (isCodexApiDel) await cleanupCodexProviderRuntime({ id, reason: "provider_delete", providersMap: PROVIDERS_CFG.providers });
   if (id === PROVIDER.id || !PROVIDERS_CFG.providers[PROVIDER.id]) applyProvider();
@@ -629,182 +223,23 @@ export async function deleteProvider(id) {
   return { ok: true, id, deleted: true, provider: PROVIDERS_CFG.providers[id] ? providerView(id, PROVIDERS_CFG.providers[id]) : null };
 }
 
-function formatProviderTestResponse(r, text, key, viaModels) {
-  if (r.ok) {
-    let j = null; try { j = JSON.parse(text); } catch { /* 非 JSON 正文由下方格式校验处理 */ }
-    const err = j && typeof j === "object" && (j.error || j.type === "error" || j.success === false) ? (j.error?.message || j.message || j.msg || (typeof j.error === "string" ? j.error : "")) : null;
-    const shaped = j && typeof j === "object" && !Array.isArray(j) && err === null && (viaModels
-      ? Array.isArray(j.data) || Array.isArray(j.models)
-      : j.type === "message" || Array.isArray(j.content) || Array.isArray(j.candidates));
-    if (shaped) {
-      const n = viaModels ? normalizeModels(j).length : 0;
-      return { ok: true, message: viaModels ? (n ? tz("密钥有效（模型清单，{n} 个模型）", { n }) : tz("密钥有效（模型清单）")) : tz("密钥有效（试发一条消息）") };
-    }
-    const what = err ? proxyPort().redactKey(String(err), key).slice(0, 200) : (text.trim() ? proxyPort().redactKey(text.trim(), key).slice(0, 120) : tz("（空）"));
-    return { ok: false, status: r.status, message: tz("地址回了 {s}，但不是预期的格式，没法确认密钥有效：{what}", { s: r.status, what }) };
-  }
-  let msg = text.slice(0, 200);
-  try { const j = JSON.parse(text); msg = j.error?.message || j.message || j.msg || msg; } catch { /* 保留原始文本片段 */ }
-  msg = proxyPort().redactKey(String(msg == null ? "" : msg), key).slice(0, 200);
-  return {
-    ok: false, status: r.status,
-    message: r.status === 401
-      ? tz("密钥无效或与线路不匹配：{msg}", { msg })
-      : r.status === 403
-        ? tz("服务器拒绝访问（403）：可能是地区、网络或防火墙限制，不一定是密钥问题：{msg}", { msg })
-        : `HTTP ${r.status}：${msg}`,
-  };
-}
-
 /** 验密钥：有模型清单接口就拉清单（不花钱）；没有就发一条 max_tokens=1 的消息 */
-// 上游的报错正文不受本机控制：个别网关会把收到的认证值原样写回 message 里，统一经 proxyPort().redactKey 抹除（UIFS-009）。
-export async function testProvider(id) {
-  const v = isExistingProvider(id) ? PROVIDERS_CFG.providers[id] : null;
-  if (!v) return { ok: false, message: tz("没有这家厂商") };
-  if (v.login) return { ok: false, message: tz("账户登录不用测密钥，看登录状态即可") };
-  const key = String(v.apiKey || "").trim();
-  if (!key) return { ok: false, message: tz("还没填密钥") };
-  if (v.protocol === "openai") return testOpenAiCompatible(v, key);
-  if (isCodexApiPreset(id, v)) {
-    const rawBase = String(v.baseUrl || "").trim();
-    if (!rawBase) return { ok: false, message: tz("还没填接口地址") };
-    const chk = validateCodexRelayUrlSync(rawBase);
-    if (!chk.ok) return { ok: false, status: chk.status, error: chk.error, message: chk.message };
-    const mUrl = v.modelsUrl ? String(v.modelsUrl).trim() : "";
-    if (mUrl) {
-      const mchk = validateCodexRelayUrlSync(mUrl);
-      if (!mchk.ok) return { ok: false, status: mchk.status, error: mchk.error, message: mchk.message };
-    }
-    const probeFn = proxyPort().probeUpstreamModels;
-    if (typeof probeFn !== "function") return { ok: false, message: tz("连不上：{err}", { err: "codex probe unavailable" }) };
-    try {
-      const probe = await probeFn(rawBase, key, Boolean(chk.isLoopback), mUrl ? { modelsUrl: mUrl } : {});
-      if (probe.networkError) return { ok: false, message: tz("连不上：{err}", { err: proxyPort().redactKey(probe.error || "network error", key) }) };
-      return formatProviderTestResponse({ ok: probe.ok, status: probe.upstreamStatus }, probe.rawText || "", key, true);
-    } catch (e) {
-      const blocked = e?.code === "ERR_SSRF_BLOCKED";
-      return { ok: false, ...(blocked ? { status: 403, error: "ssrf_blocked" } : {}), message: tz("连不上：{err}", { err: proxyPort().redactKey(e?.message || String(e), key) }) };
-    }
-  }
-  const isBearer = v.protocol === "codex-relay" || v.authStyle === "bearer";
-  const auth = isBearer ? { authorization: `Bearer ${key}` } : { "x-goog-api-key": key };
-  const mAuth = v.modelsAuth === "none" ? null : auth;
-  try {
-    let r, viaModels = false;
-    const base = String(v.baseUrl || "").replace(/\/+$/, "");
-    const effectiveModelsUrl = v.modelsUrl || (base ? (isBearer ? proxyPort().modelsUrlOf(base) : base + "/v1beta/models") : "");
-    if (effectiveModelsUrl && mAuth && (v.modelsUrl ? modelsUrlOk(v) : true)) {
-      viaModels = true;
-      r = await fetchKeyed(effectiveModelsUrl, { headers: mAuth, signal: AbortSignal.timeout(15000) });
-      // 自定义 Gemini 代理如果没有 /v1beta/models（404），改用 Gemini generateContent 试发一条
-      if (!isBearer && !v.modelsUrl && r.status === 404) {
-        try { await r.body?.cancel(); } catch { /* 释放 404 响应体 */ }
-        viaModels = false;
-        const mid = encodeURIComponent(v.defaultModel || "gemini-3.8-flash");
-        r = await fetchKeyed(`${base}/v1beta/models/${mid}:generateContent`, {
-          method: "POST", headers: { ...auth, "content-type": "application/json" }, signal: AbortSignal.timeout(30000),
-          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }], generationConfig: { maxOutputTokens: 1 } }),
-        });
-      }
-    } else {
-      const mid = encodeURIComponent(v.defaultModel || "gemini-3.8-flash");
-      r = await fetchKeyed(`${base}/v1beta/models/${mid}:generateContent`, {
-        method: "POST", headers: { ...auth, "content-type": "application/json" }, signal: AbortSignal.timeout(30000),
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }], generationConfig: { maxOutputTokens: 1 } }),
-      });
-    }
-    let text;
-    try { text = await fetchText(r); }
-    catch (e) {
-      if (/response too large/.test(String(e && e.message))) {
-        return { ok: false, status: r.status, message: tz("地址回了 {s}，但响应体太大（超过 8 MB），没法确认密钥有效", { s: r.status }) };
-      }
-      throw e;
-    }
-    return formatProviderTestResponse(r, text, key, viaModels);
-  } catch (e) {
-    return { ok: false, message: tz("连不上：{err}", { err: proxyPort().redactKey(e.message, key) }) };
-  }
+export function testProvider(id) {
+  return runTestProvider(id, {
+    isExistingProvider,
+    getProvidersMap: () => PROVIDERS_CFG.providers,
+  });
 }
 
 /** 主动向上游拉取模型清单（支持表单未保存的 baseUrl/apiKey；严禁把已保存 Key 发往不同地址） */
-export async function fetchProviderModels(b = {}) {
-  const id = typeof b?.id === "string" ? b.id.trim() : "";
-  const isDraft = !id && b?.draft === true && isCodexEngine();
-  const v = isDraft ? { ...CODEX_PRESETS["codex-custom"], apiKey: "", baseUrl: "" } : (isExistingProvider(id) ? PROVIDERS_CFG.providers[id] : null);
-  if (!v) return { ok: false, message: tz("没有这家厂商") };
-  const isCodexApi = v.group === "codex" && !v.login;
-  if (!isCodexApi && (!v.custom || (v.protocol !== "openai" && v.protocol !== "gemini"))) {
-    return { ok: false, message: tz("（该厂商不提供模型清单）") };
-  }
-  if (b.baseUrl != null && typeof b.baseUrl !== "string") return { ok: false, message: tz("端点地址要以 http:// 或 https:// 开头") };
-  if (b.apiKey != null && typeof b.apiKey !== "string") return { ok: false, message: tz("还没填密钥") };
-  const rawKey = typeof b.apiKey === "string" ? b.apiKey.trim() : "", rawBase = typeof b.baseUrl === "string" ? b.baseUrl.trim() : "";
-  let targetBase = "", key = "";
-  if (rawKey) {
-    key = rawKey;
-    const baseSrc = rawBase || String(v.baseUrl || "").trim();
-    if (!baseSrc) return { ok: false, message: tz("还没填接口地址") };
-    try { targetBase = normalizeFetchBase(baseSrc, v.protocol); } catch (e) { return { ok: false, message: tz("端点地址不对：{msg}", { msg: e.message }) }; }
-  } else {
-    key = String(v.apiKey || "").trim();
-    if (!key) return { ok: false, message: tz("还没填密钥") };
-    const savedSrc = String(v.baseUrl || "").trim();
-    if (!savedSrc) return { ok: false, message: tz("还没填接口地址") };
-    let savedBase;
-    try { savedBase = normalizeFetchBase(savedSrc, v.protocol); } catch (e) { return { ok: false, message: tz("端点地址不对：{msg}", { msg: e.message }) }; }
-    if (rawBase) {
-      let reqBase;
-      try { reqBase = normalizeFetchBase(rawBase, v.protocol); } catch (e) { return { ok: false, message: tz("端点地址不对：{msg}", { msg: e.message }) }; }
-      if (reqBase !== savedBase) return { ok: false, error: "need_key", message: tz("需要配置密钥") };
-    }
-    targetBase = savedBase;
-  }
-  if (!targetBase) return { ok: false, message: tz("还没填接口地址") };
-  if (!key) return { ok: false, message: tz("还没填密钥") };
-  const commitSeq0 = providerConfigCommitSeq();
-  const finishFetch = (res) => {
-    const live = res?.ok && !isDraft && id && providerConfigCommitSeq() === commitSeq0 && isExistingProvider(id) ? providerById(id) : null;
-    if (live && (!live.custom || Boolean(live.baseUrl)) && sameEffectiveOrigin(live.baseUrl, targetBase)) {
-      try { onFetchedWindows?.(live, res.models); } catch (e) { log(`[provider] 记录模型窗口失败：${e?.message || e}`); }
-    }
-    return res;
-  };
-  if (isCodexApi) {
-    let savedNorm = "";
-    try { if (String(v.baseUrl || "").trim()) savedNorm = normalizeFetchBase(v.baseUrl, v.protocol); } catch { /* 忽略非法旧地址 */ }
-    const allowLoopback = Boolean(savedNorm && targetBase === savedNorm);
-    const chk = validateCodexRelayUrlSync(targetBase, { allowLoopback });
-    if (!chk.ok) return { ok: false, status: chk.status, error: chk.error, message: chk.message };
-    const probeFn = proxyPort().probeUpstreamModels;
-    if (typeof probeFn !== "function") return { ok: false, message: tz("连不上：{err}", { err: "codex probe unavailable" }) };
-    try {
-      const probe = await probeFn(targetBase, key, Boolean(chk.isLoopback && allowLoopback));
-      if (probe.networkError) return { ok: false, message: tz("连不上：{err}", { err: proxyPort().redactKey(probe.error || "network error", key).slice(0, 200) }) };
-      return finishFetch(parseProviderModelsPayload({ r: { ok: probe.ok, status: probe.upstreamStatus }, text: probe.rawText || "", v, key }));
-    } catch (e) {
-      const blocked = e?.code === "ERR_SSRF_BLOCKED";
-      return { ok: false, ...(blocked ? { status: 403, error: "ssrf_blocked" } : {}), message: tz("连不上：{err}", { err: proxyPort().redactKey(e?.message || String(e), key).slice(0, 200) }) };
-    }
-  }
-  const isBearer = v.protocol === "openai" || v.protocol === "codex-relay" || v.authStyle === "bearer";
-  const cands = isBearer
-    ? [...new Set([`${targetBase.replace(/\/(?:chat\/completions|responses|models)$/i, "")}/models`, proxyPort().modelsUrlOf(targetBase)])]
-    : [geminiModelsUrlOf(targetBase)];
-  const headers = isBearer ? { authorization: `Bearer ${key}` } : { "x-goog-api-key": key };
-  try {
-    let r = await fetchKeyed(cands[0], { headers, signal: AbortSignal.timeout(15000) });
-    if (r.status === 404 && cands.length > 1) {
-      try { await r.body?.cancel(); } catch { /* 释放 404 响应体 */ }
-      r = await fetchKeyed(cands[1], { headers, signal: AbortSignal.timeout(15000) });
-    }
-    let text = "";
-    try { text = await fetchText(r); }
-    catch (e) { return { ok: false, status: r.status, message: tz("拉取模型清单失败：{msg}", { msg: proxyPort().redactKey(e?.message || String(e), key).slice(0, 200) }) }; }
-    return finishFetch(parseProviderModelsPayload({ r, text, v, key }));
-  } catch (e) {
-    return { ok: false, message: tz("连不上：{err}", { err: proxyPort().redactKey(e?.message || String(e), key).slice(0, 200) }) };
-  }
+export function fetchProviderModels(b = {}) {
+  return runFetchProviderModels(b, {
+    isExistingProvider,
+    getProvidersMap: () => PROVIDERS_CFG.providers,
+    providerById,
+    providerConfigCommitSeq,
+    getOnFetchedWindows: () => onFetchedWindows,
+  });
 }
 // ── 本机 token 账本（ccapp-billing.json）─────────────────────────────
 const BILL_FILE = path.join(CFG.home, "ccapp-billing.json");
@@ -872,14 +307,6 @@ const billOf = (id) => {
 };
 const KEEP_MS = 92 * 86400e3;   // 明细留三个月，更早的并进累计
 
-async function fetchJson(url, headers) {
-  const r = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
-  const text = await fetchText(r);
-  let j = null; try { j = JSON.parse(text); } catch {}
-  if (!r.ok) throw new Error(`HTTP ${r.status}：${(j && (j.error?.message || j.message || j.msg)) || text.slice(0, 120)}`);
-  return j;
-}
-
 /** 运行中的计量（usage.mjs usageMeter）每涨一次记一笔：d.i 是含缓存的输入、d.c 是其中读缓存的、d.o 输出。
  *  以前等 result 才按 result.usage 记：子代理的不在里面、中断的那轮没有 result、跨小时的全算到结束那个小时（0.6.9 审计 195-O.1/O.3/O.4）。
  *  写缓存的那部分并进输入（计量里分不出来） */
@@ -925,28 +352,6 @@ function noteAdd(id, add, tsMs = Date.now()) {
     }
   }
   saveBill();
-}
-
-// 汇率：界面货币跟语言走（中文显示人民币，其余显示美元），账户币种不同时按汇率换算并标「≈」。半天取一次
-// 取不到时退避（0.6.9 审计 195-E.11：以前每次 /api/billing 都重新去等，离线时每次多等十几秒）：
-// 失败后 1 分钟内不再试，连续失败翻倍到 1 小时；同时只有一个请求在路上，后来的等它
-let FX = null, FX_FAIL = 0, FX_NEXT = 0, FX_FLY = null;
-export async function usdCny() {
-  if (FX && Date.now() - FX.at < 12 * 3600e3) return FX;
-  if (Date.now() < FX_NEXT) return FX;
-  if (FX_FLY) return FX_FLY;
-  FX_FLY = (async () => {
-    try {
-      const j = await fetchJson("https://open.er-api.com/v6/latest/USD", {});
-      if (j.result === "success" && j.rates && j.rates.CNY) { FX = { rate: +j.rates.CNY, at: Date.now(), src: "open.er-api.com" }; FX_FAIL = 0; return FX; }
-      throw new Error("返回不对");
-    } catch (e) {
-      FX_FAIL++; FX_NEXT = Date.now() + Math.min(3600e3, 60e3 * 2 ** (FX_FAIL - 1));
-      log(`汇率获取失败：${e.message}（${Math.round((FX_NEXT - Date.now()) / 60e3)} 分钟内不再试）`);
-      return FX;
-    } finally { FX_FLY = null; }
-  })();
-  return FX_FLY;
 }
 
 async function billingInfo(id) {
@@ -1025,14 +430,10 @@ export function applyProvider() {
     if (SETTINGS.provider && isLegacyRetiredProvider(SETTINGS.provider)) PROVIDER_MIGRATED_FROM = SETTINGS.provider;
     MIGRATED_MODEL_CLEARED = true;
     log(`[厂商] 旧接口设置已清理（${PROVIDER_MIGRATED_FROM || SETTINGS.provider || "legacy"}），已自动切回 antigravity`);
-    SETTINGS.provider = null;
-    SETTINGS.model = null;
-    SETTINGS.effort = null;
-    SETTINGS.titleModel = null;
-    try { saveSettings(); } catch (e) { log(`[厂商] 清掉旧 provider 设置失败：${e.message}`); }
+    resetRetiredProviderSettings();
   }
   PROVIDER = resolveProvider();
-  CFG.upstream = PROVIDER.baseUrl || BUILTIN_PROVIDER.baseUrl;
+  setUpstream(PROVIDER.baseUrl || BUILTIN_PROVIDER.baseUrl);
   API_KEY = loadApiKey(PROVIDER);
 }
 

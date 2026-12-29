@@ -137,7 +137,7 @@ public final class SafeBlockBinder {
         if (block == null) {
             holder.boundBlockId = "";
             holder.boundMsgId = "";
-            holder.frame.showFallback("null", "[空内容块]", devMode);
+            holder.frame.showFallback("null", NativeTheme.t("[空内容块]"), devMode);
             return;
         }
 
@@ -192,7 +192,7 @@ public final class SafeBlockBinder {
 
     /** 兜底纯文本提取：即使具体 UiBlock.fallbackPlainText() 抛异常或返回 null 也绝不崩溃。 */
     public static String safeFallbackText(UiBlock block) {
-        if (block == null) return "[空块]";
+        if (block == null) return NativeTheme.t("[空块]");
         try {
             String text = block.fallbackPlainText();
             if (text != null && !text.isEmpty()) return text;

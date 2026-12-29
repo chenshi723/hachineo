@@ -15,6 +15,7 @@ import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.ArrayList;
@@ -63,6 +64,7 @@ final class ExtModulesCompViews {
         Map<String, ExtCoreModels.ModuleItem> byId,
         String snapshot,
         Set<String> modOff,
+        boolean canToggleOff,
         Set<String> modBusy,
         Set<String> modExpanded,
         boolean zh,
@@ -110,19 +112,19 @@ final class ExtModulesCompViews {
         } else if ("absent".equals(m.state()) || "error".equals(m.state())) {
             if ("error".equals(m.state())) acts.addView(new PageShellKit.StatusPill(ctx, t, "err", st, true));
             ExtPageHelper.addActBtn(
-                acts, ctx, t, "error".equals(m.state()) ? NativeTheme.t("重试") : NativeTheme.t("安装"),
+                acts, ctx, t, "error".equals(m.state()) ? UiCopy.retry() : UiCopy.install(),
                 "primary", !dis, () -> actions.onInstall(m, chain));
         } else if (m.isBusy()) {
             acts.addView(new PageShellKit.StatusPill(ctx, t, "warn", st, true));
             if ("downloading".equals(m.state()) || "verifying".equals(m.state())) {
-                ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("取消"), "ghost", !dis, () -> actions.onCancel(m.id()));
+                ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.cancel(), "ghost", !dis, () -> actions.onCancel(m.id()));
             }
         } else if ("ok".equals(m.state())) {
             boolean isOff = modOff.contains(m.id());
             ExtPageHelper.addActBtn(
-                acts, ctx, t, isOff ? NativeTheme.t("启用") : NativeTheme.t("停用"),
-                "ghost", !dis, () -> actions.onToggleOff(m.id(), isOff));
-            ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("卸载"), "ghost", !dis, () -> actions.onRemove(m));
+                acts, ctx, t, isOff ? UiCopy.enable() : UiCopy.disable(),
+                "ghost", !dis && canToggleOff, () -> actions.onToggleOff(m.id(), isOff));
+            ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.uninstall(), "ghost", !dis, () -> actions.onRemove(m));
         }
         row.addView(acts, ExtPageHelper.llp(MP, WC, 0, t.dp(6), 0, 0));
 
@@ -195,6 +197,7 @@ final class ExtModulesCompViews {
         ExtCoreModels.ComponentItem c,
         String st,
         Set<String> compOff,
+        boolean canToggleOff,
         Set<String> compBusy,
         Set<String> compRemoving,
         Set<String> compExpanded,
@@ -225,7 +228,8 @@ final class ExtModulesCompViews {
         LinearLayout mid = ExtPageHelper.vBox(ctx);
         mid.addView(ExtPageHelper.tv(ctx, t, 14.5f, true, t.fg, name));
         String ver = c.versionDisplay();
-        String sz = ExtCoreModels.formatMb("ok".equals(st) ? c.installed() : c.bytes());
+        boolean instReady = "ok".equals(st) || "update".equals(st);
+        String sz = ExtCoreModels.formatMb(instReady ? c.installed() : c.bytes());
         ExtPageHelper.addLine(mid, t, 11.5f, t.tokens.fg3Decor, ver.isEmpty() ? sz : (ver + " · " + sz), 2)
             .setTypeface(t.monoTypeface);
         top.addView(mid, new LinearLayout.LayoutParams(0, WC, 1f));
@@ -254,7 +258,7 @@ final class ExtModulesCompViews {
                 + (pr.via().isEmpty() ? "" : (" · " + NativeTheme.f("来自 {0}", pr.via())));
             ExtPageHelper.addLine(card, t, 11.5f, t.tokens.fg3Decor, amt, 3);
         }
-        if ("gh".equals(c.id()) && "ok".equals(st)) {
+        if ("gh".equals(c.id()) && instReady) {
             LinearLayout ghBox = ExtPageHelper.vBox(ctx);
             ghBox.setPadding(0, t.dp(8), 0, 0);
             card.addView(ghBox, new LinearLayout.LayoutParams(MP, WC));
@@ -276,7 +280,7 @@ final class ExtModulesCompViews {
             ? NativeTheme.t("mali".equals(c.gpuNeed()) ? "需要 Mali GPU" : "需要骁龙")
             : ExtModulesCompHelper.compShortStatus(c, st);
         foot.addView(new PageShellKit.StatusPill(ctx, t, dk, pillText, true));
-        addCompBtns(foot, ctx, t, c, st, name, miss.isEmpty(), compOff, compBusy, compRemoving, actions);
+        addCompBtns(foot, ctx, t, c, st, name, miss.isEmpty(), compOff, canToggleOff, compBusy, compRemoving, actions);
         card.addView(foot, new LinearLayout.LayoutParams(MP, WC));
         card.setClickable(true);
         card.setOnClickListener(v -> actions.onToggleExpand(c.id(), more));
@@ -293,7 +297,8 @@ final class ExtModulesCompViews {
             ExtPageHelper.addLine(more, t, 12f, t.warnColor,
                 NativeTheme.t("工具包更新过，组件库里暂时没有适配当前工具包的版本；先更新工具包，或点「检查更新」重新拉一次清单。"), 3);
         }
-        if ("ok".equals(st) && !c.bin().isEmpty()) {
+        boolean instReady = "ok".equals(st) || "update".equals(st);
+        if (instReady && !c.bin().isEmpty()) {
             ExtPageHelper.addLine(more, t, 11.5f, t.tokens.fg3Decor, NativeTheme.t("命令：") + " " + String.join(" ", c.bin()), 3)
                 .setTypeface(t.monoTypeface);
         }
@@ -315,7 +320,7 @@ final class ExtModulesCompViews {
 
     private static void addCompBtns(
         ExtPageHelper.WrapRow row, Context ctx, NativeTheme t, ExtCoreModels.ComponentItem c, String st,
-        String name, boolean depsOk, Set<String> compOff, Set<String> compBusy, Set<String> compRemoving,
+        String name, boolean depsOk, Set<String> compOff, boolean canToggleOff, Set<String> compBusy, Set<String> compRemoving,
         CompCardActions actions
     ) {
         boolean busy = compBusy.contains(c.id()) || compRemoving.contains(c.id());
@@ -324,22 +329,22 @@ final class ExtModulesCompViews {
         } else if (!c.unsupported().isEmpty() && !"ok".equals(st)) {
             row.addView(ExtPageHelper.tv(ctx, t, 12f, false, t.tokens.fg3Decor, NativeTheme.t("本机用不了")));
         } else if ("absent".equals(st) && c.available()) {
-            ExtPageHelper.addActBtn(row, ctx, t, NativeTheme.t("安装") + " " + ExtCoreModels.formatMb(c.bytes()), "ghost", !busy && depsOk,
+            ExtPageHelper.addActBtn(row, ctx, t, UiCopy.install() + " " + ExtCoreModels.formatMb(c.bytes()), "ghost", !busy && depsOk,
                 () -> actions.onInstall(c, name));
         } else if ("downloading".equals(st) || "verifying".equals(st)) {
-            ExtPageHelper.addActBtn(row, ctx, t, NativeTheme.t("取消"), "ghost", !busy, () -> actions.onCancel(c.id()));
+            ExtPageHelper.addActBtn(row, ctx, t, UiCopy.cancel(), "ghost", !busy, () -> actions.onCancel(c.id()));
         } else if ("ok".equals(st)) {
             boolean isOff = compOff.contains(c.id());
-            ExtPageHelper.addActBtn(row, ctx, t, isOff ? NativeTheme.t("启用") : NativeTheme.t("停用"), "ghost", !busy,
+            ExtPageHelper.addActBtn(row, ctx, t, isOff ? UiCopy.enable() : UiCopy.disable(), "ghost", !busy && canToggleOff,
                 () -> actions.onToggleOff(c.id(), isOff));
-            ExtPageHelper.addActBtn(row, ctx, t, NativeTheme.t("卸载"), "ghost", !busy, () -> actions.onRemove(c, name));
+            ExtPageHelper.addActBtn(row, ctx, t, UiCopy.uninstall(), "ghost", !busy, () -> actions.onRemove(c, name));
         } else if ("update".equals(st) || "outdated".equals(st) || "damaged".equals(st) || "error".equals(st)) {
             if (c.available()) {
                 ExtPageHelper.addActBtn(row, ctx, t, "update".equals(st) ? NativeTheme.t("更新") : NativeTheme.t("重新安装"),
                     "primary", !busy && depsOk, () -> actions.onInstall(c, name));
             }
             if (!c.installedVersion().isEmpty()) {
-                ExtPageHelper.addActBtn(row, ctx, t, NativeTheme.t("卸载"), "ghost", !busy, () -> actions.onRemove(c, name));
+                ExtPageHelper.addActBtn(row, ctx, t, UiCopy.uninstall(), "ghost", !busy, () -> actions.onRemove(c, name));
             }
             if ("outdated".equals(st) && !c.available()) {
                 ExtPageHelper.addActBtn(row, ctx, t, NativeTheme.t("检查更新"), "ghost", !busy, actions::onCheckUpdates);
@@ -358,7 +363,7 @@ final class ExtModulesCompViews {
         if (j != null && "starting".equals(j.state())) {
             ExtPageHelper.addLine(box, t, 12.5f, t.fgSub, NativeTheme.t("正在向 GitHub 申请一次性码…"), 0);
             ExtPageHelper.WrapRow acts = new ExtPageHelper.WrapRow(ctx, t.dp(6), t.dp(6));
-            ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("取消"), "ghost", !ghBusy, () -> actions.onAction("cancel", ""));
+            ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.cancel(), "ghost", !ghBusy, () -> actions.onAction("cancel", ""));
             box.addView(acts, ExtPageHelper.llp(MP, WC, 0, t.dp(6), 0, 0));
             return;
         }
@@ -373,7 +378,7 @@ final class ExtModulesCompViews {
             ExtPageHelper.WrapRow acts = new ExtPageHelper.WrapRow(ctx, t.dp(6), t.dp(6));
             ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("复制并打开浏览器"), "primary", !ghBusy,
                 () -> actions.onCopyAndOpen(j.userCode(), j.effectiveUrl()));
-            ExtPageHelper.addActBtn(acts, ctx, t, NativeTheme.t("取消"), "ghost", !ghBusy, () -> actions.onAction("cancel", ""));
+            ExtPageHelper.addActBtn(acts, ctx, t, UiCopy.cancel(), "ghost", !ghBusy, () -> actions.onAction("cancel", ""));
             box.addView(acts, new LinearLayout.LayoutParams(MP, WC));
             return;
         }

@@ -116,7 +116,7 @@ function writeAgyModelsDisk(list) {
 }
 
 function clearAgyModelsDisk() {
-  try { fs.unlinkSync(AGY_MODELS_FILE); } catch {}
+  try { fs.unlinkSync(AGY_MODELS_FILE); } catch (e) { if (e?.code !== "ENOENT") log(`[models] 清理 agy 模型缓存失败：${e?.message || e}`); }
 }
 
 export function defaultAgyModelsEnv() {
@@ -449,7 +449,7 @@ async function morePages(url, headers, j) {
         const u = new URL(url);
         u.searchParams.set("pageToken", token);
         const r = await fetchKeyed(u.href, { headers, signal: AbortSignal.timeout(15000) });
-        if (!r.ok) { try { await r.body?.cancel(); } catch {} break; }
+        if (!r.ok) { try { await r.body?.cancel(); } catch { /* 非 2xx 分页响应体释放兜底 */ } break; }
         const cur = await fetchJsonCapped(r);
         if (!cur || !Array.isArray(cur.models)) break;
         models.push(...cur.models);
@@ -469,7 +469,7 @@ async function morePages(url, headers, j) {
       u.searchParams.set("after_id", cur.last_id);
       if (!u.searchParams.has("limit")) u.searchParams.set("limit", "1000");
       const r = await fetchKeyed(u.href, { headers, signal: AbortSignal.timeout(15000) });
-      if (!r.ok) { try { await r.body?.cancel(); } catch {} break; }
+      if (!r.ok) { try { await r.body?.cancel(); } catch { /* 非 2xx 模型列表响应体释放兜底 */ } break; }
       cur = await fetchJsonCapped(r);
       if (!cur || !Array.isArray(cur.data) || !cur.data.length) break;
       data.push(...cur.data);

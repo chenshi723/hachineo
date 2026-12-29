@@ -6,7 +6,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { Transform, Writable } from "node:stream";
-import { tz } from "./config.mjs";
+import { log, tz } from "./config.mjs";
 
 const CHUNK = 1 << 20;
 
@@ -155,8 +155,8 @@ export async function zipToFile(file, entries, fd0) {
     end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(cdAt, 16);
     await put(end);
     return off;
-  } catch (err) { try { fs.closeSync(fd); } catch {} fs.rmSync(file, { force: true }); throw err; }
-  finally { try { fs.closeSync(fd); } catch {} }
+  } catch (err) { try { fs.closeSync(fd); } catch { /* 写入异常回滚阶段句柄可能已关闭 */ } fs.rmSync(file, { force: true }); throw err; }
+  finally { try { fs.closeSync(fd); } catch { /* 正常或异常路径收尾时允许已关闭句柄 */ } }
 }
 
 /** 读 zip 的中央目录（不读数据）：[{ name, method, crc, csize, usize, data }]，data 是数据在文件里的起点 */
@@ -220,10 +220,10 @@ export async function zipExtract(file, ent, dst, budget, map) {
     await pipeline(...steps);
     fs.fsyncSync(fd);
   } catch (e) {
-    try { fs.rmSync(dst, { force: true }); } catch {}
+    try { fs.rmSync(dst, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[bigfile] 清理失败目标文件异常：${rmErr?.message || rmErr}`); }
     throw e;
   } finally {
-    try { fs.closeSync(fd); } catch {}
+    try { fs.closeSync(fd); } catch { /* 落盘收尾阶段释放文件句柄 */ }
   }
 }
 
@@ -237,10 +237,10 @@ export async function bodyToFile(req, file, max) {
     if (req.ccBodySha && h.digest("hex") !== req.ccBodySha) throw new Error("body does not match signature");
     fs.fsyncSync(fd);
   } catch (e) {
-    try { fs.rmSync(file, { force: true }); } catch {}
+    try { fs.rmSync(file, { force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[bigfile] 清理失败暂存文件异常：${rmErr?.message || rmErr}`); }
     throw e;
   } finally {
-    try { fs.closeSync(fd); } catch {}
+    try { fs.closeSync(fd); } catch { /* 流式写入收尾阶段释放文件句柄 */ }
   }
   return n;
 }

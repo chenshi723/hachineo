@@ -28,6 +28,7 @@ import {
   devkitIdentity,
   docLinkDangling,
   ownPkgId,
+  rmForceQuiet,
   rmTreeBatched,
   safeCompRel,
   sha256File,
@@ -38,11 +39,6 @@ import { compRun, markChild, unmarkChild } from "./comp-manage.mjs";
 function lstatOrNull(p) {
   try { return fs.lstatSync(p); }
   catch { return null; }
-}
-
-function rmForceQuiet(fp, label) {
-  try { fs.rmSync(fp, { force: true }); }
-  catch (err) { if (err?.code !== "ENOENT") log(`[comp] 清理${label}失败（${fp}）：${err?.code || err?.message}`); }
 }
 
 /**

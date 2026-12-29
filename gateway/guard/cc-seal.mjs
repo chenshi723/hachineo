@@ -42,8 +42,8 @@ const BIN = anchored
 const reqBin = verifyOnly && argv[1] ? argv[1] : "";
 if (reqBin) {
   let realReq = "", realDef = "";
-  try { realReq = fs.realpathSync.native(reqBin); } catch {}
-  try { realDef = fs.realpathSync.native(BIN); } catch {}
+  try { realReq = fs.realpathSync.native(reqBin); } catch { /* 待封签路径不存在或断链，下方 fail-closed 拒绝 */ }
+  try { realDef = fs.realpathSync.native(BIN); } catch { /* 默认二进制路径不存在，下方 fail-closed 拒绝 */ }
   if (!realReq || !realDef || realReq !== realDef) {
     const m = tz("Antigravity CLI 程序核验没过，这次没有运行：{why}", { why: "untrusted binary path override" });
     process.stderr.write("HachiNeo: " + m + "\nHachiNeo: " + tr("en", m) + "\n");

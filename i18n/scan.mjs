@@ -4,13 +4,13 @@
 //   node i18n/scan.mjs                 汇总 + 逐条列出问题（默认 en）
 //   node i18n/scan.mjs --missing-json  只输出「缺译键」的 JSON 骨架 {"中文": ""}
 //   node i18n/scan.mjs --lang ja       指定词典（默认 en）
-//   node i18n/scan.mjs --all           按 gateway/web/langs.js 注册表，逐个语言校验 9 语全覆盖
+//   node i18n/scan.mjs --all           按 gateway/web/langs.js 注册表，逐个语言校验全覆盖（默认中英双语）
 //
 // 校验维度：
 //   A. 网关源码（server.mjs / gw/*.mjs）中 tz()/L() 与动态字面量键在 lang-*.js 中的覆盖、键集对齐、占位符与未译英文检测
-//      （说明：旧 Web SPA 已退役，lang-en.js 受 i18n-append-only.test.mjs 保护只追加不删键，故历史键按归档保留，强制 9 语一致）
+//      （说明：旧 Web SPA 已退役，lang-en.js 受 i18n-append-only.test.mjs 保护只追加不删键，故历史键按归档保留，强制已注册语种一致）
 //   B. 原生 Java 源码（android/java/ha/chi/neo/**/*.java）中 Tr/NativeHostBridge/NativeTheme 的 t()/f() 字面量键
-//      在 android/assets/i18n/java-*.json 中的覆盖、9 语键集强一致与占位符一致性
+//      在 android/assets/i18n/java-*.json 中的覆盖、词典键集强一致与占位符一致性
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -175,13 +175,84 @@ for (const f of gwFiles) {
   }
 }
 
+function readFirstArgExpr(src, openIdx) {
+  let i = openIdx + 1, depth = 0, n = src.length;
+  while (i < n) {
+    const c = src[i];
+    if (c === '"' || c === "'") {
+      const q = c; i++;
+      while (i < n && src[i] !== q) { i += src[i] === "\\" ? 2 : 1; }
+      if (i < n) i++;
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") { depth++; i++; continue; }
+    if (c === ")" || c === "]" || c === "}") {
+      if (depth === 0) return src.slice(openIdx + 1, i);
+      depth--; i++; continue;
+    }
+    if (c === "," && depth === 0) return src.slice(openIdx + 1, i);
+    i++;
+  }
+  return "";
+}
+
+function extractJavaFirstArgKeys(rawExpr, out = []) {
+  let s = rawExpr.trim();
+  while (s.startsWith("(") && s.endsWith(")")) {
+    let d = 0, wrapped = true;
+    for (let i = 0; i < s.length - 1; i++) {
+      const c = s[i];
+      if (c === '"' || c === "'") {
+        const q = c; i++;
+        while (i < s.length && s[i] !== q) i += s[i] === "\\" ? 2 : 1;
+        continue;
+      }
+      if (c === "(") d++;
+      else if (c === ")") { d--; if (d === 0) { wrapped = false; break; } }
+    }
+    if (!wrapped) break;
+    s = s.slice(1, -1).trim();
+  }
+  if (/^"(?:[^"\\]|\\.)*"$/.test(s)) {
+    out.push(JSON.parse(s));
+    return out;
+  }
+  // 顶层三目 cond ? thenExpr : elseExpr：跳过 cond（防 "extract".equals(k) 误报），递归提取真/假分支字面量
+  let depth = 0, qPos = -1, tern = 0, colPos = -1;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' || c === "'") {
+      const q = c; i++;
+      while (i < s.length && s[i] !== q) i += s[i] === "\\" ? 2 : 1;
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") { depth++; continue; }
+    if (c === ")" || c === "]" || c === "}") { depth--; continue; }
+    if (depth !== 0) continue;
+    if (c === "?") {
+      if (qPos < 0) qPos = i;
+      tern++;
+    } else if (c === ":" && tern > 0) {
+      tern--;
+      if (tern === 0 && qPos >= 0) { colPos = i; break; }
+    }
+  }
+  if (qPos >= 0 && colPos > qPos) {
+    extractJavaFirstArgKeys(s.slice(qPos + 1, colPos), out);
+    extractJavaFirstArgKeys(s.slice(colPos + 1), out);
+  }
+  return out;
+}
+
 const javaUsed = new Map();
 for (const f of walkJava(JAVA_ROOT)) {
   const rel = path.relative(ROOT, f).replace(/\\/g, "/");
   const src = stripJavaComments(fs.readFileSync(f, "utf8"));
-  for (const m of src.matchAll(/\b(?:Tr|NativeHostBridge|NativeTheme)\.(?:t|f)\(\s*"((?:[^"\\]|\\.)*)"\s*[,)]/g)) {
-    const k = JSON.parse('"' + m[1] + '"');
-    if (!javaUsed.has(k)) javaUsed.set(k, rel);
+  for (const m of src.matchAll(/\b(?:Tr|NativeHostBridge|NativeTheme)\.(?:t|f)\s*\(/g)) {
+    const firstArg = readFirstArgExpr(src, m.index + m[0].length - 1);
+    for (const k of extractJavaFirstArgKeys(firstArg)) {
+      if (!javaUsed.has(k)) javaUsed.set(k, rel);
+    }
   }
 }
 

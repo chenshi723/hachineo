@@ -64,3 +64,17 @@ test("转换期间 .runs 里有 soffice 标记，正常结束删掉（195-T.4）
   assert.ok(fs.existsSync(out), "转换产物要就位");
   assert.equal(fs.existsSync(path.join(RUNS, found)), false, "正常结束要清掉标记");
 });
+
+test("officeConvert 经 O_NOFOLLOW 拒绝软链源文件并立即清理临时工作目录", async () => {
+  const dir = path.join(_officeForTest.OFFICE_DIR, "src-sym");
+  fs.mkdirSync(dir, { recursive: true });
+  const secret = path.join(dir, "secret.txt");
+  const sym = path.join(dir, "evil.docx");
+  fs.writeFileSync(secret, "top-secret");
+  fs.rmSync(sym, { force: true });
+  fs.symlinkSync(secret, sym);
+  const key = "fedcba98765432109876";
+  const out = path.join(_officeForTest.OFFICE_DIR, key + ".pdf");
+  await assert.rejects(() => _officeForTest.officeConvert(sym, key, out), (e) => e && (e.code === "ELOOP" || e.code === "EINVAL"));
+  assert.equal(fs.existsSync(path.join(_officeForTest.OFFICE_DIR, "work-" + key)), false, "失败后不得遗留 work 目录");
+});

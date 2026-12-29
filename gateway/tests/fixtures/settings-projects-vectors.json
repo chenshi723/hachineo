@@ -128,35 +128,6 @@
       }
     },
     {
-      "id": "set-04-sched-fx-null",
-      "version": 1,
-      "category": "sched_fx",
-      "methodOrType": "GET /api/sched",
-      "compatReason": "In agy-only mode Gateway returns fx:null without external FX requests; Android SchedModels.parseSchedList must decode fx:null as fxRate=0.0 and format costs cleanly in USD.",
-      "input": {
-        "schedListPayload": {
-          "tasks": [],
-          "missed": [],
-          "sids": [],
-          "budget": {
-            "daily": 0,
-            "today": 0,
-            "month": { "cost": 0, "runs": 0, "ok": 0, "err": 0, "skip": 0 }
-          },
-          "allowLogin": false,
-          "loginTasks": [],
-          "fx": null,
-          "running": []
-        },
-        "sampleUsd": 1.25
-      },
-      "expected": {
-        "fxIsNull": true,
-        "fxRate": 0.0,
-        "formattedZhCost": "$1.25"
-      }
-    },
-    {
       "id": "set-05-max-concurrency-empty-vs-omitted",
       "version": 1,
       "category": "provider_key_form",

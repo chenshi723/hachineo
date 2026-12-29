@@ -3,6 +3,7 @@ package ha.chi.neo.ui.net;
 import android.content.Context;
 import android.net.Uri;
 
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.CapsModels;
 import ha.chi.neo.ui.model.DrawerCodec;
 import ha.chi.neo.ui.model.DrawerModels;
@@ -12,6 +13,7 @@ import ha.chi.neo.ui.model.ProjectModels;
 import ha.chi.neo.ui.model.SettingsEnvelope;
 import ha.chi.neo.ui.model.SettingsEnvelope.ResponseContract;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -24,45 +26,27 @@ import java.util.function.Supplier;
 public final class NativePagesClient {
     private static final int TIMEOUT_CAPS_MS = 10_000;
     private static final int TIMEOUT_SETTINGS_MS = 8_000;
-    private static final int TIMEOUT_MCP_CLI_MS = 28_000;
     private static final int TIMEOUT_PROJECTS_MS = 12_000;
     private static final int TIMEOUT_PROJECT_GIT_MS = 310_000;
     private static final int TIMEOUT_PROJECT_DEL_DIR_MS = 60_000;
     private static final int TIMEOUT_MODELS_MS = 15_000;
 
     public record CapsResult(boolean ok, CapsModels.CapsData data, String error) {}
-
     public record PermStateResult(boolean ok, CapsModels.PermState permState, String error) {}
-
     public record CapsPermBundle(CapsResult caps, PermStateResult perm) {}
-
     public record ProjectDetailBundle(ProjectDetailResult detail, ProjectInstrResult instr) {}
-
     public record McpStatusResult(boolean ok, List<CapsModels.McpServer> servers, String rawOut, String error) {}
-
     public record BookmarksPageResult(boolean ok, List<DrawerModels.BookmarkItem> items, boolean unreadable, String error) {}
-
     public record ProjectsListResult(boolean ok, ProjectModels.ProjectsListData data, String error) {}
-
     public record ProjectDetailResult(boolean ok, ProjectModels.ProjectDetail detail, String error) {}
-
     public record ProjectInstrResult(boolean ok, ProjectModels.ProjectInstr instr, String error) {}
-
     public record ProjectOpResult(boolean ok, String error) {}
-
     public record ProjectPatchResult(boolean ok, ProjectModels.ProjectSummary project, String error) {}
-
     public record ProjectCreateResult(boolean ok, ProjectModels.ProjectSummary project, boolean instrSkipped, String error) {}
-
     public record ProjectWhereResult(boolean ok, String path, String error) {}
-
     public record ProjectMemoryListResult(boolean ok, List<ProjectModels.MemoryEntry> files, String error) {}
-
     public record ProjectMemoryFileResult(boolean ok, ProjectModels.MemoryContent content, String error) {}
-
     public record BrowseModelsResult(boolean ok, ProjectModels.ProviderModelsOption option, String error) {}
-
-    public record ProjectSchedResult(boolean ok, ProjectModels.SchedBriefData data, String error) {}
 
     private NativePagesClient() {}
 
@@ -92,16 +76,55 @@ public final class NativePagesClient {
         return new CapsPermBundle(pair.first(), pair.second());
     }
 
-    public static McpStatusResult fetchMcpListStatus(Context ctx) {
-        DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
-            ctx, "/api/cli?cmd=" + Uri.encode("mcp list"), TIMEOUT_MCP_CLI_MS);
-        return res.ok() ? parseMcpListBody(res.body()) : new McpStatusResult(false, List.of(), "", res.error());
-    }
-
     public static BookmarksPageResult fetchBookmarksPage(Context ctx) {
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
             ctx, "/api/bookmarks", TIMEOUT_CAPS_MS);
         return res.ok() ? parseBookmarksPageBody(res.body()) : new BookmarksPageResult(false, List.of(), false, res.error());
+    }
+
+    public static NativeDrawerClient.ExportResult exportBookmarks(Context ctx, List<String> ids) {
+        List<String> clean = new ArrayList<>();
+        if (ids != null) for (String id : ids) if (id != null && !id.isEmpty()) clean.add(id);
+        if (clean.isEmpty()) return new NativeDrawerClient.ExportResult(false, 0, "", false, NativeHostBridge.t("没有可导出的书签"));
+        DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(ctx, "/api/bookmarks/export", Map.of("ids", clean), 60_000);
+        return parseBookmarksExportBody(res.ok(), res.body(), res.error(), clean.size());
+    }
+
+    public static NativeDrawerClient.ExportResult parseBookmarksExportBody(boolean httpOk, String body, String transportErr, int fallbackCount) {
+        try {
+            Object parsed = MiniJson.parse(body);
+            if (!(parsed instanceof Map<?, ?>)) return new NativeDrawerClient.ExportResult(false, 0, "", false, safeErr(httpOk ? "invalid response" : transportErr));
+            Map<String, Object> m = MiniJson.asObj(parsed);
+            Object rawErr = m.get("error");
+            boolean hasErr = rawErr != null && (!(rawErr instanceof String s) || !s.trim().isEmpty());
+            String errStr = rawErr instanceof String s ? s.trim() : (hasErr ? "invalid error field" : "");
+            if (!httpOk || !MiniJson.bool(m, "ok", false) || hasErr) {
+                String msg = MiniJson.str(m, "message", errStr.isEmpty() ? transportErr : errStr);
+                return new NativeDrawerClient.ExportResult(false, 0, "", false, safeErr(msg));
+            }
+            Object rawFile = m.get("file");
+            if (!(rawFile instanceof String fileStr)) return new NativeDrawerClient.ExportResult(false, 0, "", false, safeErr("missing export file"));
+            String file = fileStr.trim();
+            if (file.isEmpty() || !file.equals(fileStr) || !file.startsWith("/") || !file.endsWith(".md")
+                    || file.contains("..") || file.indexOf('\0') >= 0 || file.indexOf('\n') >= 0 || file.indexOf('\r') >= 0) {
+                return new NativeDrawerClient.ExportResult(false, 0, "", false, safeErr("invalid export file"));
+            }
+            int count = parseStrictNonNegInt(m, "count", Math.max(0, fallbackCount));
+            int excerptOnly = parseStrictNonNegInt(m, "excerptOnlyCount", 0);
+            int truncatedItems = parseStrictNonNegInt(m, "truncatedItems", 0);
+            if (count < 0 || excerptOnly < 0 || truncatedItems < 0) {
+                return new NativeDrawerClient.ExportResult(false, 0, "", false, safeErr("invalid export count"));
+            }
+            return new NativeDrawerClient.ExportResult(true, count, file, MiniJson.bool(m, "shared", false), "", excerptOnly, truncatedItems);
+        } catch (Exception e) { return new NativeDrawerClient.ExportResult(false, 0, "", false, httpOk ? parseErr(e) : safeErr(transportErr)); }
+    }
+
+    private static int parseStrictNonNegInt(Map<String, Object> m, String key, int defaultVal) {
+        if (!m.containsKey(key)) return defaultVal;
+        Object raw = m.get(key);
+        if (!(raw instanceof Number n)) return -1;
+        double d = n.doubleValue();
+        return (Double.isFinite(d) && d >= 0 && Math.rint(d) == d && d <= Integer.MAX_VALUE) ? (int) Math.round(d) : -1;
     }
 
     /** 纯 JVM 可测：解析 /api/capabilities 响应体。 */
@@ -150,7 +173,7 @@ public final class NativePagesClient {
         }
     }
 
-    // ── Wave 3A：项目管理接口（对齐 gateway/gw/projects.mjs、models.mjs、sched.mjs） ──
+    // ── Wave 3A：项目管理接口（对齐 gateway/gw/projects.mjs、models.mjs） ──
 
     public static ProjectsListResult fetchProjectsList(Context ctx) {
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(
@@ -270,11 +293,6 @@ public final class NativePagesClient {
         String path = p.isEmpty() ? "/api/models" : ("/api/models?browse=" + enc(p));
         DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(ctx, path, TIMEOUT_MODELS_MS);
         return res.ok() ? parseBrowseModelsBody(res.body()) : new BrowseModelsResult(false, ProjectModels.ProviderModelsOption.EMPTY, safeErr(res.error()));
-    }
-
-    public static ProjectSchedResult fetchProjectSchedTasks(Context ctx) {
-        DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(ctx, "/api/sched", TIMEOUT_SETTINGS_MS);
-        return res.ok() ? parseProjectSchedBody(res.body()) : new ProjectSchedResult(false, ProjectModels.SchedBriefData.EMPTY, safeErr(res.error()));
     }
 
     /** 纯 JVM 可测：解析 PUT /api/projects/:id/instr 详细结果（含新 revision、sources 与 409 乐观锁冲突 currentRevision）。 */
@@ -407,14 +425,6 @@ public final class NativePagesClient {
         if (!v.ok()) return new BrowseModelsResult(false, ProjectModels.ProviderModelsOption.EMPTY, safeErr(v.error()));
         try { return new BrowseModelsResult(true, ProjectModels.parseProviderModels(body), ""); }
         catch (Exception e) { return new BrowseModelsResult(false, ProjectModels.ProviderModelsOption.EMPTY, parseErr(e)); }
-    }
-
-    /** 纯 JVM 可测：解析 /api/sched 任务摘要响应（必需 tasks 字段）。 */
-    public static ProjectSchedResult parseProjectSchedBody(String body) {
-        SettingsEnvelope.EnvelopeVerdict v = SettingsEnvelope.evaluate(body, ResponseContract.OBJECT_NO_ERROR, "tasks");
-        if (!v.ok()) return new ProjectSchedResult(false, ProjectModels.SchedBriefData.EMPTY, safeErr(v.error()));
-        try { return new ProjectSchedResult(true, ProjectModels.parseSchedBrief(body), ""); }
-        catch (Exception e) { return new ProjectSchedResult(false, ProjectModels.SchedBriefData.EMPTY, parseErr(e)); }
     }
 
     private static ProjectOpResult parseProjectOpResponse(DevBridgeClient.FetchResult res) {

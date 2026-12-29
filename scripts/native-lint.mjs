@@ -295,12 +295,12 @@ for (const f of gwNativeFiles) {
   }
 }
 
-// ── 7. 多语言门禁：9 份 java-*.json 键数与键集强一致 ────────────────
+// ── 7. 多语言门禁：内置中英双语（java-en.json 必填；若存在扩展词典则须键集一致） ────
 const i18nFiles = fs.existsSync(I18N_DIR)
   ? fs.readdirSync(I18N_DIR).filter((n) => /^java-.+\.json$/.test(n)).sort()
   : [];
-if (i18nFiles.length !== 9) {
-  fail(rel(I18N_DIR), `期望 9 份 java-*.json 词典，实际找到 ${i18nFiles.length} 份`);
+if (!i18nFiles.includes("java-en.json")) {
+  fail(rel(I18N_DIR), `缺少内置英文词典 java-en.json（当前找到 ${i18nFiles.length} 份）`);
 } else {
   let refName = null, refKeys = null;
   for (const name of i18nFiles) {

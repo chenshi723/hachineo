@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lean 4 <-> Real Code Differential Verification Runner (Track 3)
-# Executes all 5 mathematically verified Lean 4 models as executable Oracles (`lean --run`)
+# Executes all 4 mathematically verified Lean 4 models as executable Oracles (`lean --run`)
 # against real production Java and Node.js code on thousands of randomized + boundary inputs.
 #
 # Usage:
@@ -66,7 +66,7 @@ elif [ "$STRICT" -eq 1 ]; then
 fi
 
 echo "================================================================"
-echo " Lean 4 <-> Real Code Differential Testing Campaign (5 Pairs)"
+echo " Lean 4 <-> Real Code Differential Testing Campaign (4 Pairs)"
 echo " Mode : $MODE_LABEL${FILTER:+ (filter=$FILTER)}"
 echo " Lean : $(lean --version)"
 echo " Java : $(java -version 2>&1 | head -n 1)"
@@ -75,7 +75,7 @@ echo "================================================================"
 
 # 1. Compile unmodified formal/*.lean -> scratch/diff/olean/*.olean (cached unless --rebuild or newer)
 LEAN_LIBDIR="$(lean --print-libdir)" || { echo "ERROR: lean --print-libdir failed" >&2; exit 2; }
-for mod in PermModeScopeTracker PageWindowReducer Sched BusReplay PathGuard; do
+for mod in PermModeScopeTracker PageWindowReducer BusReplay PathGuard; do
   src="$FORMAL_DIR/$mod.lean"
   out="$SCRATCH/olean/$mod.olean"
   if [ "$REBUILD" -eq 1 ] || [ ! -f "$out" ] || [ "$src" -nt "$out" ]; then
@@ -86,17 +86,6 @@ for mod in PermModeScopeTracker PageWindowReducer Sched BusReplay PathGuard; do
     fi
   fi
 done
-
-# Rebuild cached oracle_sched.olean automatically whenever oracle_sched.lean or Sched.olean is newer
-ORACLE_SCHED_SRC="$DIFF_DIR/oracle_sched.lean"
-ORACLE_SCHED_OUT="$SCRATCH/olean/oracle_sched.olean"
-if [ "$REBUILD" -eq 1 ] || [ ! -f "$ORACLE_SCHED_OUT" ] || [ "$ORACLE_SCHED_SRC" -nt "$ORACLE_SCHED_OUT" ] || [ "$SCRATCH/olean/Sched.olean" -nt "$ORACLE_SCHED_OUT" ]; then
-  echo "▸ Building oracle_sched.olean from verify/diff/oracle_sched.lean ..."
-  if ! LEAN_PATH="$SCRATCH/olean:$LEAN_LIBDIR" lean -o "$ORACLE_SCHED_OUT" "$ORACLE_SCHED_SRC" >/dev/null; then
-    echo "ERROR: failed to compile verify/diff/oracle_sched.lean" >&2
-    exit 2
-  fi
-fi
 
 # 2. Compile real production Java models + differential drivers -> scratch/diff/jclasses
 echo "▸ Compiling real Java ui/model classes + diff drivers ..."
@@ -115,7 +104,6 @@ fi
 PAIRS=(
   "PermModeScopeTracker|diff_perm_mode.py|PermModeScopeTracker.lean <-> PermModeScopeTracker.java"
   "PageWindowReducer|diff_page_window.py|PageWindowReducer.lean <-> PageWindowReducer.java"
-  "Sched|diff_sched.py|Sched.lean <-> gateway/gw/sched.mjs"
   "BusReplay|diff_bus_replay.py|BusReplay.lean <-> gateway/gw/bus.mjs"
   "PathGuard|diff_pathguard.py|PathGuard.lean <-> gateway/gw/pathguard.mjs"
 )

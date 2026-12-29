@@ -61,7 +61,7 @@ function loadKept() {
         if (p && p.start === m[2] && p.cmd === cmd) KEPT.set(k, cmd);   // 还活着、还是那个进程才认
         else dropped = true;
       }
-  } catch {}
+  } catch (e) { if (e?.code !== "ENOENT") log(`[留下的进程] 读取保留清单失败：${e?.message || e}`); }
   // 死掉的条目顺手从盘上清掉，别一直留在 leftover-kept.json 里（0.6.9 审计 真机数据）
   if (dropped) saveKept();
   return KEPT;
@@ -135,11 +135,11 @@ export function killProcs(list) {
   for (let i = 0; i < 4; i++) {
     const add = [];
     for (const r of roots) for (const x of [r, ...descendants(r)]) if (!all.has(x)) { all.add(x); add.push(x); }
-    for (const x of add) try { process.kill(x, "SIGSTOP"); } catch {}
+    for (const x of add) try { process.kill(x, "SIGSTOP"); } catch { /* 进程已在冻结前退出（ESRCH） */ }
     if (!add.length) break;
   }
   let n = 0;
-  for (const x of all) { try { process.kill(x, "SIGKILL"); n++; } catch {} }
+  for (const x of all) { try { process.kill(x, "SIGKILL"); n++; } catch { /* 进程已在强杀前退出（ESRCH） */ } }
   log(`[留下的进程] 结束了 ${n} 个`);
   return n;
 }

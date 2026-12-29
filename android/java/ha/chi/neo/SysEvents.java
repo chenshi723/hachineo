@@ -79,18 +79,12 @@ public class SysEvents extends BroadcastReceiver {
             if (new Env(c).devkitReady()) GatewayService.start(c);
             reopenUi(c);
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(a)) {
-            // 系统重启会清空 AlarmManager 里的登记：定时任务和 Shizuku 自动激活是两件事，
-            // 没配 Shizuku 的用户也要按 home/ccapp-sched-next 把闹钟重新定上（#123-3）
-            SchedAlarm.fromFile(c);
             ShizukuSetup s = ShizukuSetup.get(c);
             s.prefs().edit().putLong("bootSeen", System.currentTimeMillis()).apply();
             if (s.autostart() && s.prefs().getBoolean("paired", false) && s.hasWss() && new Env(c).devkitReady())
                 // 有的 ROM 开机时不让起前台服务（ForegroundServiceStartNotAllowedException）：别让广播接收器崩掉
                 try { c.startForegroundService(new Intent(c, GatewayService.class).setAction(GatewayService.ACTION_BOOT).putExtra(MainActivity.IK, MainActivity.intentKey(c))); }
                 catch (RuntimeException e) { android.util.Log.w(EngineMeta.currentAppLabel(), "开机起网关被拒：" + e); }
-        } else if (android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(a)) {
-            // 用户刚授权/撤销「闹钟和提醒」：重新登记，别让已有任务停在旧的精确/非精确状态（审查 11-05）
-            SchedAlarm.reschedule(c);
         }
     }
 }

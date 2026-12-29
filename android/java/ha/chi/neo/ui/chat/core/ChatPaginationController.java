@@ -1,7 +1,7 @@
 package ha.chi.neo.ui.chat.core;
 
 import android.os.SystemClock;
-import android.view.View;
+import android.view.ViewConfiguration;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -15,6 +15,7 @@ import java.util.function.Consumer;
  */
 public final class ChatPaginationController {
     public enum PrependDecision { NONE, SCROLL_BOTTOM, PRESERVE_NATIVE, SCROLL_FALLBACK }
+    public enum IdleEdgeAction { NONE, LOAD_OLDER, LOAD_NEWER }
 
     /** 纯 JVM 可测：不足一屏自动补拉旧页的状态护栏（上限 3 次，0 增量或游标未推进立即止步）。 */
     public static final class AutoOlderGuard {
@@ -56,12 +57,13 @@ public final class ChatPaginationController {
     private Runnable onNeedLoadNewer;
     private final Consumer<Boolean> onJumpBottomVisibility;
     private final int stickThresholdPx, dragUnstickPx;
+    private final ChatPaginationDragHelper.DragTouchTracker dragTracker;
 
-    private boolean stickToBottom = true, userDragging, externalScrubbing, pendingInitialScrollToEnd = true;
-    private boolean anchoredInitialMode, pendingPrependCommit, olderLoadRequested, newerLoadRequested;
+    private boolean stickToBottom = true, userDragging, wasDragging, externalScrubbing, pendingInitialScrollToEnd = true;
+    private boolean anchoredInitialMode, pendingPrependCommit, olderLoadRequested, newerLoadRequested, pendingNewerCommit;
     private boolean hasDroppedFromBottom, hasMoreOlder, hasMoreNewer, lastJumpVisible;
     private String pendingAnchorBlockId = "", trackedOlderCursor = "";
-    private int pendingAnchorTopOffset, anchorPreCommitPos = -1;
+    private int pendingAnchorTopOffset;
     private long olderCooldownUntilMs, newerCooldownUntilMs;
     private final AutoOlderGuard autoOlderGuard = new AutoOlderGuard();
     private final ChatExpandAnchorHelper.ToggleAnchorState toggleAnchor = new ChatExpandAnchorHelper.ToggleAnchorState();
@@ -75,15 +77,25 @@ public final class ChatPaginationController {
         float density = recyclerView.getResources().getDisplayMetrics().density;
         this.stickThresholdPx = Math.round(STICK_BOTTOM_SLACK_DP * density);
         this.dragUnstickPx = Math.round(24f * density);
+        int touchSlopPx = Math.max(12, ViewConfiguration.get(recyclerView.getContext()).getScaledTouchSlop());
+        this.dragTracker = new ChatPaginationDragHelper.DragTouchTracker(
+            touchSlopPx, () -> externalScrubbing || wasDragging, dir -> {
+                if (dir < 0) autoOlderGuard.reset();
+                handleIdleDragEdge(recyclerView, true, dir);
+            });
 
         layoutManager.setStackFromEnd(false);
+        recyclerView.addOnItemTouchListener(dragTracker);
         recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(@NonNull RecyclerView rv, int newState) {
                 userDragging = (newState == RecyclerView.SCROLL_STATE_DRAGGING);
-                if (userDragging) autoOlderGuard.reset();
+                if (userDragging) { wasDragging = true; autoOlderGuard.reset(); }
                 if (newState == RecyclerView.SCROLL_STATE_IDLE && !externalScrubbing) {
+                    boolean endedDrag = wasDragging; wasDragging = false;
+                    int dir = dragTracker.consumeLastDirection();
                     updateStickState();
-                    maybeLoadOlderIfUnscrollable();
+                    IdleEdgeAction dragAct = handleIdleDragEdge(rv, endedDrag, dir);
+                    if (shouldAutoLoadOlderAfterDrag(dragAct, newerLoadRequested)) maybeLoadOlderIfUnscrollable();
                 }
             }
 
@@ -91,9 +103,7 @@ public final class ChatPaginationController {
                 if (shouldIgnoreLayoutZeroScroll(dx, dy, rv.isInLayout())) return;
                 boolean activeDrag = userDragging || externalScrubbing;
                 if (dy < 0 && activeDrag) {
-                    if (!isCurrentNearBottom(dragUnstickPx) && stickToBottom) {
-                        stickToBottom = false; notifyJumpBtn();
-                    }
+                    if (!isCurrentNearBottom(dragUnstickPx) && stickToBottom) { stickToBottom = false; notifyJumpBtn(); }
                 } else if (!activeDrag || dy > 0) {
                     if (ChatExpandAnchorHelper.shouldReleaseExpandHoldOnScroll(
                         toggleAnchor.isUserExpandHold(), dy, isCurrentNearBottom(dragUnstickPx))) {
@@ -107,6 +117,22 @@ public final class ChatPaginationController {
         });
     }
 
+    /** 纯 JVM 可测：拖拽已触发更新页或更新页在途时，本轮 IDLE 不再并发触发自动补旧（R2-M06）。 */
+    public static boolean shouldAutoLoadOlderAfterDrag(IdleEdgeAction dragAct, boolean newerLoadRequested) { return dragAct != IdleEdgeAction.LOAD_NEWER && !newerLoadRequested; }
+
+    /** 纯 JVM 可测：真实手指拖拽落定后的边界翻页决策（兼容不足一屏且仅有更新页/双向页场景）。 */
+    public static IdleEdgeAction decideIdleDragEdgeAction(boolean endedDrag, boolean hasMoreOlder, boolean hasMoreNewer, boolean canScrollUp, boolean canScrollDown, int dragDirection) {
+        return ChatPaginationDragHelper.decideIdleDragEdgeAction(endedDrag, hasMoreOlder, hasMoreNewer, canScrollUp, canScrollDown, dragDirection);
+    }
+
+    private IdleEdgeAction handleIdleDragEdge(RecyclerView rv, boolean endedDrag, int dragDirection) {
+        IdleEdgeAction act = decideIdleDragEdgeAction(
+            endedDrag, hasMoreOlder, hasMoreNewer, rv.canScrollVertically(-1), rv.canScrollVertically(1), dragDirection);
+        if (act == IdleEdgeAction.LOAD_OLDER) checkEdgePagination(true, false);
+        else if (act == IdleEdgeAction.LOAD_NEWER) { anchoredInitialMode = false; checkEdgePagination(false, true); }
+        return act;
+    }
+
     private void checkEdgePagination(boolean allowOlder, boolean allowNewer) {
         if (hasMoreOlder) {
             int first = layoutManager.findFirstVisibleItemPosition();
@@ -117,11 +143,11 @@ public final class ChatPaginationController {
                 if (onNeedLoadOlder != null) onNeedLoadOlder.run();
             }
         }
-        if (hasMoreNewer && (allowNewer || !anchoredInitialMode)) {
+        if (hasMoreNewer) {
             int count = adapter.getItemCount();
             int last = layoutManager.findLastVisibleItemPosition();
             if (last != RecyclerView.NO_POSITION && last < count - LOAD_OLDER_THRESHOLD - 2) newerCooldownUntilMs = 0L;
-            if (shouldTriggerLoadNewer(hasMoreNewer, anchoredInitialMode, newerLoadRequested, last, count)
+            if (allowNewer && shouldTriggerLoadNewer(hasMoreNewer, anchoredInitialMode, newerLoadRequested, last, count)
                     && SystemClock.uptimeMillis() >= newerCooldownUntilMs) {
                 newerLoadRequested = true;
                 if (onNeedLoadNewer != null) onNeedLoadNewer.run();
@@ -133,8 +159,7 @@ public final class ChatPaginationController {
     public static boolean shouldUnstickOnExternalScrub(
         boolean stickToBottom, float prevFrac, float nextFrac, boolean jumped, boolean nearBottomByDragSlack
     ) {
-        if (!stickToBottom || nextFrac >= 0.999f) return false;
-        return jumped || nextFrac < prevFrac - 0.0005f || !nearBottomByDragSlack;
+        return stickToBottom && nextFrac < 0.999f && (jumped || nextFrac < prevFrac - 0.0005f || !nearBottomByDragSlack);
     }
 
     /** 纯 JVM 可测：列表自动跟底提交时，必须同时避开手指拖拽与外部滚动条快拖。 */
@@ -179,13 +204,12 @@ public final class ChatPaginationController {
     }
 
     public void resetForNewSession() {
-        stickToBottom = true; externalScrubbing = false; pendingInitialScrollToEnd = true; anchoredInitialMode = false;
-        pendingPrependCommit = false; pendingAnchorBlockId = ""; pendingAnchorTopOffset = 0; anchorPreCommitPos = -1;
-        olderLoadRequested = false; olderCooldownUntilMs = 0L;
-        newerLoadRequested = false; newerCooldownUntilMs = 0L;
+        stickToBottom = true; userDragging = false; wasDragging = false; externalScrubbing = false;
+        dragTracker.reset(); pendingInitialScrollToEnd = true; anchoredInitialMode = false;
+        pendingPrependCommit = false; pendingAnchorBlockId = ""; pendingAnchorTopOffset = 0;
+        olderLoadRequested = false; olderCooldownUntilMs = 0L; newerLoadRequested = false; pendingNewerCommit = false; newerCooldownUntilMs = 0L;
         hasDroppedFromBottom = false; hasMoreOlder = false; hasMoreNewer = false;
-        trackedOlderCursor = ""; autoOlderGuard.reset(); toggleAnchor.resetAll();
-        notifyJumpBtn();
+        trackedOlderCursor = ""; autoOlderGuard.reset(); toggleAnchor.resetAll(); notifyJumpBtn();
     }
 
     public void setAnchoredInitialMode(boolean anchored) {
@@ -198,15 +222,15 @@ public final class ChatPaginationController {
         this.hasMoreOlder = hasMoreOlder;
         if (hasMoreOlder) scheduleUnscrollableOlderCheck();
     }
-
-    public void setHasMoreOlder(boolean hasMoreOlder, String oldestCursor) {
-        trackedOlderCursor = oldestCursor == null ? "" : oldestCursor;
-        setHasMoreOlder(hasMoreOlder);
+    public void setHasMoreOlder(boolean hasMoreOlder, String oldestCursor) { trackedOlderCursor = oldestCursor == null ? "" : oldestCursor; setHasMoreOlder(hasMoreOlder); }
+    public void setHasMoreNewer(boolean hasMoreNewer) {
+        if (hasMoreNewer) { stickToBottom = false; pendingInitialScrollToEnd = false; anchoredInitialMode = true; }
+        if (this.hasMoreNewer != hasMoreNewer) { this.hasMoreNewer = hasMoreNewer; notifyJumpBtn(); }
     }
 
-    /** 列表折叠后不足一屏（上下均不可滚）时自动补拉旧页，最多连续 3 次，0 增量或游标停滞即止。 */
+    /** 列表不足一屏（上下均不可滚）时自动补拉旧页，最多连续 3 次，0 增量或游标停滞即止（更新页在途时不并发拉旧页，R2-M06）。 */
     public void maybeLoadOlderIfUnscrollable() {
-        if (!hasMoreOlder || olderLoadRequested || anchoredInitialMode || adapter.getItemCount() <= 0) return;
+        if (!hasMoreOlder || olderLoadRequested || newerLoadRequested || adapter.getItemCount() <= 0) return;
         if (recyclerView.canScrollVertically(-1) || recyclerView.canScrollVertically(1)) return;
         if (!autoOlderGuard.canTrigger(false, false) || SystemClock.uptimeMillis() < olderCooldownUntilMs) return;
         autoOlderGuard.onTriggered(adapter.getBlockCount(), currentOlderMarker());
@@ -221,31 +245,24 @@ public final class ChatPaginationController {
         return head != null && head.blockId() != null ? head.blockId() : "";
     }
 
-    private void scheduleUnscrollableOlderCheck() {
-        if (hasMoreOlder && !olderLoadRequested && !anchoredInitialMode && adapter.getItemCount() > 0 && autoOlderGuard.canSchedule()) {
+    public void scheduleUnscrollableOlderCheck() {
+        if (hasMoreOlder && !olderLoadRequested && !newerLoadRequested && adapter.getItemCount() > 0 && autoOlderGuard.canSchedule()) {
             ChatExpandAnchorHelper.postAfterLayout(recyclerView, layoutManager, this::maybeLoadOlderIfUnscrollable);
         }
     }
 
-    public void setHasMoreNewer(boolean hasMoreNewer) {
-        if (hasMoreNewer) { stickToBottom = false; pendingInitialScrollToEnd = false; anchoredInitialMode = true; }
-        if (this.hasMoreNewer != hasMoreNewer) { this.hasMoreNewer = hasMoreNewer; notifyJumpBtn(); }
+    public void markOlderLoadFinished() { autoOlderGuard.onPageResult(adapter.getBlockCount(), currentOlderMarker()); olderLoadRequested = false; olderCooldownUntilMs = 0L; }
+    public void markOlderLoadFailed() { autoOlderGuard.onPageFailed(); olderCooldownUntilMs = SystemClock.uptimeMillis() + OLDER_RETRY_COOLDOWN_MS; olderLoadRequested = false; }
+
+    public void markNewerLoadFinished() { markNewerLoadFinished(false); }
+    public void markNewerLoadFinished(boolean pendingListCommit) {
+        newerCooldownUntilMs = 0L; pendingNewerCommit = pendingListCommit;
+        if (!pendingListCommit) newerLoadRequested = false;
     }
-
-    public void markOlderLoadFinished() {
-        autoOlderGuard.onPageResult(adapter.getBlockCount(), currentOlderMarker());
-        olderLoadRequested = false; olderCooldownUntilMs = 0L;
+    public void markNewerLoadFailed() { newerCooldownUntilMs = SystemClock.uptimeMillis() + OLDER_RETRY_COOLDOWN_MS; pendingNewerCommit = false; newerLoadRequested = false; }
+    public static boolean shouldScheduleAutoOlderOnCommit(boolean externalScrubbing, boolean completedNewerCommit, boolean newerLoadRequested) {
+        return !externalScrubbing && !completedNewerCommit && !newerLoadRequested;
     }
-
-    /** 翻旧页失败时施加 1000ms 冷却，防停在顶部阈值处 144Hz 连续重发请求。 */
-    public void markOlderLoadFailed() {
-        autoOlderGuard.onPageFailed();
-        olderCooldownUntilMs = SystemClock.uptimeMillis() + OLDER_RETRY_COOLDOWN_MS; olderLoadRequested = false;
-    }
-
-    public void markNewerLoadFinished() { newerLoadRequested = false; newerCooldownUntilMs = 0L; }
-
-    public void markNewerLoadFailed() { newerCooldownUntilMs = SystemClock.uptimeMillis() + OLDER_RETRY_COOLDOWN_MS; newerLoadRequested = false; }
 
     /** 标记用户主动展开/收起虚拟化工具组的锚点；展开时立即暂停流式自动贴底。 */
     public void prepareToggleAnchor(String blockId, boolean hasOffset, int topOffset, boolean expanding, boolean liveStreaming) {
@@ -262,9 +279,7 @@ public final class ChatPaginationController {
     public void prepareToolPageAnchor(String groupId, boolean liveStreaming) {
         toggleAnchor.prepareToolPage(groupId, liveStreaming); stickToBottom = false; notifyJumpBtn();
     }
-
     public void clearPendingToggleAnchor() { toggleAnchor.clearPending(); }
-
     public void syncLiveHint(boolean live) { toggleAnchor.setLiveHint(live); }
 
     /** 就地折叠块（步骤/思考/子代理/代码块）展开时同步暂停流式自动贴底，收起时释放暂停态。 */
@@ -274,32 +289,21 @@ public final class ChatPaginationController {
     }
 
     /** 标记即将发生翻旧页提交（不在 diff 前冻结旧像素偏移）。 */
-    public void preparePrependAnchor() {
-        pendingPrependCommit = true; pendingAnchorBlockId = "";
-        pendingAnchorTopOffset = 0; anchorPreCommitPos = -1;
-    }
+    public void preparePrependAnchor() { pendingPrependCommit = true; pendingAnchorBlockId = ""; pendingAnchorTopOffset = 0; }
 
     public void setHasDroppedFromBottom(boolean dropped) {
         if (this.hasDroppedFromBottom != dropped) { this.hasDroppedFromBottom = dropped; notifyJumpBtn(); }
     }
 
-    /**
-     * 在 AdapterListUpdateCallback 派发首个更新前（UI 线程 0ms 零延迟）采样实时顶部可见块。
-     * 严禁调用 adapter.getBlock(first)，因 AsyncListDiffer.latchList() 已替换底层列表。
-     */
+    /** 在 AdapterListUpdateCallback 派发首个更新前（UI 线程 0ms）采样实时顶部可见块，严禁调用 adapter.getBlock。 */
     public int samplePrependAnchorAtCommit() {
         toggleAnchor.resampleIfPending(recyclerView, layoutManager);
         if (!pendingPrependCommit) return -1;
-        int first = layoutManager.findFirstVisibleItemPosition();
-        if (first == RecyclerView.NO_POSITION) return -1;
-        View child = layoutManager.findViewByPosition(first);
-        if (child == null) return -1;
-        RecyclerView.ViewHolder vh = recyclerView.getChildViewHolder(child);
-        pendingAnchorBlockId = (vh instanceof SafeBlockBinder.BlockViewHolder bvh && bvh.boundBlockId != null)
-            ? bvh.boundBlockId : "";
-        pendingAnchorTopOffset = layoutManager.getDecoratedTop(child) - recyclerView.getPaddingTop();
-        anchorPreCommitPos = first;
-        return first;
+        ChatPaginationDragHelper.TopAnchor top = ChatPaginationDragHelper.sampleTopAnchor(recyclerView, layoutManager);
+        if (top == null) return -1;
+        pendingAnchorBlockId = top.blockId();
+        pendingAnchorTopOffset = top.topOffset();
+        return top.pos();
     }
 
     /** 纯 JVM 可测：存在向后未加载内容或处于锚点跳转初开态时，不得自动滚动到锚点页底。 */
@@ -321,23 +325,18 @@ public final class ChatPaginationController {
         boolean hasAttachedChildren, boolean hasAnchorBlockId, boolean stickToBottom, boolean liveStreaming,
         boolean hasMoreNewerOrAnchored
     ) {
-        if (itemCount <= 0) return PrependDecision.NONE;
-        if (shouldKeepPendingInitialScrollToEnd(pendingInitialScrollToEnd, hasMoreNewerOrAnchored)) return PrependDecision.SCROLL_BOTTOM;
-        if (pendingPrependCommit) {
-            if (pureTopPrepend && hasAttachedChildren && hasAnchorBlockId) return PrependDecision.PRESERVE_NATIVE;
-            return hasAnchorBlockId ? PrependDecision.SCROLL_FALLBACK : PrependDecision.NONE;
-        }
-        return (stickToBottom && liveStreaming && !hasMoreNewerOrAnchored) ? PrependDecision.SCROLL_BOTTOM : PrependDecision.NONE;
+        return ChatPaginationDragHelper.decidePrependCommit(itemCount, pendingInitialScrollToEnd, pendingPrependCommit,
+            pureTopPrepend, hasAttachedChildren, hasAnchorBlockId, stickToBottom, liveStreaming, hasMoreNewerOrAnchored);
     }
 
     /** AsyncListDiffer 提交完成后按策略保位、降级对齐或贴底跟随。 */
     public void onListCommitted(boolean liveStreaming) { onListCommitted(liveStreaming, false); }
-
     public void onListCommitted(boolean liveStreaming, boolean pureTopPrepend) {
         toggleAnchor.setLastLiveStreaming(liveStreaming);
+        boolean completedNewerCommit = pendingNewerCommit;
+        if (completedNewerCommit) { pendingNewerCommit = false; newerLoadRequested = false; }
         int count = adapter.getItemCount();
-        String captured = pendingAnchorBlockId;
-        int offset = pendingAnchorTopOffset;
+        String captured = pendingAnchorBlockId; int offset = pendingAnchorTopOffset;
         boolean anchoredOrMoreNewer = hasMoreNewer || anchoredInitialMode;
         if (anchoredOrMoreNewer) pendingInitialScrollToEnd = false;
         PrependDecision decision = decidePrependCommit(
@@ -375,21 +374,15 @@ public final class ChatPaginationController {
         if (decision == PrependDecision.SCROLL_BOTTOM) {
             if (canAutoFollowOnCommit(userDragging, externalScrubbing, recyclerView.getScrollState())) scrollToBottomImmediate();
         } else if (!externalScrubbing) { updateStickState(); }
-        if (!externalScrubbing) scheduleUnscrollableOlderCheck();
+        if (shouldScheduleAutoOlderOnCommit(externalScrubbing, completedNewerCommit, newerLoadRequested)) scheduleUnscrollableOlderCheck();
     }
 
-    private void clearPrependState() {
-        pendingPrependCommit = false; pendingAnchorBlockId = "";
-        pendingAnchorTopOffset = 0; anchorPreCommitPos = -1; olderLoadRequested = false;
-    }
+    private void clearPrependState() { pendingPrependCommit = false; pendingAnchorBlockId = ""; pendingAnchorTopOffset = 0; olderLoadRequested = false; }
 
     public static boolean isNearBottomPx(int range, int extent, int offset, int thresholdPx, boolean canScrollDown) {
-        if (!canScrollDown || range <= 0) return true;
-        return Math.max(0, range - extent - offset) <= Math.max(0, thresholdPx);
+        return !canScrollDown || range <= 0 || Math.max(0, range - extent - offset) <= Math.max(0, thresholdPx);
     }
-
     public static boolean shouldIgnoreLayoutZeroScroll(int dx, int dy, boolean inLayout) { return dx == 0 && dy == 0 && inLayout; }
-
     public static int computeHeightShrinkScrollDy(int newH, int oldH, boolean stickingToBottom, int itemCount) {
         return (stickingToBottom && itemCount > 0 && oldH > 0 && newH >= 0 && newH < oldH) ? (oldH - newH) : 0;
     }

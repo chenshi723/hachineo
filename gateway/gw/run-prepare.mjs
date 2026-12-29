@@ -397,8 +397,8 @@ export async function prepareRun({ item, run, sid0, pdef0, P, KEY, emit, sfile, 
   {
     const fetchModelsFn = deps.fetchModels || fetchModels;
     const known = modelsCached(P) || Number(currentModelInfo(model, P).context_window) > 0;
-    if (P.id !== PROVIDER.id || !known) await fetchModelsFn(false, P).catch(() => {});
-    else fetchModelsFn(false, P).catch(() => {});
+    if (P.id !== PROVIDER.id || !known) await fetchModelsFn(false, P).catch((e) => log(`[run] 拉取模型清单失败：${e?.message || e}`));
+    else fetchModelsFn(false, P).catch((e) => log(`[run] 后台刷新模型清单失败：${e?.message || e}`));
     if (!isRunStillActive(run)) { log("⏹ 拉模型清单时停止"); return { status: "stopped", endFields: { durationMs: 0 } }; }
     if (effort) {
       const mi = currentModelInfo(model, P);

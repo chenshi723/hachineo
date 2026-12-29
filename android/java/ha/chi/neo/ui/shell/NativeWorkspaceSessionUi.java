@@ -24,6 +24,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.SkinVisuals;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.lang.ref.WeakReference;
@@ -68,7 +69,7 @@ final class NativeWorkspaceSessionUi {
     static void showDeleteConfirmDialog(Activity act, NativeTheme theme, boolean isUser, String which,
                                         Runnable onRewind, Runnable onDelete) {
         SkinRules rules = theme.tokens.rules;
-        Dialog dlg = new Dialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, theme.dark));
+        Dialog dlg = ThemeDialogHelper.createDialog(act, ThemeDialogHelper.resolveNoAnimDialogTheme(act, theme.dark));
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dlg.setCancelable(true);
         dlg.setCanceledOnTouchOutside(true);
@@ -112,17 +113,17 @@ final class NativeWorkspaceSessionUi {
                 new LinearLayout.LayoutParams(mp, wc));
             stack.addView(makeDeleteActionBtn(act, theme, NativeTheme.t("仅删这条"), "danger", () -> { dlg.dismiss(); onDelete.run(); }),
                 topMarginLp(mp, wc, theme.dp(8)));
-            stack.addView(makeDeleteActionBtn(act, theme, NativeTheme.t("取消"), "subtle", dlg::dismiss),
+            stack.addView(makeDeleteActionBtn(act, theme, UiCopy.cancel(), "subtle", dlg::dismiss),
                 topMarginLp(mp, wc, theme.dp(8)));
             card.addView(stack, topMarginLp(mp, wc, theme.dp(16)));
         } else {
             LinearLayout row = new LinearLayout(act);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.addView(makeDeleteActionBtn(act, theme, NativeTheme.t("取消"), "subtle", dlg::dismiss),
+            row.addView(makeDeleteActionBtn(act, theme, UiCopy.cancel(), "subtle", dlg::dismiss),
                 new LinearLayout.LayoutParams(0, wc, 1f));
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, wc, 1f);
             dlp.setMarginStart(theme.dp(10));
-            row.addView(makeDeleteActionBtn(act, theme, NativeTheme.t("删除"), "danger", () -> { dlg.dismiss(); onDelete.run(); }), dlp);
+            row.addView(makeDeleteActionBtn(act, theme, UiCopy.delete(), "danger", () -> { dlg.dismiss(); onDelete.run(); }), dlp);
             card.addView(row, topMarginLp(mp, wc, theme.dp(18)));
         }
 

@@ -2,9 +2,10 @@ package ha.chi.neo.ui.shell;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -16,19 +17,21 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.ChatState;
 import ha.chi.neo.ui.model.FeedbackNudgePolicy;
-import ha.chi.neo.ui.model.HelpDocModel;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeIcons;
+import ha.chi.neo.ui.theme.UiCopy;
 
 /**
  * 第 3 轮任务完成后的一次性非阻塞轻反馈卡（挂在 listHost 顶部，与维护公告互斥）：
  * - 零弹窗、零遥测，仅用本地 SharedPreferences("ui") 记录完成轮次与永久关闭标记；
- * - 用户点击任一按钮（去打卡反馈 / QQ 交流群 / 不再提示 / ×）后永久关闭。
+ * - 用户点击任一按钮（去打卡反馈 / 不再提示 / ×）后永久关闭。
  */
 final class FeedbackNudgeBanner {
     private static final String PREF_UI = "ui";
+    private static final String COMMUNITY_CHECKIN = "https://github.com/chenshi723/hachineo/discussions/6";
 
     private final Activity act;
     private final LinearLayout card;
@@ -36,14 +39,11 @@ final class FeedbackNudgeBanner {
     private final ImageView closeBtn;
     private final TextView bodyTv;
     private final TextView muteBtn;
-    private final TextView groupBtn;
     private final TextView checkinBtn;
     private final GradientDrawable cardBg = new GradientDrawable();
-    private final GradientDrawable groupBg = new GradientDrawable();
     private final GradientDrawable checkinBg = new GradientDrawable();
 
     private NativeTheme theme;
-    private Runnable onOpenCommunity;
     private int completedTurns;
     private boolean dismissed;
     private String lastCountedRunKey = "";
@@ -101,19 +101,9 @@ final class FeedbackNudgeBanner {
         muteBtn = makeActionTv(theme.dp(8), theme.dp(5), this::dismissPermanently);
         actions.addView(muteBtn);
 
-        groupBtn = makeActionTv(theme.dp(11), theme.dp(5), () -> {
-            dismissPermanently();
-            if (onOpenCommunity != null) onOpenCommunity.run();
-        });
-        groupBtn.setBackground(groupBg);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.setMarginStart(theme.dp(8));
-        actions.addView(groupBtn, glp);
-
         checkinBtn = makeActionTv(theme.dp(12), theme.dp(5), () -> {
             dismissPermanently();
-            NativeWhatsNewBlocksHelper.openExternalLink(act, HelpDocModel.COMMUNITY_CHECKIN);
+            openExternalLink(act, COMMUNITY_CHECKIN);
         });
         checkinBtn.setBackground(checkinBg);
         LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
@@ -164,8 +154,6 @@ final class FeedbackNudgeBanner {
         } catch (RuntimeException ignored) { /* 桩环境或存储异常时忽略持久化 */ }
     }
 
-    void setOnOpenCommunity(Runnable onOpenCommunity) { this.onOpenCommunity = onOpenCommunity; }
-
     void applyInsets(int leftPad, int rightPad) {
         if (card.getLayoutParams() instanceof FrameLayout.LayoutParams flp) {
             int nl = leftPad + theme.dp(14), nr = rightPad + theme.dp(14);
@@ -189,9 +177,9 @@ final class FeedbackNudgeBanner {
         titleTv.setTextColor(theme.fg);
         titleTv.setTypeface(theme.uiBoldTypeface);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(13f));
-        closeBtn.setContentDescription(NativeTheme.t("关闭"));
+        closeBtn.setContentDescription(UiCopy.close());
         ThemeIcons.applyTo(closeBtn, "ic_close", theme.fgSub);
-        bodyTv.setText(NativeTheme.f("每一条真实体验或吐槽都会影响下一版，也可以进 QQ 群 {0} 交流。", HelpDocModel.COMMUNITY_QQ));
+        bodyTv.setText(NativeTheme.t("每一条真实体验或吐槽都会影响下一版，欢迎去 GitHub 留一条反馈。"));
         bodyTv.setTextColor(theme.fgSub);
         bodyTv.setTypeface(theme.uiTypeface);
         bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(12f));
@@ -199,13 +187,6 @@ final class FeedbackNudgeBanner {
         muteBtn.setTextColor(theme.fgSub);
         muteBtn.setTypeface(theme.uiTypeface);
         muteBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(12f));
-        groupBg.setColor(Color.TRANSPARENT);
-        groupBg.setCornerRadius(br);
-        groupBg.setStroke(theme.borderPx(1f), theme.tokens.borderSubtle);
-        groupBtn.setText(NativeTheme.t("QQ 交流群"));
-        groupBtn.setTextColor(theme.fg);
-        groupBtn.setTypeface(theme.uiTypeface);
-        groupBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, theme.uiSp(12f));
         checkinBg.setColor(theme.tokens.accentBtn);
         checkinBg.setCornerRadius(br);
         checkinBtn.setText(NativeTheme.t("去打卡反馈"));
@@ -239,5 +220,12 @@ final class FeedbackNudgeBanner {
         dismissed = true;
         savePrefs();
         card.setVisibility(View.GONE);
+    }
+
+    private static void openExternalLink(Activity act, String url) {
+        if (act == null || url == null || url.isEmpty()) return;
+        if (!(url.startsWith("https://") || url.startsWith("http://")) || NativeHostBridge.isGatewayUrl(url)) return;
+        try { act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (RuntimeException ignored) { /* 无可用外部浏览器时静默忽略 */ }
     }
 }

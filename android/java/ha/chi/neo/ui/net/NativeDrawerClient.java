@@ -25,9 +25,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.function.Supplier;
 
 /**
  * P2 左栏抽屉网络客户端（全文搜索、置顶/改名/杂项/删除、回收站恢复与清空、书签读写）。
@@ -59,8 +56,13 @@ public final class NativeDrawerClient {
     public record MoveResult(boolean ok, String cwd, String error) {}
     public record ProjectItem(String id, String name, String path, String color) {}
     public record ProjectsResult(boolean ok, List<ProjectItem> projects, String workspace, String error) {}
-    public record SessionsAuxResult(ProjectsResult projects, Set<String> schedSids) {}
-    public record ExportResult(boolean ok, int count, String file, boolean shared, String error) {}
+    public record ExportResult(
+        boolean ok, int count, String file, boolean shared, String error, int excerptOnlyCount, int truncatedItems
+    ) {
+        public ExportResult(boolean ok, int count, String file, boolean shared, String error) {
+            this(ok, count, file, shared, error, 0, 0);
+        }
+    }
 
     private NativeDrawerClient() {}
 
@@ -72,7 +74,7 @@ public final class NativeDrawerClient {
             return new SearchResult(true, DrawerCodec.parseSearchResults(res.body()), "");
         } catch (Exception e) {
             Log.w(TAG, "解析搜索结果失败", e);
-            return new SearchResult(false, null, "解析搜索结果失败：" + e.getMessage());
+            return new SearchResult(false, null, NativeHostBridge.f("解析搜索结果失败：{0}", e.getMessage()));
         }
     }
 
@@ -152,7 +154,7 @@ public final class NativeDrawerClient {
         try {
             return new TrashResult(true, DrawerCodec.parseTrashPage(res.body()), "");
         } catch (Exception e) {
-            return new TrashResult(false, null, "解析回收站失败：" + e.getMessage());
+            return new TrashResult(false, null, NativeHostBridge.f("解析回收站失败：{0}", e.getMessage()));
         }
     }
 
@@ -168,7 +170,7 @@ public final class NativeDrawerClient {
         try {
             Object parsed = MiniJson.parse(body);
             if (!(parsed instanceof Map<?, ?>)) {
-                return new OpResult(false, "恢复结果解析失败，请刷新回收站确认");
+                return new OpResult(false, NativeHostBridge.t("恢复结果解析失败，请刷新回收站确认"));
             }
             Map<String, Object> m = MiniJson.asObj(parsed);
             List<Object> failed = MiniJson.asArr(m.get("failed"));
@@ -180,11 +182,11 @@ public final class NativeDrawerClient {
                 return new OpResult(false, mapRestoreError(MiniJson.str(m, "error", "")));
             }
             if (!MiniJson.bool(m, "ok", false) && !(m.get("done") instanceof List<?>)) {
-                return new OpResult(false, "恢复结果未确认，请刷新回收站核对");
+                return new OpResult(false, NativeHostBridge.t("恢复结果未确认，请刷新回收站核对"));
             }
             return new OpResult(true, "");
         } catch (Exception e) {
-            return new OpResult(false, "恢复结果解析失败，请刷新回收站确认");
+            return new OpResult(false, NativeHostBridge.t("恢复结果解析失败，请刷新回收站确认"));
         }
     }
 
@@ -203,7 +205,7 @@ public final class NativeDrawerClient {
         try {
             return new BookmarksResult(true, DrawerCodec.parseBookmarks(res.body()), "");
         } catch (Exception e) {
-            return new BookmarksResult(false, List.of(), "解析书签失败：" + e.getMessage());
+            return new BookmarksResult(false, List.of(), NativeHostBridge.f("解析书签失败：{0}", e.getMessage()));
         }
     }
 
@@ -267,7 +269,7 @@ public final class NativeDrawerClient {
     }
 
     public static MoveResult moveSessionWithCwd(Context ctx, String sessionId, String projectId) {
-        if (sessionId == null || sessionId.isEmpty()) return new MoveResult(false, "", "会话为空");
+        if (sessionId == null || sessionId.isEmpty()) return new MoveResult(false, "", DevBridgeClient.errEmptySession());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("projectId", (projectId == null || projectId.isEmpty()) ? null : projectId);
         DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
@@ -297,23 +299,8 @@ public final class NativeDrawerClient {
         return DevBridgeClient.fetchSessions(ctx, limit <= 0 ? SessionsPageLogic.DEFAULT_PAGE_LIMIT : limit);
     }
 
-    public static Set<String> fetchSchedSids(Context ctx) {
-        DevBridgeClient.FetchResult res = DevBridgeClient.getJsonWithAutoRefresh(ctx, "/api/sched", 6000);
-        return res.ok() ? SessionsPageLogic.parseSchedSids(res.body()) : Set.of();
-    }
-
-    /** 并行拉取会话管理页所需的项目列表与定时任务关联会话 ID。 */
-    public static SessionsAuxResult fetchSessionsAux(Context ctx) {
-        return fetchSessionsAuxWith(() -> fetchProjects(ctx), () -> fetchSchedSids(ctx), null);
-    }
-
-    static SessionsAuxResult fetchSessionsAuxWith(Supplier<ProjectsResult> projCall, Supplier<Set<String>> schedCall, ExecutorService exec) {
-        var pair = ParallelNet.pair(exec, projCall, () -> new ProjectsResult(false, List.of(), "", "?"), schedCall, Set::of);
-        return new SessionsAuxResult(pair.first(), pair.second() == null ? Set.of() : pair.second());
-    }
-
     public static ExportResult exportSession(Context ctx, String sessionId) {
-        if (sessionId == null || sessionId.isEmpty()) return new ExportResult(false, 0, "", false, "会话为空");
+        if (sessionId == null || sessionId.isEmpty()) return new ExportResult(false, 0, "", false, DevBridgeClient.errEmptySession());
         return exportSessions(ctx, List.of(sessionId));
     }
 
@@ -421,10 +408,10 @@ public final class NativeDrawerClient {
         } catch (DevBridgeClient.ResponseTooLargeException e) {
             return new SessionsPageLogic.ImportResult(false, List.of(), List.of(), false, e.getMessage());
         } catch (SocketTimeoutException e) {
-            return new SessionsPageLogic.ImportResult(false, List.of(), List.of(), false, e.getMessage() == null ? "连接网关超时" : e.getMessage());
+            return new SessionsPageLogic.ImportResult(false, List.of(), List.of(), false, e.getMessage() == null ? DevBridgeClient.errTimeout() : e.getMessage());
         } catch (IOException e) {
-            String msg = (dispatched && sent == total) ? "请求可能已执行但读取回执失败，请刷新确认"
-                : (e.getMessage() == null ? "连接网关失败" : e.getMessage());
+            String msg = (dispatched && sent == total) ? DevBridgeClient.errUncertainOutcome()
+                : (e.getMessage() == null ? DevBridgeClient.errConnectFailed() : e.getMessage());
             return new SessionsPageLogic.ImportResult(false, List.of(), List.of(), false, msg);
         } finally { if (conn != null) conn.disconnect(); }
     }

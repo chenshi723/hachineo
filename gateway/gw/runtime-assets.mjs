@@ -15,12 +15,15 @@ import { getEngineName } from "./engine-port.mjs";
 import { engineProfile } from "./engine-catalog.mjs";
 import { extOff } from "./extoff.mjs";
 import { modInstalled, modulesInfo } from "./module-catalog.mjs";
+import { readCompRecordFileStrict } from "./comp-store.mjs";
 import { readSmallFile } from "./saferead.mjs";
 import { writeAtomic } from "./statefile.mjs";
 import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
 
 const MANAGED_MARKER = ".hachineo-managed.json";
 const MAX_ASSET_BYTES = 512 * 1024;
+const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
+const SNAP_CMD_RE = /^[A-Za-z0-9._+-]{1,64}$/;
 const sha256Hex = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
 function isSymlinkPath(p) {
@@ -174,19 +177,44 @@ export function syncHachineoRuntimeSkill({ home = CFG.home, sourceDir = "" } = {
 
 function readInstalledComponents(prefix) {
   const out = new Map();
-  if (!prefix) return out;
+  const incompleteComponents = [];
+  let compDirUnreadable = false;
+  if (!prefix) return { comps: out, incompleteComponents, compDirUnreadable };
   const compDir = path.join(path.dirname(prefix), "components");
   let ents;
-  try { ents = fs.readdirSync(compDir); } catch { return out; }
+  try { ents = fs.readdirSync(compDir); }
+  catch (err) {
+    if (err?.code !== "ENOENT") compDirUnreadable = true;
+    return { comps: out, incompleteComponents, compDirUnreadable };
+  }
   for (const name of ents) {
     if (!name.endsWith(".json") || name.startsWith(".")) continue;
     const id = name.slice(0, -5);
-    const rec = readJsonSmall(path.join(compDir, name), 2 << 20);
+    const rd = readCompRecordFileStrict(path.join(compDir, name));
+    if (!rd.ok) {
+      if (rd.bad) {
+        incompleteComponents.push({ id, reason: rd.reason || "unreadable" });
+        log(`[runtime] 组件记录无法纳入工具快照 (${id}): ${rd.reason || "unreadable"}`);
+      }
+      continue;
+    }
+    const rec = rd.rec;
     if (rec && rec.state === "ok") {
-      out.set(id, { id, files: Array.isArray(rec.files) ? rec.files : [] });
+      const files = Array.isArray(rec.files) ? rec.files : [];
+      const cmds = new Set();
+      for (const b of Array.isArray(rec.bin) ? rec.bin : []) if (typeof b === "string" && SNAP_CMD_RE.test(b)) cmds.add(b);
+      for (const rel of files) {
+        const m = typeof rel === "string" && /^(?:glibc\/)?bin\/([A-Za-z0-9._+-]{1,64})$/.exec(rel);
+        if (m && !m[1].startsWith(".")) cmds.add(m[1]);
+      }
+      out.set(id, {
+        id, files, version: String(rec.version || ""),
+        mcp: typeof rec.mcp === "string" ? rec.mcp : "",
+        commands: [...cmds].sort(),
+      });
     }
   }
-  return out;
+  return { comps: out, incompleteComponents, compDirUnreadable };
 }
 
 function readInstalledPkgs(prefix) {
@@ -200,29 +228,31 @@ function readInstalledPkgs(prefix) {
 }
 
 function readInstalledModules(prefix) {
-  const out = new Map();
-  if (!prefix) return out;
-  let mj = null;
-  if (prefix === PREFIX) {
-    mj = modulesInfo();
-  } else {
-    mj = readJsonSmall(path.join(prefix, "libexec", "devkit", "modules.json"), 2 << 20);
-  }
-  if (!mj || !Array.isArray(mj.modules)) return out;
+  const installed = new Map();
+  const list = [];
+  if (!prefix) return { installed, list };
+  const mj = prefix === PREFIX
+    ? modulesInfo()
+    : readJsonSmall(path.join(prefix, "libexec", "devkit", "modules.json"), 2 << 20);
+  if (!mj || !Array.isArray(mj.modules)) return { installed, list };
   for (const m of mj.modules) {
     if (!m || !m.id || !m.dir) continue;
     let ok = false;
-    if (prefix === PREFIX) {
-      ok = modInstalled(mj, m.id);
-    } else if (m.kind === "base") {
-      ok = true;
-    } else {
+    if (prefix === PREFIX) ok = modInstalled(mj, m.id);
+    else if (m.kind === "base") ok = true;
+    else {
       const d = path.join(prefix, m.dir);
       ok = fs.existsSync(path.join(d, "MANIFEST")) && fs.existsSync(path.join(d, ".ok"));
     }
-    out.set(m.id, ok);
+    installed.set(m.id, ok);
+    if (m.kind === "shared") continue;
+    const cmds = new Set();
+    for (const c of [...(Array.isArray(m.key) ? m.key : []), ...(Array.isArray(m.commands) ? m.commands : [])]) {
+      if (typeof c === "string" && SNAP_CMD_RE.test(c) && !c.startsWith(".")) cmds.add(c);
+    }
+    list.push({ id: m.id, installed: ok, commands: [...cmds].sort() });
   }
-  return out;
+  return { installed, list };
 }
 
 function findCommandBinPath(cmd, prefix, compRec) {
@@ -254,6 +284,7 @@ export function publishToolSnapshot({
   intentsPath = "",
   outPath = "",
   offOverride = null,
+  maxBytes = MAX_SNAPSHOT_BYTES,
 } = {}) {
   const dictPath = intentsPath || resolveRuntimeDir("tool-intents.json");
   const dict = dictPath ? readJsonSmall(dictPath, MAX_ASSET_BYTES) : null;
@@ -264,11 +295,18 @@ export function publishToolSnapshot({
   const off = offOverride || extOff() || { comp: [], mod: [] };
   const offComp = new Set(Array.isArray(off.comp) ? off.comp : []);
   const offMod = new Set(Array.isArray(off.mod) ? off.mod : []);
-  const comps = readInstalledComponents(prefix);
-  const mods = readInstalledModules(prefix);
+  const { comps, incompleteComponents, compDirUnreadable } = readInstalledComponents(prefix);
+  const incompleteCompIds = new Set(incompleteComponents.map((x) => x.id));
+  const { installed: mods, list: modList } = readInstalledModules(prefix);
   const pkgs = readInstalledPkgs(prefix);
 
   const commands = {};
+  const upsertDynamicProvider = (cmd, prov, hint) => {
+    if (!commands[cmd]) commands[cmd] = { providers: [], capability: "unknown", verifiedAt: null, installHint: hint };
+    const list = commands[cmd].providers;
+    const idx = list.findIndex((x) => x.kind === prov.kind && x.id === prov.id);
+    if (idx >= 0) list[idx] = prov; else list.push(prov);
+  };
   const rawCommands = dict.commands && typeof dict.commands === "object" ? dict.commands : {};
   for (const cmd of Object.keys(rawCommands).sort()) {
     const meta = rawCommands[cmd];
@@ -280,22 +318,20 @@ export function publishToolSnapshot({
       let resolvedBin = "";
       if (p.kind === "component") {
         const rec = comps.get(p.id);
-        if (offComp.has(p.id)) {
-          state = "disabled";
+        if (rec) {
+          state = offComp.has(p.id) ? "disabled" : "installed";
           resolvedBin = findCommandBinPath(cmd, prefix, rec);
-        } else if (rec) {
-          state = "installed";
-          resolvedBin = findCommandBinPath(cmd, prefix, rec);
+        } else if (incompleteCompIds.has(p.id)) {
+          state = offComp.has(p.id) ? "disabled" : "unknown";
+          resolvedBin = findCommandBinPath(cmd, prefix, null);
         } else if (prefix) {
           state = "missing";
         }
       } else if (p.kind === "module") {
-        if (offMod.has(p.id)) {
-          state = "disabled";
-          resolvedBin = findCommandBinPath(cmd, prefix, null);
-        } else if (mods.has(p.id)) {
-          state = mods.get(p.id) ? "installed" : "missing";
-          if (state === "installed") resolvedBin = findCommandBinPath(cmd, prefix, null);
+        if (mods.has(p.id)) {
+          const inst = Boolean(mods.get(p.id));
+          state = !inst ? "missing" : (offMod.has(p.id) ? "disabled" : "installed");
+          if (inst) resolvedBin = findCommandBinPath(cmd, prefix, null);
         } else if (prefix) {
           state = "missing";
         }
@@ -325,8 +361,47 @@ export function publishToolSnapshot({
     };
   }
 
+  // 动态并入全部工具包模块与已装组件的命令与启停态，避免只覆盖静态 tool-intents.json 里的少数命令
+  const modulesSummary = {};
+  for (const m of modList) {
+    const state = !m.installed ? "missing" : (offMod.has(m.id) ? "disabled" : "installed");
+    modulesSummary[m.id] = { state, commands: m.commands.slice(0, 32) };
+    for (const cmd of m.commands) {
+      const bin = m.installed ? findCommandBinPath(cmd, prefix, null) : "";
+      upsertDynamicProvider(cmd, { kind: "module", id: m.id, state, ...(bin ? { path: bin } : {}) }, `扩展 → 工具包模块（${m.id}）`);
+    }
+  }
+  const componentsSummary = {};
+  for (const id of [...comps.keys()].sort()) {
+    const rec = comps.get(id);
+    const state = offComp.has(id) ? "disabled" : "installed";
+    componentsSummary[id] = { state, ...(rec.version ? { version: rec.version } : {}), commands: rec.commands.slice(0, 32), ...(rec.mcp ? { mcp: rec.mcp } : {}) };
+    for (const cmd of rec.commands) {
+      const bin = findCommandBinPath(cmd, prefix, rec);
+      upsertDynamicProvider(cmd, { kind: "component", id, state, ...(bin ? { path: bin } : {}) }, `扩展 → 组件（${id}）`);
+    }
+  }
+
+  for (const item of incompleteComponents) {
+    if (!componentsSummary[item.id]) {
+      componentsSummary[item.id] = {
+        state: offComp.has(item.id) ? "disabled" : "unknown",
+        unreadable: true,
+        reason: item.reason,
+        commands: [],
+      };
+    }
+  }
+
+  const incomplete = Boolean(compDirUnreadable || incompleteComponents.length > 0);
   const prof = engineProfile(engine);
-  const canonical = { intents: dict.intents, commands };
+  const canonical = {
+    intents: dict.intents,
+    commands,
+    modules: modulesSummary,
+    components: componentsSummary,
+    ...(incomplete ? { incomplete: true, incompleteComponents } : {}),
+  };
   const snapshotRevision = sha256Hex(Buffer.from(JSON.stringify(canonical), "utf8")).slice(0, 16);
   const targetFile = outPath || path.join(home, prof.stateDirName, "tool-snapshot.json");
   const targetDir = path.dirname(targetFile);
@@ -334,9 +409,9 @@ export function publishToolSnapshot({
     return { ok: false, skipped: "symlink", path: targetFile };
   }
 
-  const prev = readJsonSmall(targetFile, MAX_ASSET_BYTES);
+  const prev = readJsonSmall(targetFile, MAX_SNAPSHOT_BYTES);
   if (prev && prev.schema === 1 && prev.snapshotRevision === snapshotRevision) {
-    return { ok: true, changed: false, path: targetFile, snapshotRevision, commandCount: Object.keys(commands).length };
+    return { ok: true, changed: false, path: targetFile, snapshotRevision, commandCount: Object.keys(commands).length, ...(incomplete ? { incomplete: true, incompleteComponents } : {}) };
   }
 
   try {
@@ -346,11 +421,20 @@ export function publishToolSnapshot({
       engine: prof.engine,
       snapshotRevision,
       publishedAt: Date.now(),
+      ...(incomplete ? { incomplete: true, incompleteComponents } : {}),
       intents: dict.intents,
+      modules: modulesSummary,
+      components: componentsSummary,
       commands,
-    }, null, 2) + "\n";
+    }) + "\n";
+    const byteLimit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : MAX_SNAPSHOT_BYTES;
+    const payloadBytes = Buffer.byteLength(payload, "utf8");
+    if (payloadBytes > byteLimit) {
+      log(`[runtime] tool-snapshot.json 超出体积上限 (${payloadBytes} > ${byteLimit})，跳过写入`);
+      return { ok: false, error: "snapshot_too_large", bytes: payloadBytes, maxBytes: byteLimit, path: targetFile };
+    }
     if (!writeAtomic(targetFile, payload)) return { ok: false, error: "write_failed", path: targetFile };
-    return { ok: true, changed: true, path: targetFile, snapshotRevision, commandCount: Object.keys(commands).length };
+    return { ok: true, changed: true, path: targetFile, snapshotRevision, commandCount: Object.keys(commands).length, ...(incomplete ? { incomplete: true, incompleteComponents } : {}) };
   } catch (e) {
     log(`[runtime] 发布 tool-snapshot.json 失败: ${e?.message || e}`);
     return { ok: false, error: e?.message || "publish_failed", path: targetFile };

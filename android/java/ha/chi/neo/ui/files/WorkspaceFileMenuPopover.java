@@ -44,16 +44,19 @@ final class WorkspaceFileMenuPopover {
             return;
         }
         List<ThemeAnchorMenu.MenuItem> mapped = new ArrayList<>();
+        java.util.Set<Runnable> transitionActions = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         if (items != null) {
             for (WorkspaceFileDialogs.ActionSpec spec : items) {
                 if (spec == null) continue;
+                if (spec.transitionsDialog() && spec.action() != null) transitionActions.add(spec.action());
                 mapped.add(new ThemeAnchorMenu.MenuItem(spec.icon(), spec.label(), spec.danger(), false, spec.action()));
             }
         }
         final boolean[] settled = { false };
         ThemeAnchorMenu.Built built = ThemeAnchorMenu.build(ctx, t, title, subtitle, headerIcon,
             ThemeAnchorMenu.DEFAULT_WIDTH_DP, mapped,
-            (pop, action) -> holder != null ? holder.guardToken(pop, action)
+            (pop, action) -> holder != null
+                ? (transitionActions.contains(action) ? holder.guardTransition(pop, action) : holder.guardToken(pop, action))
                 : () -> { if (settled[0]) return; settled[0] = true; ThemeDialogControls.safeDismiss(pop); if (action != null) action.run(); });
         openPopover(built, anchor, holder);
     }

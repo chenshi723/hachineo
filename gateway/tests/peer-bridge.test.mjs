@@ -31,6 +31,7 @@ import {
   isReadOnlyReviewCommand,
   recordPeerDenied,
   summarizePeerDenied,
+  verifyPeerCommandPaths,
 } from "../gw/peer-bridge-policy.mjs";
 import {
   _resetPeerAuthForTest,
@@ -540,6 +541,26 @@ test("dual-engine peer policy: chat denies all tools; review allows read-only gi
     assert.equal(isReadOnlyReviewCommand("node scripts/test.mjs", projRoot), false);
     assert.equal(isReadOnlyReviewCommand("sh scripts/java-tests.sh", projRoot), false);
     assert.equal(isReadOnlyReviewCommand("find . -exec rm {} +", projRoot), false);
+    // find/rg 软链跟随绕过必须拒绝，普通只读查找仍放行
+    assert.equal(isReadOnlyReviewCommand("find -L . -name '*.json'", projRoot), false);
+    assert.equal(isReadOnlyReviewCommand("find -H . -maxdepth 2", projRoot), false);
+    assert.equal(isReadOnlyReviewCommand("find -P -L . -type f", projRoot), false);
+    assert.equal(isReadOnlyReviewCommand("rg --files -L .", projRoot), false);
+    assert.equal(isReadOnlyReviewCommand("rg --follow --files .", projRoot), false);
+    assert.equal(isReadOnlyReviewCommand("find . -maxdepth 2 -name '*.mjs'", projRoot), true);
+    assert.equal(isReadOnlyReviewCommand("rg --files src", projRoot), true);
+    // verifyPeerCommandPaths 真实软链出界回归：rg --files <escape> 与 find -P <escape> 必须提取并拦截出界路径
+    const extEscapeDir = writeTmpDir("peer-escape-target-");
+    try {
+      fs.mkdirSync(path.join(projRoot, "src"), { recursive: true });
+      fs.symlinkSync(extEscapeDir, path.join(projRoot, "escape_link"));
+      assert.equal(verifyPeerCommandPaths("rg --files escape_link", projRoot, projRoot), false);
+      assert.equal(verifyPeerCommandPaths("find -P escape_link -type f", projRoot, projRoot), false);
+      assert.equal(verifyPeerCommandPaths("rg --files src", projRoot, projRoot), true);
+      assert.equal(verifyPeerCommandPaths("find -P src -type f", projRoot, projRoot), true);
+    } finally {
+      fs.rmSync(extEscapeDir, { recursive: true, force: true });
+    }
 
     // Codex 审批钩子：补丁、权限申请、MCP、elicitation、userInput 对 Peer 全拒
     assert.equal((await decidePatchApproval({ peerPolicy: revPolicy, params: {} })).response.decision, "decline");

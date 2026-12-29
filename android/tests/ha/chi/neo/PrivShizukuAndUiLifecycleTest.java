@@ -32,7 +32,7 @@ import java.util.function.Consumer;
  * 2. Priv 监听 Socket 初始化失败重置 started 并关闭已绑定 Socket；accept 鉴权/移交失败一律关闭未移交连接；
  * 3. ShizukuAdbPairing NSD 发现窗口 try/finally 配对停止 & Disc 取消拦截；ShizukuSetup.PairSession 代次隔离迟到回调；
  * 4. WorkspaceEditorPaneHelper.saveAsync 将编码异常纳入可恢复异常处理，确保不会卡死 saving=true；
- * 5. 三处旧 "Claude" 品牌文案全部替换为 Antigravity（Codex 变体保持 Codex）。
+ * 5. 旧 "Claude" 品牌文案替换为 Antigravity（Codex 变体保持 Codex）。
  */
 public final class PrivShizukuAndUiLifecycleTest {
     private static int checks = 0;
@@ -281,14 +281,6 @@ public final class PrivShizukuAndUiLifecycleTest {
     }
 
     private static void testBrandResidueCleaned() throws Exception {
-        Class<?> schedSec = Class.forName("ha.chi.neo.ui.pages.SchedTaskDialogSections");
-        Method promptLbl = schedSec.getDeclaredMethod("promptFieldLabel", boolean.class);
-        promptLbl.setAccessible(true);
-        String agyPrompt = (String) promptLbl.invoke(null, false);
-        String codexPrompt = (String) promptLbl.invoke(null, true);
-        check(agyPrompt.contains("Antigravity") && !agyPrompt.contains("Claude"), "定时任务提示标签非 Codex 必须为 Antigravity：" + agyPrompt);
-        check(codexPrompt.contains("Codex") && !codexPrompt.contains("Claude"), "定时任务提示标签 Codex 必须为 Codex：" + codexPrompt);
-
         Class<?> energySec = Class.forName("ha.chi.neo.ui.pages.UsageEnergySectionHelper");
         Method energyNote = energySec.getDeclaredMethod("energyCpuNote", boolean.class);
         energyNote.setAccessible(true);

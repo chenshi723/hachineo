@@ -22,6 +22,7 @@ import { hasCodexSessionFiles, readCodexAccountStatus } from "./codex-auth.mjs";
 import { providerWindowSigOf } from "./model-capabilities.mjs";
 import { effectiveAutoCompact } from "./models.mjs";
 import { providerById } from "./providers.mjs";
+import { peekSessionPin } from "./session-pins.mjs";
 import {
   getLastCodexRateLimits,
   noteCodexRateLimits,
@@ -174,7 +175,11 @@ export async function withCodexThreadClient(opts = {}, fn) {
   const pool = opts.pool || DEFAULT_CODEX_POOL;
   const tid = String(opts.threadId || opts.sessionId || "").trim();
   const resumeCwd = opts.cwd || CFG.workspace;
-  const reqProvKey = String(opts.providerId || opts.provider?.id || "").trim();
+  const reqProvRaw = String(opts.providerId || opts.provider?.id || "").trim();
+  const sessPin = (!reqProvRaw && tid) ? peekSessionPin(tid) : null;
+  const pinProv = sessPin?.provider && providerById(sessPin.provider) ? sessPin.provider : "";
+  const reqProvKey = reqProvRaw || pinProv;
+  const reqModel = opts.model || (pinProv ? (sessPin?.model || "") : "");
   const live = findLiveShardClient(pool, {
     sessionId: tid,
     oauthOnly: Boolean(opts.oauthOnly),
@@ -201,7 +206,7 @@ export async function withCodexThreadClient(opts = {}, fn) {
   const turnCtx = await resolveProviderContextForCodex({
     cwd: resumeCwd,
     trusted: Boolean(opts.trusted),
-    model: opts.model || "",
+    model: reqModel,
     provider: opts.provider || null,
     providerId: reqProvKey,
     apiKey: opts.apiKey || "",
@@ -376,47 +381,6 @@ export async function revertCodexThread(opts = {}) {
   } catch (err) {
     return { ok: false, reverted: false, ambiguous: dispatched, threadId: tid, beforeTurnId, error: String(err?.message || err) };
   }
-}
-
-export async function forkCodexThread(opts = {}) {
-  const tid = String(opts.threadId || opts.sessionId || "").trim();
-  if (!tid) throw new Error("missing_session_id");
-  const cwd = opts.cwd || CFG.workspace;
-  const turnsToDrop = Math.max(0, Math.floor(Number(opts.turnsToDrop) || 0));
-  const lastTurnId = String(opts.lastTurnId || "").trim();
-  const timeoutMs = Math.max(5000, Math.min(32000, Number(opts.timeoutMs) || 25000));
-  return await withCodexThreadClient({ ...opts, threadId: tid, cwd, skipResume: true }, async (client, shard) => {
-    const forkParams = {
-      threadId: tid, cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "danger-full-access",
-      ...(lastTurnId ? { lastTurnId } : {}),
-    };
-    const res = typeof client.threadFork === "function" ? await client.threadFork(forkParams, timeoutMs) : await client.request("thread/fork", forkParams, timeoutMs);
-    const newId = String(res?.thread?.id || res?.threadId || res?.sessionId || res?.id || "").trim();
-    if (!newId) throw new Error("codex thread/fork 未返回新会话号");
-    const archiveOrphan = async () => { try { if (typeof client.threadArchive === "function") await client.threadArchive({ threadId: newId }, 5000); else if (typeof client.request === "function") await client.request("thread/archive", { threadId: newId }, 5000); } catch { /* 归档孤儿分支失败可忽略 */ } };
-    const echo = verifyCodexPolicyEcho(res, cwd);
-    if (!echo.ok) {
-      await archiveOrphan();
-      throw new Error(`codex thread/fork 策略未按 untrusted 生效 (${echo.reason})`);
-    }
-    markThreadLoaded(shard, newId, "untrusted:fork");
-    // 历史分叉不盲抄父线程最新 Plan 状态
-    if (lastTurnId || turnsToDrop > 0) shard?.threadPlanModes?.delete?.(newId);
-    let truncatedOnEngine = false;
-    if (lastTurnId) {
-      if (typeof client.threadTurnsList === "function") {
-        try {
-          const check = await collectTurnIdsDesc(client, newId, 2);
-          truncatedOnEngine = check.turns.length > 0 && check.turns[0] === lastTurnId;
-        } catch { truncatedOnEngine = false; }
-      }
-    } else if (turnsToDrop > 0) {
-      const rev = await revertCodexThread({ threadId: newId, cwd, numTurns: turnsToDrop, client, pool: opts.pool });
-      if (!rev?.ok || !rev?.reverted) { await archiveOrphan(); throw new Error(`codex 分叉后截断失败：${rev?.error || "revert failed"}`); }
-      truncatedOnEngine = true;
-    }
-    return { sessionId: newId, engineForked: true, acpForked: false, truncatedOnEngine };
-  });
 }
 
 export async function archiveCodexThread(opts = {}) {

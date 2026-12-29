@@ -16,12 +16,13 @@ import { cachedModels } from "./models.mjs";
 import { sealEnv } from "./edition.mjs";
 import { ucAppBegin, ucAppWrote } from "./userconf.mjs";
 import { authPort, getEngineName, isEnginePortsBound, poolPort, proxyPort } from "./engine-port.mjs";
-import { applyCrossPkgToolEnv, needsCrossPkgLdLibraryPath, readCodexLocalMeta } from "./engine-catalog.mjs";
+import { applyCrossPkgToolEnv, needsCrossPkgLdLibraryPath } from "./engine-catalog.mjs";
 import { ensureLoaderBin } from "./loader-bin.mjs";
+import { childrenOf, descendants, killRunProcs, killTree, reapOrphans } from "./claude-proc.mjs";
 import { writeAtomic } from "./statefile.mjs";
 import { NEXT, readJsonObj, sendJson } from "./http.mjs";
 
-export { ensureLoaderBin };
+export { ensureLoaderBin, childrenOf, descendants, killRunProcs, killTree, reapOrphans };
 
 // ── 给 claude 造一个它认得的 shell ────────────────────────────────────
 // 安卓既没有 /bin/sh 也没有 bash：claude 扫 /bin、/usr/bin 找 bash/zsh，
@@ -58,7 +59,7 @@ export function ensureShell() {
     const pre = tx && tx.split(":").every((p) => p && fs.existsSync(p)) ? 'export LD_PRELOAD="' + tx + '"\n' : "";
     const body = '#!' + SYS_SH + '\nunset CLAUDE_CODE_EXECPATH\n' + pre + 'exec "' + real + '" "$@"\n';
     let need = true;
-    try { need = fs.readFileSync(sh, "utf8") !== body; } catch {}
+    try { need = fs.readFileSync(sh, "utf8") !== body; } catch { /* 首次创建或旧包装不可读时重新写入 */ }
     if (need) writeAtomic(sh, body, { mode: 0o755 });
     fs.chmodSync(sh, 0o755);
     SHELL_PATH = sh;
@@ -118,160 +119,7 @@ const EXTRA_ENV_DENY = /^(ANTHROPIC_(BASE_URL|API_KEY|AUTH_TOKEN|MODEL|SMALL_FAS
 // CLASSPATH 起是 v0.5.12 独立审查 低3 补的：Java 类路径与选项、TeX 系的输入路径、Guile / Emacs / PHP / OCaml / Erlang 的加载路径
 // VIMINIT 起是 v0.5.14 独立审查 低-7 补的：vim 启动命令、终端能力库、字体与图形库模块、各工具的配置文件位置
 
-export function killTree(child) {
-  if (!child || !child.pid) return;
-  // 光杀组不够：claude 的 Bash 工具会给子 shell 另开进程组（setsid），实测中断后
-  // `sh -c … sleep 60` 留下来被 init 收养。所以先顺着 /proc 的父子关系把整棵树
-  // 摘出来（得在杀之前摘，杀完父子关系就断了），再逐个连组带进程一起杀。
-  const tree = descendants(child.pid);
-  // 套着监督器、claude 又不可转储时，/proc 里从监督器顺不下去：监督器报上来的 claude pid（run.mjs）单独往下摘
-  if (child.claudePid > 0 && child.claudePid !== child.pid) for (const p of [child.claudePid, ...descendants(child.claudePid)]) if (!tree.includes(p)) tree.push(p);
-  try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch {} }
-  for (const p of tree) {
-    try { process.kill(-p, "SIGKILL"); } catch {}
-    try { process.kill(p, "SIGKILL"); } catch {}
-  }
-}
-
-/** 进程启动时刻（开机后的滴答，/proc/<pid>/stat 第 22 项）；读不到 null */
-function startTicks(pid, st) {
-  try { st ??= fs.readFileSync("/proc/" + pid + "/stat", "utf8"); return +st.slice(st.lastIndexOf(")") + 2).split(" ")[19]; } catch { return null; }
-}
-
-/** 显式取消一轮时，清掉这一轮用 setsid / nohup 双 fork 脱出去、已经不在进程树里的后代（FIND-044）。
- *  killTree 顺着 /proc 的父子关系和进程组走，脱出去的被 init 收养、又另开了进程组，两头都够不着。
- *  认法：本 uid、环境里带 CCAPP_RUN_ID=<这一轮>、启动时刻不早于这一轮的 claude（编号同 uid 谁读得到 /proc 都能抄）。
- *  自己和祖先链不碰：开发端从某个 claude 会话里另起的网关，环境里也带着那轮的编号。
- *  环境里已经没有 CCAPP_RUN=1 的不碰：去掉它是「这不是 claude 运行，是要常驻的服务」的约定（terminal.mjs 等，
- *  reapOrphans 也按它认）。只认编号的话，用户让 Claude 起的桥 / 服务器一停这一轮就被杀。
- *  只在显式取消这条路上调；网关重启时那一套仍是 reapOrphans（用户还没定，别动）。返回清掉的进程数。 */
-export function killRunProcs(runId, sinceTicks = null, { excludePids = null, signal = "SIGKILL" } = {}) {
-  if (runId == null || runId === "") return 0;
-  const uid = process.getuid?.();
-  if (uid == null) return 0;
-  const statF = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, "utf8"); return s.slice(s.lastIndexOf(")") + 2).split(" "); } catch { /* 已退出 */ return null; } };
-  const self = new Set(), protPgids = new Set();
-  const addProt = (p) => { self.add(p); if (p > 1) protPgids.add(p); const f = statF(p); if (f && +f[2] > 1) protPgids.add(+f[2]); return f; };
-  for (let p = process.pid, i = 0; p > 1 && i < 64; i++) { const f = addProt(p); if (!f) break; p = +f[1]; }
-  if (excludePids) for (const ep of excludePids) if (Number.isInteger(ep) && ep > 0) addProt(ep);
-  let names = [];
-  try { names = fs.readdirSync("/proc"); } catch { return 0; }
-  const victims = [];
-  for (const n of names) {
-    if (!/^\d+$/.test(n)) continue;
-    const pid = +n;
-    if (self.has(pid)) continue;
-    try {
-      if (fs.statSync("/proc/" + n).uid !== uid) continue;
-      const env = "\0" + fs.readFileSync(`/proc/${n}/environ`, "latin1");
-      if (!env.includes("\0CCAPP_RUN_ID=" + runId + "\0") || !env.includes("\0CCAPP_RUN=1\0")) continue;
-      const t = startTicks(pid, fs.readFileSync(`/proc/${n}/stat`, "utf8"));
-      if (sinceTicks != null && (t == null || !Number.isFinite(t) || t < +sinceTicks)) continue;
-      victims.push(pid);
-    } catch {}
-  }
-  const hit = (p) => {
-    if (self.has(p)) return;
-    const f = statF(p), g = f ? +f[2] : 0;
-    if (g > 1 && !protPgids.has(g)) { try { process.kill(-g, signal); } catch { /* 进程组已退出 */ } }
-    try { process.kill(p, signal); } catch { /* 进程已退出 */ }
-  };
-  for (const pid of victims) { const tree = descendants(pid); hit(pid); for (const p of tree) hit(p); }
-  return victims.length;
-}
-
-/** 网关启动时清掉上一任留下的孤儿（v0.2.0 设计 A3）。
- *  上一任网关被杀 / 崩溃时，它拉起的 claude 和 claude 另开进程组的子 shell 会被 init 收养（PPID=1），
- *  没人读它们的输出却还在干活：推提交、跑构建、占内存。新网关接不回它们，只能清掉。
- *  认法：本 uid、PPID=1，且环境里带 CCAPP_RUN=1（claudeEnv 打的标记，子孙都继承），
- *  或命令行就是我们的 claude（打标记之前的版本留下的）。连子孙一起、按进程组杀（同 killTree）。
- *  环境里的 CCAPP_GW_PID（run.mjs）指向的网关还活着、且比它起得早的不收：那是活网关名下用 setsid 脱出去的，不是上一任留下的。
- *  只在 HachiNeo 做：开发端换网关（gw-swap.sh）时上一任的运行还要接着用。 */
-function isOrphanTarget(env, cmd, codexBin) {
-  if (env.includes("\0CCAPP_RUN=1\0")) return true;
-  if (PATHS.agy && cmd.includes(PATHS.agy)) return true;
-  const cmdLine = cmd.replace(/\0/g, " ").trim();
-  if (/(?:^|\/|\s)codex(?:\s|$)/.test(cmdLine) && /\bapp-server\b/.test(cmdLine)) return true;
-  if (codexBin && cmd.includes(codexBin)) return true;
-  if (env.includes("\0CCAPP_RUN_ID=") && /\bcodex\b/.test(cmdLine)) return true;
-  return false;
-}
-export function reapOrphans({ procDir = "/proc", uid = process.getuid(), killFn = null, force = false } = {}) {
-  if (procDir === "/proc" && !PREFIX && !force) return [];
-  const victims = [], codexBin = readCodexLocalMeta(CFG.home)?.binPath || "";
-  const doKill = killFn || ((p, sig) => process.kill(p, sig));
-  let names = [];
-  try { names = fs.readdirSync(procDir); } catch { /* procfs 不可读时跳过 */ return victims; }
-  for (const n of names) {
-    if (!/^\d+$/.test(n) || +n === process.pid) continue;
-    try {
-      const pDir = path.join(procDir, n);
-      if (procDir === "/proc" && fs.statSync(pDir).uid !== uid) continue;
-      const st = fs.readFileSync(path.join(pDir, "stat"), "utf8");
-      if (+st.slice(st.lastIndexOf(")") + 2).split(" ")[1] !== 1) continue;
-      const env = "\0" + fs.readFileSync(path.join(pDir, "environ"), "latin1");
-      const cmd = fs.readFileSync(path.join(pDir, "cmdline"), "utf8");
-      if (!isOrphanTarget(env, cmd, codexBin)) continue;
-      // 起它的网关还活着（setsid 脱出去的后台任务，或者测试里另起的网关碰上了真网关的运行）：不是孤儿，不收。
-      // 那个 pid 若被别的进程（含当前网关自身 PID 复用）复用，启动时刻会晚于它，照收；属于当前活网关自身启动后的子进程绝不误杀（TLA-P0-1）
-      const gw = +(/\0CCAPP_GW_PID=(\d+)\0/.exec(env) || [])[1];
-      const readTicks = (pid, rawSt) => {
-        try { const s = rawSt || fs.readFileSync(path.join(procDir, String(pid), "stat"), "utf8"); const v = +s.slice(s.lastIndexOf(")") + 2).split(" ")[19]; return Number.isFinite(v) ? v : null; }
-        catch { /* 进程已退出 */ return null; }
-      };
-      const t0 = gw ? (procDir === "/proc" ? startTicks(gw) : readTicks(gw)) : null;
-      if (t0 != null && t0 <= (procDir === "/proc" ? startTicks(+n, st) : readTicks(+n, st))) continue;
-      if (gw === process.pid && t0 == null) continue;
-      victims.push([+n, cmd.replace(/\0/g, " ").trim().slice(0, 80)]);
-    } catch { /* 瞬态进程退出忽略 */ }
-  }
-  for (const [pid, cmd] of victims) {
-    const tree = procDir === "/proc" ? descendants(pid) : [];
-    try { doKill(-pid, "SIGKILL"); } catch { /* 进程组可能已退出 */ }
-    try { doKill(pid, "SIGKILL"); } catch { /* 进程可能已退出 */ }
-    for (const p of tree) {
-      try { doKill(-p, "SIGKILL"); } catch { /* 子进程组已退出 */ }
-      try { doKill(p, "SIGKILL"); } catch { /* 子进程已退出 */ }
-    }
-    log(`  清掉上一任留下的孤儿 pid=${pid}（连子孙 ${tree.length} 个）：${cmd}`);
-  }
-  return victims;
-}
-
-/** pid 的直接子进程，按 /proc/<pid>/task/<tid>/children 列（看得见 pid 才读得到；列出来的子进程本身看不见也照样列） */
-export function childrenOf(pid) {
-  const out = [];
-  let tids = [];
-  try { tids = fs.readdirSync(`/proc/${pid}/task`); } catch { return out; }
-  for (const t of tids) {
-    try { for (const x of fs.readFileSync(`/proc/${pid}/task/${t}/children`, "utf8").split(/\s+/)) if (/^\d+$/.test(x)) out.push(+x); } catch {}
-  }
-  return out;
-}
-
-/** root 的全部子孙 pid（读 /proc/<pid>/stat 的第 4 列 ppid）。
- *  发行版里 claude 不可转储（libccnodump.so），/proc 里看不见它：经 children 文件补上这一环，它下面的子孙照样找得到 */
-export function descendants(root) {
-  const kids = new Map();
-  let names = [];
-  try { names = fs.readdirSync("/proc"); } catch { return []; }
-  for (const n of names) {
-    if (!/^\d+$/.test(n)) continue;
-    let st;
-    try { st = fs.readFileSync(`/proc/${n}/stat`, "utf8"); } catch { continue; }
-    // comm 可能含空格和括号，从最后一个 ")" 往后数
-    const f = st.slice(st.lastIndexOf(")") + 2).split(" ");
-    const ppid = +f[1];
-    if (!kids.has(ppid)) kids.set(ppid, []);
-    kids.get(ppid).push(+n);
-  }
-  const out = [], stack = [root], seen = new Set([root]);
-  while (stack.length) {
-    const p = stack.pop();
-    for (const k of [...(kids.get(p) || []), ...childrenOf(p)]) if (!seen.has(k)) { seen.add(k); out.push(k); stack.push(k); }
-  }
-  return out;
-}
+// 进程树清理与孤儿回收（killTree / killRunProcs / reapOrphans / childrenOf / descendants）已拆至 ./claude-proc.mjs (L1) 并在此原名再导出。
 
 /** 应用内终端 `bin/agy` 包装使用的 0600 密钥文件前缀（经 CCAPP_KEY_FILE 读入 GEMINI_API_KEY，见 termKeyFile）。
  *  历史 --settings / apiKeyHelper 机制已随纯 agy 架构移除。 */
@@ -319,7 +167,7 @@ function setSafeMode(on) {
     if (!writeAtomic(sf, String(Date.now()))) fs.writeFileSync(sf, String(Date.now()));
     try { fs.unlinkSync(noGuardFile()); } catch { /* 未开启无守卫忽略 */ }
     revokeDeviceLeases("downgrade");
-  } else try { fs.unlinkSync(sf); } catch {}
+  } else try { fs.unlinkSync(sf); } catch (e) { if (e?.code !== "ENOENT") log(`[safe-mode] 删除安全模式标记失败：${e?.message || e}`); }
   bumpPolicyEpoch();
   ledger("safe-mode", true, on ? "进入安全模式（界面开启）" : "退出安全模式");
   log(on ? "进入安全模式" : "退出安全模式");
@@ -331,7 +179,7 @@ function setSafeMode(on) {
 export function ledger(kind, ok, msg, detail) {
   const f = process.env.CCAPP_LEDGER;
   if (!f) return;
-  try { fs.appendFileSync(f, JSON.stringify({ at: Date.now(), kind, ok, msg, ...(detail ? { detail } : {}) }) + "\n"); } catch {}
+  try { fs.appendFileSync(f, JSON.stringify({ at: Date.now(), kind, ok, msg, ...(detail ? { detail } : {}) }) + "\n"); } catch (e) { log(`[ledger] 写入修复账本失败：${e?.message || e}`); }
 }
 export function readLedger(n = 100) {
   const f = process.env.CCAPP_LEDGER;
@@ -490,7 +338,7 @@ export function syncAgySettings(p = PROVIDER, key = keyOf(p)) {
         fs.writeFileSync(fd, JSON.stringify(obj, null, 2) + "\n");
         fs.fsyncSync(fd);
       } finally { fs.closeSync(fd); }
-      try { fs.renameSync(tmp, file); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch {} throw e; }
+      try { fs.renameSync(tmp, file); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { /* 清理失败临时文件，不覆盖主错误 */ } throw e; }
       ucAppWrote([".gemini/antigravity-cli/settings.json"], ucb, {
         ".gemini/antigravity-cli/settings.json": ["modelProvider", "customModelsConfig"],
       });
@@ -524,54 +372,6 @@ const TOOL_SUMMARY_RULES = {
 - 重新打包 APK（targetSdk 36）
 - 提交改动到 git
 `,
-  "zh-Hant": `## 工具說明（toolSummary 等）的寫法
-- 用繁體中文寫，簡短，動詞開頭。
-- 保留英文：產品名與工具名（git、npm、APK、Chromium 等）、檔名、路徑、指令、程式碼識別符（如 \`style.css\`、\`--fg3\`）。
-- 翻成中文：動作與描述（尋找、執行、修改、檢查、打包等）。
-- 中英文之間加一個空格。
-
-範例：
-- 尋找介面截圖
-- 執行前端測試
-- 修改 style.css 的工具列樣式
-- 重新打包 APK（targetSdk 36）
-- 提交改動到 git
-`,
-  ja: `## ツール説明（toolSummary など）の書き方
-- 簡潔な日本語で書き、行動がすぐ分かる表現にする。
-- 製品名・ツール名（git、npm、APK、Chromium など）、ファイル名、パス、コマンド、コード識別子（\`style.css\`、\`--fg3\` など）は英語のまま残す。
-- 動作や説明は日本語にする（検索、実行、修正、確認、ビルドなど）。
-`,
-  ko: `## 도구 설명(toolSummary 등) 작성 규칙
-- 간결한 한국어로 작성한다.
-- 제품명/도구명(git, npm, APK, Chromium 등), 파일명, 경로, 명령어, 코드 식별자(\`style.css\`, \`--fg3\` 등)는 영어를 유지한다.
-- 동작과 설명은 한국어로 작성한다(검색, 실행, 수정, 확인, 빌드 등).
-`,
-  fr: `## Rédaction des résumés d'outils (toolSummary, etc.)
-- Rédiger en français concis, en commençant par un verbe à l'infinitif.
-- Conserver en anglais : noms de produits/outils (git, npm, APK, Chromium…), noms de fichiers, chemins, commandes et identifiants de code (\`style.css\`, \`--fg3\`).
-- Traduire l'action et la description en français (vérifier, exécuter, modifier, compiler…).
-`,
-  es: `## Redacción de resúmenes de herramientas (toolSummary, etc.)
-- Escribir en español breve, empezando por un verbo en infinitivo.
-- Mantener en inglés: nombres de productos/herramientas (git, npm, APK, Chromium…), nombres de archivos, rutas, comandos e identificadores de código (\`style.css\`, \`--fg3\`).
-- Traducir la acción y la descripción al español (buscar, ejecutar, modificar, comprobar, compilar…).
-`,
-  ru: `## Оформление описаний инструментов (toolSummary и др.)
-- Писать кратко на русском языке, начиная с действия.
-- Оставлять на английском: названия продуктов и инструментов (git, npm, APK, Chromium и др.), имена файлов, пути, команды и идентификаторы кода (\`style.css\`, \`--fg3\`).
-- Переводить на русский само действие и описание (поиск, запуск, изменение, проверка, сборка и др.).
-`,
-  id: `## Penulisan ringkasan alat (toolSummary, dll.)
-- Tulis singkat dalam bahasa Indonesia, diawali kata kerja.
-- Pertahankan bahasa Inggris untuk nama produk/alat (git, npm, APK, Chromium, dll.), nama file, path, perintah, dan identifier kode (\`style.css\`, \`--fg3\`).
-- Terjemahkan aksi dan deskripsi ke bahasa Indonesia (cari, jalankan, ubah, periksa, bangun, dll.).
-`,
-  ar: `## كتابة ملخصات الأدوات (toolSummary وغيرها)
-- اكتب وصفًا موجزًا باللغة العربية يبدأ بفعل أو مصدر واضح.
-- أبقِ أسماء المنتجات والأدوات (git وnpm وAPK وChromium وغيرها) وأسماء الملفات والمسارات والأوامر ومعرّفات الشيفرة (\`style.css\` و\`--fg3\`) بالإنجليزية.
-- اكتب الإجراء والوصف بالعربية (فحص، تشغيل، تعديل، بحث، بناء، إلخ).
-`,
 };
 const TOOL_SUMMARY_PLUGIN_OBJ = Object.freeze({
   name: "hachineo-tool-summary",
@@ -595,10 +395,8 @@ function isPristineToolSummaryManifest(raw) {
 function normToolSummaryLang(lang) {
   const s = String(lang || "zh").trim();
   if (!s || /^en(?:-|$)/i.test(s)) return null;
-  if (/^zh-(?:hant|tw|hk|mo)$/i.test(s)) return "zh-Hant";
   if (/^zh(?:-|$)/i.test(s)) return "zh";
-  const base = s.split("-")[0].toLowerCase();
-  return Object.prototype.hasOwnProperty.call(TOOL_SUMMARY_RULES, base) ? base : null;
+  return null;
 }
 
 const KNOWN_TOOL_SUMMARY_CONTENTS = new Set(Object.values(TOOL_SUMMARY_RULES));

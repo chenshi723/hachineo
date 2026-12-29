@@ -114,13 +114,11 @@ public final class LazyWebViewHardeningTest {
                 && !onCreateBody.contains("ServiceWorkerController")
                 && !onCreateBody.contains("CookieManager")
                 && !onCreateBody.contains("setWebContentsDebuggingEnabled")
-                && !onCreateBody.contains("initializeDevProcess")
                 && !onCreateBody.contains("new WebView("),
             "MainActivity.onCreate() must not eagerly initialize Chromium/WebView");
 
         String showNativeBody = extractMethodBody(mainCode, "private void showNative()");
         check(!showNativeBody.contains("WebView.setWebContentsDebuggingEnabled(")
-                && !showNativeBody.contains("initializeDevProcess(")
                 && !showNativeBody.contains("guardServiceWorkers(")
                 && !showNativeBody.contains("ServiceWorkerController")
                 && !showNativeBody.contains("CookieManager")
@@ -136,8 +134,7 @@ public final class LazyWebViewHardeningTest {
 
         String toolsCode = stripJavaCommentsAndStrings(readRepoFile("android/java/ha/chi/neo/ui/shell/NativeWorkspaceTools.java"));
         String toolsCtor = extractMethodBody(toolsCode, "NativeWorkspaceTools(Activity act");
-        check(!toolsCtor.contains("initializeDevProcess(")
-                && !toolsCtor.contains("ensureWebViewHardened(")
+        check(!toolsCtor.contains("ensureWebViewHardened(")
                 && !toolsCtor.contains("new WebView("),
             "NativeWorkspaceTools constructor must not eagerly initialize Chromium on shell creation");
 
@@ -228,9 +225,8 @@ public final class LazyWebViewHardeningTest {
 
             // Repeated ensureWebViewHardened() is a pure no-op
             ToolPanel.ensureWebViewHardened();
-            ToolPanel.initializeDevProcess();
             check(swCalls.get() == 1 && dbgCalls.equals(List.of(Boolean.FALSE)),
-                "Repeated ensureWebViewHardened/initializeDevProcess is strictly idempotent");
+                "Repeated ensureWebViewHardened() is strictly idempotent");
 
             // Opting in after WebView init toggles debugging without reinstalling SW guard
             ToolPanel.setWebContentsDebuggingDesired(true);

@@ -18,6 +18,7 @@ import ha.chi.neo.ui.model.PathTarget;
 import ha.chi.neo.ui.net.DevBridgeClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -62,14 +63,14 @@ public final class NativeSaveAsHelper {
     public static void startSaveAs(Activity act, String pathOrDataUrl, String name, String mime, BiConsumer<Boolean, String> onResult) {
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
         String src = normalizeSourcePath(pathOrDataUrl);
-        if (src.isEmpty()) { notifyResult(act, onResult, false, "missing", NativeTheme.f("保存失败：{0}", "missing"), true); return; }
+        if (src.isEmpty()) { notifyResult(act, onResult, false, "missing", UiCopy.saveFailed("missing"), true); return; }
         String safeMime = resolveMime(src, mime);
         launchPicker(act, new PendingSave(src, null, resolveFileName(src, name, safeMime), safeMime, onResult), true);
     }
 
     public static void startSaveBytes(Activity act, byte[] data, String name, String mime, BiConsumer<Boolean, String> onResult) {
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
-        if (data == null) { notifyResult(act, onResult, false, "missing", NativeTheme.f("保存失败：{0}", "missing"), true); return; }
+        if (data == null) { notifyResult(act, onResult, false, "missing", UiCopy.saveFailed("missing"), true); return; }
         String safeMime = (mime != null && !mime.trim().isEmpty()) ? mime.trim() : "application/octet-stream";
         launchPicker(act, new PendingSave("", data.clone(), resolveFileName("data:", name, safeMime), safeMime, onResult), false);
     }
@@ -82,7 +83,7 @@ public final class NativeSaveAsHelper {
         else if (act != null) writePersisted(act, null, null, null);
         if (act == null || res != Activity.RESULT_OK || data == null || data.getData() == null || task == null) {
             if (act != null && res == Activity.RESULT_OK && data != null && data.getData() != null && task == null) {
-                deleteIfEmpty(act.getContentResolver(), data.getData());
+                deleteIfEmptyAsync(act, data.getData());
                 UiToast.showLong(act, NativeTheme.t("导出状态已丢失，请重新保存"));
             } else if (task != null && task.onResult() != null) {
                 task.onResult().accept(false, "cancel");
@@ -122,6 +123,7 @@ public final class NativeSaveAsHelper {
                 case "image/heif" -> "export.heif";
                 case "image/avif" -> "export.avif";
                 case "text/csv" -> "export.csv";
+                case "text/markdown" -> "export.md";
                 case "application/zip" -> "export.zip";
                 case "application/json" -> "export.json";
                 case "text/plain" -> "export.txt";
@@ -159,6 +161,16 @@ public final class NativeSaveAsHelper {
             && deleteIfEmptyCore(() -> querySize(cr, uri), () -> DocumentsContract.deleteDocument(cr, uri));
     }
 
+    static void deleteIfEmptyAsync(Context ctx, Uri uri) {
+        if (ctx == null || uri == null) return;
+        Context app = ctx.getApplicationContext();
+        ContentResolver cr = (app != null ? app : ctx).getContentResolver();
+        if (cr == null) return;
+        Thread t = new Thread(() -> deleteIfEmpty(cr, uri), "native-save-cleanup");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public static boolean cleanupFailedDestinationCore(boolean startedEmpty, SizeQuery query, DeleteAction action) {
         if (action == null) return false;
         if (startedEmpty) {
@@ -189,7 +201,7 @@ public final class NativeSaveAsHelper {
         } catch (RuntimeException e) {
             pending = null; pendingOwner = null; writePersisted(act, null, null, null);
             String code = (e.getMessage() == null || e.getMessage().isEmpty()) ? "nopicker" : e.getMessage();
-            notifyResult(act, task.onResult(), false, code, NativeTheme.f("保存失败：{0}", code), true);
+            notifyResult(act, task.onResult(), false, code, UiCopy.saveFailed(code), true);
         }
     }
 
@@ -206,7 +218,7 @@ public final class NativeSaveAsHelper {
             cleanupFailedDestination(cr, dstUri, startedEmpty);
             String msg = (e.getMessage() == null || e.getMessage().isEmpty()) ? "error" : e.getMessage();
             ui().post(() -> notifyResult(resolveToastContext(uiActRef, appCtx), task.onResult(), false, msg,
-                NativeTheme.f("保存失败：{0}", msg), true));
+                UiCopy.saveFailed(msg), true));
         }
     }
 
@@ -292,7 +304,7 @@ public final class NativeSaveAsHelper {
         if (ctx == null) return;
         try {
             SharedPreferences.Editor ed = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit();
-            if (src == null || src.isEmpty() || src.length() > 32768) ed.remove(KEY_SRC).remove(KEY_NAME).remove(KEY_MIME).commit();
+            if (src == null || src.isEmpty() || src.length() > 32768) ed.remove(KEY_SRC).remove(KEY_NAME).remove(KEY_MIME).apply();
             else ed.putString(KEY_SRC, src).putString(KEY_NAME, name).putString(KEY_MIME, mime).commit();
         } catch (RuntimeException ignored) { /* 忽略测试环境存储异常 */ }
     }
@@ -301,7 +313,7 @@ public final class NativeSaveAsHelper {
         try {
             SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
             String src = sp.getString(KEY_SRC, ""), name = sp.getString(KEY_NAME, ""), mime = sp.getString(KEY_MIME, "");
-            sp.edit().remove(KEY_SRC).remove(KEY_NAME).remove(KEY_MIME).commit();
+            sp.edit().remove(KEY_SRC).remove(KEY_NAME).remove(KEY_MIME).apply();
             if (src != null && !src.isEmpty()) return new PendingSave(src, null, name == null ? "" : name, mime == null ? "" : mime, null);
         } catch (RuntimeException ignored) { /* 忽略测试环境存储异常 */ }
         return null;

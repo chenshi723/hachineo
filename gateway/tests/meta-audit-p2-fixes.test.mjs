@@ -15,8 +15,6 @@ import { resolveAgyManifestBase } from "../gw/devside.mjs";
 import { clearInterrupted, forceEnd, setInterrupted } from "../gw/queue.mjs";
 import * as Q from "../gw/queue.mjs";
 import { routeFonts } from "../gw/fonts.mjs";
-import { routeSched, _schedForTest } from "../gw/sched.mjs";
-const SCHED_DB = _schedForTest.DB;
 import { nowTicks } from "../gw/leftover.mjs";
 import { bindAgyEnginePorts } from "../gw/engine-agy-adapter.mjs";
 bindAgyEnginePorts();
@@ -114,7 +112,7 @@ test("P2 #12：pathWatch.feedDelta 跨片拼接绝对路径不误报，单提文
   assert.deepEqual(w2.lazy(), [{ file: "/data/user/0/ha.chi.neo/files/home/workspace/bar.js", said: "bar.js" }]);
 });
 
-test("P2 #13：clearInterrupted 与 /api/interrupted/dismiss、/api/sched/missed 落盘失败时回滚内存", async () => {
+test("P2 #13：clearInterrupted 与 /api/interrupted/dismiss 落盘失败时回滚内存", async () => {
   const intrFile = path.join(CFG.home, "ccapp-interrupted.json");
   const runFile = path.join(CFG.home, "ccapp-run-mark.json");
   const sid = "33333333-3333-4333-8333-333333333333";
@@ -139,27 +137,6 @@ test("P2 #13：clearInterrupted 与 /api/interrupted/dismiss、/api/sched/missed
     fs.rmSync(intrFile, { recursive: true, force: true });
     fs.rmSync(runFile, { recursive: true, force: true });
     setInterrupted([]);
-  }
-
-  // 3) /api/sched/missed 写盘失败 -> 回滚 DB.missed 与 skipNext 并返回 500
-  const schedFile = path.join(CFG.home, "ccapp-sched.json");
-  const task = { id: "t-miss-1", name: "m1", prompt: "x", on: true, skipNext: true, skipAt: 1000 };
-  const missed = { taskId: "t-miss-1", at: 2000, name: "m1" };
-  SCHED_DB.tasks.push(task);
-  SCHED_DB.missed.push(missed);
-  fs.rmSync(schedFile, { recursive: true, force: true });
-  fs.mkdirSync(schedFile, { recursive: true });
-  try {
-    const res = mockRes();
-    await routeSched(mockReq("POST", { taskId: "t-miss-1", at: 2000, act: "skip" }), res, new URL("http://127.0.0.1/api/sched/missed"), "/api/sched/missed");
-    assert.equal(res.status, 500);
-    assert.equal(SCHED_DB.missed.some((m) => m.taskId === "t-miss-1"), true, "写盘失败必须回滚 DB.missed");
-    assert.equal(task.skipNext, true, "写盘失败必须回滚 t.skipNext");
-    assert.equal(task.skipAt, 1000);
-  } finally {
-    fs.rmSync(schedFile, { recursive: true, force: true });
-    const ti = SCHED_DB.tasks.indexOf(task); if (ti >= 0) SCHED_DB.tasks.splice(ti, 1);
-    const mi = SCHED_DB.missed.indexOf(missed); if (mi >= 0) SCHED_DB.missed.splice(mi, 1);
   }
 });
 

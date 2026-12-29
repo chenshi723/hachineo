@@ -728,7 +728,7 @@ test("24 路并发交错 /api/native/session/:id 压力风暴：零 deferHighlig
       { label: "s3-live-1", url: `/api/native/session/${sessions[3].sid}?limit=24`, checkLive: true },
       { label: "s3-live-2", url: `/api/native/session/${sessions[3].sid}?limit=24`, checkLive: true },
       { label: "s3-live-3", url: `/api/native/session/${sessions[3].sid}?limit=24`, checkLive: true },
-      { label: "s3-anchor-uuid", url: `/api/native/session/${sessions[3].sid}?anchor=${sessions[3].anchorUuid}&limit=24`, checkLive: true },
+      { label: "s3-anchor-uuid", url: `/api/native/session/${sessions[3].sid}?anchor=${sessions[3].anchorUuid}&limit=24`, checkAnchorCappedLive: true },
       { label: "s3-after-0", url: `/api/native/session/${sessions[3].sid}?after=0&limit=24` },
       { label: "s3-live-4", url: `/api/native/session/${sessions[3].sid}?limit=24`, checkLive: true },
     ];
@@ -736,15 +736,34 @@ test("24 路并发交错 /api/native/session/:id 压力风暴：零 deferHighlig
 
     const results = await Promise.all(stormQueries.map(async (q) => ({ q, body: await callRoute(q.url) })));
 
+    const verifyLiveBlocks = (blocks, label) => {
+      const liveCodes = blocks.filter((b) => b.type === "code" && String(b.msgId || "").startsWith("live:"));
+      assert.equal(liveCodes.length, 2, `${label} 活轮次应含 2 个代码块`);
+      assert.ok(liveCodes[0].tokens.length > 0, `${label} 活轮次闭合短代码块必须正常高亮`);
+      assert.equal(liveCodes[1].closed, false);
+      assert.deepEqual(liveCodes[1].tokens, [], `${label} 活轮次未闭合 50 行块必须遵守 40 行流式预算`);
+    };
+
     for (const { q, body } of results) {
       assert.ok(body.blocks.length > 0, `${q.label} 必须返回非空块`);
       verifyCodeTokensParity(body.blocks, q.label);
       if (q.checkLive) {
-        const liveCodes = body.blocks.filter((b) => b.type === "code" && String(b.msgId || "").startsWith("live:"));
-        assert.equal(liveCodes.length, 2, `${q.label} 活轮次应含 2 个代码块`);
-        assert.ok(liveCodes[0].tokens.length > 0, `${q.label} 活轮次闭合短代码块必须正常高亮`);
-        assert.equal(liveCodes[1].closed, false);
-        assert.deepEqual(liveCodes[1].tokens, [], `${q.label} 活轮次未闭合 50 行块必须遵守 40 行流式预算`);
+        verifyLiveBlocks(body.blocks, q.label);
+      }
+      if (q.checkAnchorCappedLive) {
+        // M-05 锚点页严格遵守 limit=24 预算：后续历史块未发完前不可提前插入 live:*，沿 nextCursor 续页到末尾后必须携带活轮次代码块
+        assert.equal(body.blocks.length, 24, `${q.label} 必须严格遵守 limit=24 预算`);
+        assert.equal(body.hasMoreNewer, true, `${q.label} 仍有未发完的历史块`);
+        assert.match(body.nextCursor, /^\d+:24$/);
+        assert.equal(
+          body.blocks.filter((b) => String(b.msgId || "").startsWith("live:")).length,
+          0,
+          `${q.label} 尚有后续历史块时不得把 live:* 插在历史中间`,
+        );
+        const tailPage = await callRoute(`/api/native/session/${sessions[3].sid}?after=${encodeURIComponent(body.nextCursor)}&limit=24`);
+        assert.equal(tailPage.hasMoreNewer, false);
+        verifyCodeTokensParity(tailPage.blocks, `${q.label}->after`);
+        verifyLiveBlocks(tailPage.blocks, `${q.label}->after`);
       }
     }
 

@@ -33,6 +33,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiPrefsStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -248,7 +249,7 @@ public final class BehaviorSettingsPane extends FrameLayout implements SettingsC
         paintAutoCompactSummary(); idleSwitch.setChecked(settings.idleCompaction(), false); renderDirs();
     }
     private void paintAutoCompactSummary() {
-        compactValueView.setText(formatAutoCompactSummary(settings.autoCompactWindow(), NativeTheme.t("默认")));
+        compactValueView.setText(formatAutoCompactSummary(settings.autoCompactWindow(), UiCopy.defaultLabel()));
         compactValueView.setTextColor(settings.autoCompactWindow() > 0 ? theme.fg : theme.fgMuted);
     }
     private void showPermPickerDialog() {
@@ -294,7 +295,7 @@ public final class BehaviorSettingsPane extends FrameLayout implements SettingsC
                 if (destroyed) return;
                 try {
                     permPickerBtn.setEnabled(true);
-                    if (!res.ok()) { paintSettingsControls(); toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error()); return; }
+                    if (!res.ok()) { paintSettingsControls(); toastIfVisible(visit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error()); return; }
                     effectivePermMode = res.mode().isEmpty() ? mode : res.mode();
                     settings = NoGuardUnlockHelper.withPermissionMode(settings, res.wanted().isEmpty() ? effectivePermMode : res.wanted());
                     paintSettingsControls(); host.onDataMutated("/api/perm/mode"); host.onDataMutated("/api/settings");
@@ -316,7 +317,7 @@ public final class BehaviorSettingsPane extends FrameLayout implements SettingsC
         submitIo(() -> {
             Map<String, Object> patch = new LinkedHashMap<>(); patch.put("extImg", val);
             SettingsCoreClient.UiPrefsResult res = SettingsCoreClient.saveUiPrefs(appCtx, patch);
-            if (!res.ok() && !destroyed) mainHandler.post(() -> toastIfVisible(visit, NativeTheme.f("保存失败：{0}", res.error())));
+            if (!res.ok() && !destroyed) mainHandler.post(() -> toastIfVisible(visit, UiCopy.saveFailed(res.error())));
         });
     }
     private void onIdleCompactionChanged(boolean checked) {
@@ -350,10 +351,10 @@ public final class BehaviorSettingsPane extends FrameLayout implements SettingsC
                 try {
                     if (res.ok() && res.settings() != null) {
                         settings = res.settings(); if (onOk != null) onOk.run();
-                        host.onDataMutated("/api/settings"); toastIfVisible(visit, NativeTheme.t("已保存"));
+                        host.onDataMutated("/api/settings"); toastIfVisible(visit, UiCopy.saved());
                     } else {
                         if (onErr != null) onErr.run();
-                        toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error());
+                        toastIfVisible(visit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error());
                     }
                 } finally { onSaveSettled(); }
             });
@@ -392,7 +393,7 @@ public final class BehaviorSettingsPane extends FrameLayout implements SettingsC
                 safeInFlight.decrementAndGet();
                 if (my == safeSeq.get()) safeSwitch.setEnabled(true);
                 if (my != safeSeq.get()) return;
-                if (!res.ok()) { safeSwitch.setChecked(safeMode, false); toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error()); return; }
+                if (!res.ok()) { safeSwitch.setChecked(safeMode, false); toastIfVisible(visit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error()); return; }
                 safeMode = res.safeMode(); safeSwitch.setChecked(safeMode, false); noGuardHelper.onSafeModeChanged(safeMode);
                 effectivePermMode = NoGuardUnlockHelper.clampSafePerm(settings.permissionMode(), safeMode); paintSettingsControls();
                 host.onDataMutated("/api/safe-mode"); host.onDataMutated("/api/perm/mode");

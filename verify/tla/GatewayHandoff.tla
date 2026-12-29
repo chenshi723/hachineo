@@ -9,7 +9,6 @@
  *                                reapOrphans, SIGTERM shutdown)
  *   - gateway/gw/runs.mjs       (.run-active PID ownership, dropFlag readFileSync->rmSync
  *                                TOCTOU, top-level runFlag(false) at line 77)
- *   - gateway/gw/sched.mjs      (top-level restoreRetries() at line 827 -> setTimeout(fireNow,0))
  *   - gateway/gw/queue.mjs      (top-level INTR_FILE filter at line 264, onShutdown line 194)
  *   - gateway/gw/claude.mjs     (reapOrphans lines 183-214: gw !== process.pid bug!)
  *   - android/.../GatewayService.java (onStartCommand(null) busy(), onTaskRemoved,
@@ -35,7 +34,6 @@ VARIABLES
   gwPid,              \* [GWs -> OptPids]
   gwPc,               \* [GWs -> {"off","mod_load","drop_flag_read","eaddrinuse_delay","listening","exited"}]
   gwHasWork,          \* [GWs -> BOOLEAN]  RUNS.size > 0 || unheld QUEUE
-  gwRetryDue,         \* [GWs -> BOOLEAN]  restoreRetries() armed 0ms timer at module load (sched.mjs:827)
   gwIntrDirty,        \* [GWs -> BOOLEAN]  INTERRUPTED !== savedInterrupted at module load (queue.mjs:264)
   gwDropReturnPc,     \* [GWs -> {"mod_load", "listening"}] where dropFlag() returns after rmSync
   gwReapedOrphans,    \* [GWs -> BOOLEAN]  deferBoot(1500) reapOrphans() already ran
@@ -63,7 +61,7 @@ VARIABLES
 
 vars == <<
   tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-  gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+  gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
   portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
   svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
   runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -84,7 +82,6 @@ Init ==
   /\ gwPc = [g \in GWs |-> IF g = "old" THEN "listening" ELSE "off"]
   /\ gwHasWork \in {[g \in GWs |-> IF g = "old" THEN TRUE ELSE FALSE],
                     [g \in GWs |-> FALSE]}
-  /\ gwRetryDue = [g \in GWs |-> FALSE]
   /\ gwIntrDirty = [g \in GWs |-> FALSE]
   /\ gwDropReturnPc = [g \in GWs |-> "listening"]
   /\ gwReapedOrphans = [g \in GWs |-> IF g = "old" THEN TRUE ELSE FALSE]
@@ -121,7 +118,7 @@ GwStartWork(g) ==
   /\ runMarkOwner' = g
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwPc, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -142,7 +139,7 @@ GwFinishWorkReadFlag(g) ==
        UNCHANGED <<gwPc, gwDropReturnPc>>
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwRetryDue, gwIntrDirty, gwReapedOrphans,
+       gwPid, gwIntrDirty, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -161,7 +158,7 @@ GwDropFlagRemove(g) ==
      /\ gwPc' = [gwPc EXCEPT ![g] = gwDropReturnPc[g]]
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -182,7 +179,7 @@ GwSpawnDetachedChild(g, childPid) ==
   /\ pidGwOwner' = [pidGwOwner EXCEPT ![childPid] = gwPid[g]]
   /\ pidPpid1' = [pidPpid1 EXCEPT ![childPid] = TRUE]
   /\ UNCHANGED <<
-       gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -201,7 +198,7 @@ OldGwExit ==
      /\ gwHasWork' = [gwHasWork EXCEPT !["old"] = FALSE]
      /\ portOwner' = IF portOwner = "old" THEN "none" ELSE portOwner
   /\ UNCHANGED <<
-       tick, gwPid, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       tick, gwPid, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -209,7 +206,7 @@ OldGwExit ==
 
 \* ── 4. Spawn New Gateway (hot-restart / supervisor spawnGateway, GatewayService.java:551-569) ──
 \* Can spawn on any free PID (including PID 1 if Old GW exited -> PID REUSE!).
-SpawnNewGw(p, retryDue, intrDirty) ==
+SpawnNewGw(p, intrDirty) ==
   /\ gwPc["new"] = "off"
   /\ svcPc = "idle"   \* single supervise() thread cannot spawn while inside squatted()!
   /\ p \in Pids
@@ -221,7 +218,6 @@ SpawnNewGw(p, retryDue, intrDirty) ==
   /\ pidGwOwner' = [pidGwOwner EXCEPT ![p] = 0]
   /\ pidPpid1' = [pidPpid1 EXCEPT ![p] = FALSE]
   /\ gwPid' = [gwPid EXCEPT !["new"] = p]
-  /\ gwRetryDue' = [gwRetryDue EXCEPT !["new"] = retryDue]
   /\ gwIntrDirty' = [gwIntrDirty EXCEPT !["new"] = intrDirty]
   /\ gwPidFilePid' = p
   /\ gwPidFileStart' = tick + 1
@@ -253,34 +249,13 @@ NewGwListen ==
        /\ UNCHANGED <<portOwner, runMarkOwner>>
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        runActiveExists, runActivePid, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
      >>
 
-\* ── 6. BUG PATH A: During EADDRINUSE 200ms delay (or mod_load), sched.mjs:827 restoreRetries 0ms timer fires! ──
-\* Calls fireNow -> enqueue -> saveRunMark() -> OVERWRITES Old GW's RUN_MARK!
-NewGwRetryTimerFiresOnEaddrinuse ==
-  /\ GwAlive("new")
-  /\ gwPc["new"] = "eaddrinuse_delay"
-  /\ gwRetryDue["new"]
-  /\ gwRetryDue' = [gwRetryDue EXCEPT !["new"] = FALSE]
-  /\ LET corruptsOld == (portOwner = "old" /\ runMarkOwner = "old")
-     IN
-     /\ runMarkCorrupted' = (runMarkCorrupted \/ corruptsOld)
-     /\ runMarkOwner' = IF corruptsOld THEN "corrupted" ELSE "new"
-     /\ runActiveExists' = TRUE
-     /\ runActivePid' = gwPid["new"]
-  /\ UNCHANGED <<
-       tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
-       portOwner, gwPidFilePid, gwPidFileStart,
-       svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
-       flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
-     >>
-
-\* ── 7. BUG PATH B: New GW receives SIGTERM during EADDRINUSE delay with gwIntrDirty (queue.mjs:194, 264) ──
+\* ── 6. BUG PATH: New GW receives SIGTERM during EADDRINUSE delay with gwIntrDirty (queue.mjs:194, 264) ──
 \* onShutdown("运行标记") sees INTERRUPTED !== savedInterrupted -> calls saveRunMark() -> DELETES Old GW's RUN_MARK!
 NewGwSigtermOnEaddrinuse ==
   /\ GwAlive("new")
@@ -295,7 +270,7 @@ NewGwSigtermOnEaddrinuse ==
      /\ runMarkOwner' = IF corruptsOld THEN "corrupted" ELSE runMarkOwner
   /\ UNCHANGED <<
        tick, pidGwOwner, pidPpid1,
-       gwPid, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -312,7 +287,7 @@ NewGwEaddrinuseExit ==
      /\ gwPc' = [gwPc EXCEPT !["new"] = "exited"]
   /\ UNCHANGED <<
        tick, pidGwOwner, pidPpid1,
-       gwPid, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -351,7 +326,7 @@ NewGwReapOrphans ==
      /\ pidPpid1' = [n \in Pids |-> IF isVictim(n) THEN FALSE ELSE pidPpid1[n]]
      /\ ownChildMisreaped' = (ownChildMisreaped \/ misreaped)
   /\ UNCHANGED <<
-       tick, gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc,
+       tick, gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, squatPidReuseKill
@@ -368,7 +343,7 @@ OsReusePidForOtherLive(p) ==
   /\ pidGwOwner' = [pidGwOwner EXCEPT ![p] = 0]
   /\ pidPpid1' = [pidPpid1 EXCEPT ![p] = FALSE]
   /\ UNCHANGED <<
-       gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcPc, svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -387,7 +362,7 @@ SvcSquatScan ==
   /\ svcScannedStart' = gwPidFileStart
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -399,7 +374,7 @@ SvcSquatSendSigterm ==
   /\ svcPc' = "squat_sigterm_sent"
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped, squatPidReuseKill
@@ -431,7 +406,7 @@ SvcSquatSendSigkill ==
      /\ svcScannedPid' = 0
      /\ svcScannedStart' = 0
   /\ UNCHANGED <<
-       tick, gwPid, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       tick, gwPid, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcCloseWhenIdle, runMarkCorrupted, flagErroneousDel, prematureSvcStop, ownChildMisreaped
      >>
@@ -459,7 +434,7 @@ SvcSwipeToKill ==
          /\ UNCHANGED svcCloseWhenIdle
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcScannedPid, svcScannedStart,
        runMarkCorrupted, flagErroneousDel, ownChildMisreaped, squatPidReuseKill
@@ -476,7 +451,7 @@ SvcStickyRestartNullIntent ==
      /\ prematureSvcStop' = (prematureSvcStop \/ anyLiveWork)
   /\ UNCHANGED <<
        tick, pidRole, pidStart, pidGwOwner, pidPpid1,
-       gwPid, gwPc, gwHasWork, gwRetryDue, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
+       gwPid, gwPc, gwHasWork, gwIntrDirty, gwDropReturnPc, gwReapedOrphans,
        portOwner, runActiveExists, runActivePid, runMarkOwner, gwPidFilePid, gwPidFileStart,
        svcScannedPid, svcScannedStart, svcCloseWhenIdle,
        runMarkCorrupted, flagErroneousDel, ownChildMisreaped, squatPidReuseKill
@@ -488,9 +463,8 @@ Next ==
   \/ \E g \in GWs : GwDropFlagRemove(g)
   \/ \E g \in GWs, p \in Pids : GwSpawnDetachedChild(g, p)
   \/ OldGwExit
-  \/ \E p \in Pids, r, d \in BOOLEAN : SpawnNewGw(p, r, d)
+  \/ \E p \in Pids, d \in BOOLEAN : SpawnNewGw(p, d)
   \/ NewGwListen
-  \/ NewGwRetryTimerFiresOnEaddrinuse
   \/ NewGwSigtermOnEaddrinuse
   \/ NewGwEaddrinuseExit
   \/ NewGwReapOrphans

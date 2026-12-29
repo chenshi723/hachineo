@@ -10,7 +10,6 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 
 import ha.chi.neo.ui.model.ComposerModels;
 import ha.chi.neo.ui.model.ContextUsageState;
@@ -141,7 +140,7 @@ public final class NativeContextBarView extends View {
         }
         pctAnimator = ValueAnimator.ofFloat(animatedPct, target);
         pctAnimator.setDuration(320L);
-        pctAnimator.setInterpolator(new DecelerateInterpolator());
+        pctAnimator.setInterpolator(UiMotion.linearOutSlowIn());
         pctAnimator.addUpdateListener(a -> {
             animatedPct = (float) a.getAnimatedValue();
             invalidate();
@@ -207,7 +206,7 @@ public final class NativeContextBarView extends View {
         labelColor = resolveLegibleInk(ink, theme.fg, theme.tokens.bg2, MIN_TEXT_CONTRAST);
         onFillColor = level == ContextUsageState.Level.NORMAL
             ? theme.tokens.rules.contextBarOnFill(theme.tokens)
-            : 0xFF111111;
+            : ha.chi.neo.ui.theme.UiColorTokens.CONTEXT_BAR_ALERT_INK;
     }
 
     /** 纯 JVM 可测：把 ink 逐步向 towards 混色，直到对 bg 的对比度 ≥ minRatio（towards 本身不达标时返回 towards）。 */

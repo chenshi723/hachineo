@@ -283,7 +283,22 @@ public final class Docs extends DocumentsProvider {
 
     @Override
     public String getDocumentType(String docId) throws FileNotFoundException {
-        return mimeOf(fileOf(docId));
+        File f = fileOf(docId);
+        denySensitive(f);
+        return mimeOf(f);
+    }
+
+    /** 供单测直接核验的打开策略模型：openDocument 永不带 O_CREAT 与 O_TRUNC，写模式强制 O_NOFOLLOW + O_NONBLOCK。 */
+    record OpenPlan(boolean isWrite, boolean isReadWrite, boolean append, boolean trunc, boolean noFollow, boolean nonBlock) {}
+
+    static OpenPlan planOpen(String mode, int pfdMode) {
+        int rwMask = ParcelFileDescriptor.MODE_READ_ONLY | ParcelFileDescriptor.MODE_WRITE_ONLY | ParcelFileDescriptor.MODE_READ_WRITE;
+        int rw = pfdMode & rwMask;
+        boolean isWrite = rw == ParcelFileDescriptor.MODE_WRITE_ONLY || rw == ParcelFileDescriptor.MODE_READ_WRITE;
+        boolean isReadWrite = rw == ParcelFileDescriptor.MODE_READ_WRITE;
+        boolean append = (pfdMode & ParcelFileDescriptor.MODE_APPEND) != 0;
+        boolean trunc = wantsTruncate(mode) && (pfdMode & ParcelFileDescriptor.MODE_TRUNCATE) != 0;
+        return new OpenPlan(isWrite, isReadWrite, append, trunc, isWrite, true);
     }
 
     @Override
@@ -291,19 +306,17 @@ public final class Docs extends DocumentsProvider {
         File target = fileOf(docId);
         denySensitive(target);   // 读和写都不给（0.6.10 审计 199-1-01）
         if (mode == null) throw new FileNotFoundException("invalid mode");
-        int pfdMode = ParcelFileDescriptor.parseMode(mode);
-        int rwMask = ParcelFileDescriptor.MODE_READ_ONLY | ParcelFileDescriptor.MODE_WRITE_ONLY | ParcelFileDescriptor.MODE_READ_WRITE;
-        int rw = pfdMode & rwMask;
-        // 不在 open() 时带 O_TRUNC（Wave 3 4.3）：写模式带 O_NOFOLLOW 且无截断打开，完成 /proc/self/fd 与 st_nlink 核验后再按需 ftruncate(..., 0)；
-        // 纯读模式不加 O_NOFOLLOW 以兼容工作区内合法软链别名（仍靠下方 /proc/self/fd 真路径复核防越界）
-        boolean isWrite = rw == ParcelFileDescriptor.MODE_WRITE_ONLY || rw == ParcelFileDescriptor.MODE_READ_WRITE;
-        int flags = android.system.OsConstants.O_CLOEXEC | (isWrite ? android.system.OsConstants.O_NOFOLLOW : 0);
-        if (rw == ParcelFileDescriptor.MODE_READ_WRITE) flags |= android.system.OsConstants.O_RDWR;
-        else if (rw == ParcelFileDescriptor.MODE_WRITE_ONLY) flags |= android.system.OsConstants.O_WRONLY;
+        OpenPlan plan = planOpen(mode, ParcelFileDescriptor.parseMode(mode));
+        // SAF 新建统一经 createDocument，openDocument 永不传 O_CREAT 与 O_TRUNC：
+        // 写模式带 O_NOFOLLOW + O_NONBLOCK，在 /proc/self/fd 真路径 + S_ISREG + st_nlink == 1 复核通过前零文件系统副作用，
+        // 既消除父软链越界建文件 TOCTOU，又兼容工作区内合法软链子目录的读写一致
+        int flags = android.system.OsConstants.O_CLOEXEC
+            | (plan.nonBlock() ? android.system.OsConstants.O_NONBLOCK : 0)
+            | (plan.noFollow() ? android.system.OsConstants.O_NOFOLLOW : 0);
+        if (plan.isReadWrite()) flags |= android.system.OsConstants.O_RDWR;
+        else if (plan.isWrite()) flags |= android.system.OsConstants.O_WRONLY;
         else flags |= android.system.OsConstants.O_RDONLY;
-        if ((pfdMode & ParcelFileDescriptor.MODE_CREATE) != 0) flags |= android.system.OsConstants.O_CREAT;
-        if ((pfdMode & ParcelFileDescriptor.MODE_APPEND) != 0) flags |= android.system.OsConstants.O_APPEND;
-        boolean trunc = wantsTruncate(mode) && (pfdMode & ParcelFileDescriptor.MODE_TRUNCATE) != 0;
+        if (plan.append()) flags |= android.system.OsConstants.O_APPEND;
 
         ParcelFileDescriptor pfd;
         try {
@@ -311,29 +324,30 @@ public final class Docs extends DocumentsProvider {
             try {
                 pfd = ParcelFileDescriptor.dup(rawFd);
             } finally {
-                try { android.system.Os.close(rawFd); } catch (Exception ignored) {}
+                try { android.system.Os.close(rawFd); } catch (Exception ignored) { /* 关闭临时 rawFd */ }
             }
         } catch (Exception e) {
             throw new FileNotFoundException(target.getName());
         }
 
         // fileOf 查过真实路径，但查完到打开之间文件可能被换成指向作用域外的软链（审查 v0.5.7 L8）：
-        // 打开以后按 fd 反查它实际是哪个文件，不在作用域里就关掉不给。根目录也按 fd 取，两边写法一致
+        // 打开以后按 fd 反查它实际是哪个文件，仅放行常规文件（拒绝 FIFO/目录/设备节点）且必须在作用域内
         try {
             String real = android.system.Os.readlink("/proc/self/fd/" + pfd.getFd()), base = realHome();
             // 硬链接不改真实路径：工作区里一个硬链接就能指到凭据文件上，和 Share 一样，普通文件有多个名字就不给（11-04 报告 A9）
             android.system.StructStat st = android.system.Os.fstat(pfd.getFileDescriptor());
-            boolean linked = android.system.OsConstants.S_ISREG(st.st_mode) && st.st_nlink > 1;
+            boolean isReg = android.system.OsConstants.S_ISREG(st.st_mode);
+            boolean linked = isReg && st.st_nlink > 1;
             // 打开的可能是指向 .claude/settings*.json 的软链：按 fd 的真实路径再挡一次（0.6.10 审计 199-1-01）
             if (sensitive(new File(real))) throw new FileNotFoundException(Tr.t("这个文件不通过文件访问提供"));
-            if (!linked && (real.equals(base) || real.startsWith(base + "/"))) {
-                if (trunc && android.system.OsConstants.S_ISREG(st.st_mode)) {
+            if (isReg && !linked && (real.equals(base) || real.startsWith(base + "/"))) {
+                if (plan.trunc()) {
                     android.system.Os.ftruncate(pfd.getFileDescriptor(), 0);
                 }
                 return pfd;
             }
         } catch (Exception e) { /* 落到下面：查不了也不给 */ }
-        try { pfd.close(); } catch (java.io.IOException ignored) {}
+        try { pfd.close(); } catch (java.io.IOException ignored) { /* 关闭越界拒绝的 pfd */ }
         throw new FileNotFoundException("越界：" + docId);
     }
 
@@ -345,29 +359,66 @@ public final class Docs extends DocumentsProvider {
         }
     }
 
+    /** 同名（含悬空软链，NOFOLLOW_LINKS）自动另起名「名字 (n).扩展名」，避免跟随悬空软链或冲掉已有文件。 */
+    static File pickUniqueTarget(File baseHome, File parent, String mimeType, String displayName) throws FileNotFoundException {
+        String name = safeName(displayName == null || displayName.isEmpty() ? "未命名" : displayName);
+        File f = checkedAgainst(baseHome, new File(parent, name));
+        for (int n = 1; exists(f) && n < 1000; n++) {
+            int dot = Document.MIME_TYPE_DIR.equals(mimeType) ? -1 : name.lastIndexOf('.');
+            String alt = dot > 0 ? name.substring(0, dot) + " (" + n + ")" + name.substring(dot) : name + " (" + n + ")";
+            f = checkedAgainst(baseHome, new File(parent, alt));
+        }
+        return f;
+    }
+
+    private static File checkedAgainst(File baseHome, File f) throws FileNotFoundException {
+        try {
+            String base = baseHome.getCanonicalPath();
+            String path = f.getCanonicalPath();
+            if (!path.equals(base) && !path.startsWith(base + File.separator)) {
+                throw new FileNotFoundException("越界：" + f.getName());
+            }
+            return f;
+        } catch (java.io.IOException e) {
+            throw new FileNotFoundException(f.getName());
+        }
+    }
+
     @Override
     public String createDocument(String parentId, String mimeType, String displayName) throws FileNotFoundException {
         File parent = fileOf(parentId);
         if (!parent.isDirectory()) parent = parent.getParentFile();
         denySensitive(parent);
-        String name = safeName(displayName == null || displayName.isEmpty() ? "未命名" : displayName);
-        File f = checked(new File(parent, name));
-        // 同名已存在就另起名「名字 (1).扩展名」：直接把已有文件交出去，对方一写就把用户的文件冲掉了
-        for (int n = 1; f.exists() && n < 1000; n++) {
-            int dot = Document.MIME_TYPE_DIR.equals(mimeType) ? -1 : name.lastIndexOf('.');
-            String alt = dot > 0 ? name.substring(0, dot) + " (" + n + ")" + name.substring(dot) : name + " (" + n + ")";
-            f = checked(new File(parent, alt));
-        }
+        File f = pickUniqueTarget(home, parent, mimeType, displayName);
         denySensitive(f);   // 不许在 .claude/ 下新建 settings*.json（0.6.10 审计 199-1-01）
         try {
             if (Document.MIME_TYPE_DIR.equals(mimeType)) {
                 if (!f.mkdirs()) throw new java.io.IOException("建目录失败");
-            } else if (!f.createNewFile()) {
-                throw new java.io.IOException("建文件失败");
+            } else {
+                int cflags = android.system.OsConstants.O_WRONLY | android.system.OsConstants.O_CREAT
+                    | android.system.OsConstants.O_EXCL | android.system.OsConstants.O_NOFOLLOW
+                    | android.system.OsConstants.O_CLOEXEC | android.system.OsConstants.O_NONBLOCK;
+                java.io.FileDescriptor rawFd = android.system.Os.open(f.getPath(), cflags, 0600);
+                try (ParcelFileDescriptor pfd = ParcelFileDescriptor.dup(rawFd)) {
+                    String real = android.system.Os.readlink("/proc/self/fd/" + pfd.getFd());
+                    String base = realHome();
+                    android.system.StructStat st = android.system.Os.fstat(pfd.getFileDescriptor());
+                    boolean ok = android.system.OsConstants.S_ISREG(st.st_mode) && st.st_nlink == 1
+                        && !sensitive(new File(real)) && (real.equals(base) || real.startsWith(base + "/"));
+                    if (!ok) {
+                        try { java.nio.file.Files.deleteIfExists(new File(real).toPath()); }
+                        catch (Exception ignored) { /* 越界新建立即回滚 */ }
+                        throw new FileNotFoundException("越界：" + f.getName());
+                    }
+                } finally {
+                    try { android.system.Os.close(rawFd); } catch (Exception ignored) { /* 关闭新建临时 rawFd */ }
+                }
             }
             changed(parent);
             return idOf(f);
-        } catch (java.io.IOException e) {
+        } catch (FileNotFoundException fnf) {
+            throw fnf;
+        } catch (Exception e) {
             throw new FileNotFoundException("创建失败：" + f.getName());
         }
     }

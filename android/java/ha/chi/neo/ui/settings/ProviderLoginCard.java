@@ -22,6 +22,7 @@ import ha.chi.neo.ui.net.SettingsProviderClient;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinPageMetrics;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import ha.chi.neo.ui.widgets.QuotaMeter;
@@ -185,7 +186,7 @@ public final class ProviderLoginCard extends LinearLayout {
         } else {
             addActBtn(ctx, NativeTheme.t(st.loggedIn() ? "换个账户登录" : "登录 Google Antigravity 账户"), "primary", () -> startLogin("personal"));
             addActBtn(ctx, NativeTheme.t("Google Cloud / 企业账号"), "ghost", () -> startLogin("enterprise"));
-            if (st.loggedIn()) { addActBtn(ctx, NativeTheme.t("刷新"), "ghost", () -> fetchStatus(true, false)); addActBtn(ctx, NativeTheme.t("退出登录"), "danger", this::confirmLogout); }
+            if (st.loggedIn()) { addActBtn(ctx, UiCopy.refresh(), "ghost", () -> fetchStatus(true, false)); addActBtn(ctx, NativeTheme.t("退出登录"), "danger", this::confirmLogout); }
         }
         if (st.loggedIn()) {
             if (provider.active()) actionsRow.addView(new PageShellKit.StatusPill(ctx, theme, "ok", NativeTheme.t("● 正在使用"), false));
@@ -227,7 +228,7 @@ public final class ProviderLoginCard extends LinearLayout {
             flowBox.addView(makeTv(ctx, theme, 12f, false, theme.fgMuted, false, NativeTheme.t("请在浏览器完成授权，并将授权码粘贴到下方。")));
             FlowRow urlActs = new FlowRow(ctx, theme.dp(6), theme.dp(6));
             urlActs.addView(PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("点这里打开"), "ghost", true, () -> openExt(flowAuthUrl)));
-            urlActs.addView(PageShellKit.StyledButton.makeButton(ctx, theme, NativeTheme.t("复制"), "ghost", true, () -> { if (host != null) host.copyText(NativeTheme.t("链接"), flowAuthUrl); }));
+            urlActs.addView(PageShellKit.StyledButton.makeButton(ctx, theme, UiCopy.copy(), "ghost", true, () -> { if (host != null) host.copyText(NativeTheme.t("链接"), flowAuthUrl); }));
             flowBox.addView(urlActs, mlp(MP, WC, 0, theme.dp(6), 0, 0));
             LinearLayout codeRow = hBox(ctx); EditText codeEt = styledInput(ctx, theme, NativeTheme.t("粘贴授权码（或回调页完整网址）"), true, false);
             codeEt.setImeOptions(EditorInfo.IME_ACTION_DONE);
@@ -347,7 +348,7 @@ public final class ProviderLoginCard extends LinearLayout {
         FormControlsKit.GoldenDialog dlg = FormControlsKit.GoldenDialog.compact(getContext(), theme, NativeTheme.t("退出登录"), 420);
         TextView msg = makeTv(getContext(), theme, 14f, false, theme.fgSub, false, NativeTheme.t("退出这台设备上的 Google Antigravity 账户登录？"));
         msg.setLineSpacing(theme.dpF(3f), 1f); dlg.body().addView(msg, new LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(NativeTheme.t("退出登录"), "danger", () -> { dlg.dismiss(); performLogout(); });
         cb.trackDialog(dlg); dlg.show();
     }

@@ -407,17 +407,17 @@ describe("Codex 0.3.4-beta05 Prompt / Catalog & Approval Pipeline Redesign", () 
       assert.deepEqual(await dispatch("item/permissions/requestApproval", { permissions: { network: { enabled: true } } }), { permissions: {} });
       assert.equal(prompts.length, 0, "dontAsk must NEVER invoke askPermission");
 
-      // P1-4: dontAsk combined with non-interactive scheduled run must also NEVER invoke askPermission
-      const schedDispatch = makeApprovalDispatcher({
+      // P1-4: dontAsk combined with non-interactive unattended run must also NEVER invoke askPermission
+      const unattDispatch = makeApprovalDispatcher({
         shard, boundEpoch: 1, evState: createCodexEventState(), cwd: ws, addDirs: [],
         forbiddenRoots: buildForbiddenRoots(ws),
         allowedTools: [],
         getPermMode: () => "dontAsk",
-        run: { sched: true },
+        run: { unattended: true },
         askPermission: async (p) => { prompts.push(p); return { behavior: "allow" }; },
       });
-      assert.equal((await schedDispatch("item/commandExecution/requestApproval", { command: ["bash", "-lc", "npm test"], cwd: ws })).decision, "decline");
-      assert.equal(prompts.length, 0, "dontAsk + run.sched must NEVER invoke askPermission");
+      assert.equal((await unattDispatch("item/commandExecution/requestApproval", { command: ["bash", "-lc", "npm test"], cwd: ws })).decision, "decline");
+      assert.equal(prompts.length, 0, "dontAsk + run.unattended must NEVER invoke askPermission");
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -1278,18 +1278,18 @@ describe("Codex 0.3.4-beta05 Prompt / Catalog & Approval Pipeline Redesign", () 
       }
     }
 
-    // P0-3: sched/unattended (no interactive prompt) unwraps trusted loader-bin/bash envelope for safe cmds while rejecting bare bash -c & network; subagent item/started caches pendingFileChanges
+    // P0-3: unattended (no interactive prompt) unwraps trusted loader-bin/bash envelope for safe cmds while rejecting bare bash -c & network; subagent item/started caches pendingFileChanges
     {
-      const schedCtx = makeCtx({ mode: "auto", run: { sched: true }, askPermission: null });
-      assert.equal((await schedCtx.dispatch("item/commandExecution/requestApproval", {
-        itemId: "sched-ro", command: wrap("ls -la"), cwd: ownWs,
-      })).decision, "accept", "P0-3 sched must unwrap trusted loader-bin/bash for read-only ls");
-      assert.equal((await schedCtx.dispatch("item/commandExecution/requestApproval", {
-        itemId: "sched-bare", command: "bash -c 'ls -la'", cwd: ownWs,
-      })).decision, "decline", "P0-3 sched must still decline bare bash -c");
-      assert.equal((await schedCtx.dispatch("item/commandExecution/requestApproval", {
-        itemId: "sched-net", command: wrap("curl https://example.com"), cwd: ownWs,
-      })).decision, "decline", "P0-3 sched must still decline network commands inside trusted shell envelope");
+      const unattCtx = makeCtx({ mode: "auto", run: { unattended: true }, askPermission: null });
+      assert.equal((await unattCtx.dispatch("item/commandExecution/requestApproval", {
+        itemId: "unatt-ro", command: wrap("ls -la"), cwd: ownWs,
+      })).decision, "accept", "P0-3 unattended must unwrap trusted loader-bin/bash for read-only ls");
+      assert.equal((await unattCtx.dispatch("item/commandExecution/requestApproval", {
+        itemId: "unatt-bare", command: "bash -c 'ls -la'", cwd: ownWs,
+      })).decision, "decline", "P0-3 unattended must still decline bare bash -c");
+      assert.equal((await unattCtx.dispatch("item/commandExecution/requestApproval", {
+        itemId: "unatt-net", command: wrap("curl https://example.com"), cwd: ownWs,
+      })).decision, "decline", "P0-3 unattended must still decline network commands inside trusted shell envelope");
 
       const subEv = createCodexEventState({ threadId: "thr_main", workspace: ownWs });
       translateCodexNotification("item/started", {
@@ -1412,7 +1412,7 @@ describe("Codex 0.3.4-beta05 Prompt / Catalog & Approval Pipeline Redesign", () 
         "P2-1 valid export SSL_CERT_FILE=$PREFIX/etc/tls/cert.pem && curl must allow in bypass",
       );
 
-      // P0-2: Bash >&1'file' file-write redirect must NOT auto-allow in plan, dontAsk, or sched
+      // P0-2: Bash >&1'file' file-write redirect must NOT auto-allow in plan, dontAsk, or unattended
       assert.notEqual(inspectCommand("ls >&1'pwned.txt'", { mode: "plan", workspaceRoot: realTmpWs }).decision, "allow", "P0-2 ls >&1'file' must not allow in plan");
       assert.notEqual(inspectCommand('cat foo >&1"pwned.txt"', { mode: "dontAsk", workspaceRoot: realTmpWs }).decision, "allow", "P0-2 cat >&1\"file\" must not allow in dontAsk");
       assert.notEqual(inspectCommand("ls 2&>/dev/null", { mode: "plan", workspaceRoot: realTmpWs }).decision, "allow", "P1-1 ls 2&>/dev/null (background &) must not allow in plan");
@@ -1433,10 +1433,10 @@ describe("Codex 0.3.4-beta05 Prompt / Catalog & Approval Pipeline Redesign", () 
         });
         return { dispatch, prompts, evState, setMode: (m) => { curMode = m; } };
       };
-      const schedCtx = makeCtx({ mode: "plan", run: { sched: true }, askPermission: null });
-      assert.equal((await schedCtx.dispatch("item/commandExecution/requestApproval", {
-        itemId: "p02-sched", command: ["/data/user/0/ha.chi.codnexture/files/loader-bin/bash", "-lc", "cat foo.txt >&1'pwned.txt'"], cwd: realTmpWs,
-      })).decision, "decline", "P0-2 sched must decline >&1'pwned.txt'");
+      const unattCtx2 = makeCtx({ mode: "plan", run: { unattended: true }, askPermission: null });
+      assert.equal((await unattCtx2.dispatch("item/commandExecution/requestApproval", {
+        itemId: "p02-unatt", command: ["/data/user/0/ha.chi.codnexture/files/loader-bin/bash", "-lc", "cat foo.txt >&1'pwned.txt'"], cwd: realTmpWs,
+      })).decision, "decline", "P0-2 unattended must decline >&1'pwned.txt'");
 
       // P0-3 + P1-1 + P2-2: writeStdin multi-flag/string-chain/disallowedTools/plan/whitespace
       const disAllCtx = makeCtx({ mode: "bypassPermissions", disallowedTools: ["Bash"] });

@@ -16,6 +16,7 @@ import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.drawer.SessionDrawerView;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemePrefs;
+import ha.chi.neo.ui.theme.UiColorTokens;
 import ha.chi.neo.ui.theme.UiMotion;
 
 /** 左栏的停靠与浮层容器。浮层外缘支持圆角裁切、拖拽放大缩小、双击复位及左右跟手横滑开合。 */
@@ -88,9 +89,9 @@ final class NativeWorkspaceDrawerHost {
             : overlayWidthPx;
         float startProgress = Math.max(0f, overlayWidthPx - curClosedOffset);
         swipeActive = true;
+        drawer.setDockedMode(false);
         syncParent(drawer, overlayDrawerSlot);
-        overlayPanel.animate().setListener(null).cancel();
-        scrimView.animate().setListener(null).cancel();
+        UiMotion.cancelDrawerAnim(overlayPanel, scrimView);
         overlaySplitter.setVisibility(View.GONE);
         overlayLayer.setVisibility(View.VISIBLE);
         updateSwipeProgress(true, startProgress);
@@ -106,8 +107,7 @@ final class NativeWorkspaceDrawerHost {
         swipeActive = true;
         swipeOpening = false;
         swipeProgressPx = startProgress;
-        overlayPanel.animate().setListener(null).cancel();
-        scrimView.animate().setListener(null).cancel();
+        UiMotion.cancelDrawerAnim(overlayPanel, scrimView);
         overlaySplitter.setVisibility(View.GONE);
         return startProgress;
     }
@@ -121,17 +121,19 @@ final class NativeWorkspaceDrawerHost {
 
     private void applySwipeVisuals() {
         boolean rtl = overlayLayer.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        overlayPanel.setTranslationX(OverlayDrawerSwipeHelper.swipeTranslationX(swipeOpening, swipeProgressPx, overlayWidthPx, rtl));
-        scrimView.setAlpha(OverlayDrawerSwipeHelper.swipeScrimAlpha(swipeOpening, swipeProgressPx, overlayWidthPx));
+        overlayPanel.setTranslationX(WorkspaceGeometry.swipeTranslationX(swipeOpening, swipeProgressPx, overlayWidthPx, rtl));
+        scrimView.setAlpha(WorkspaceGeometry.swipeScrimAlpha(swipeOpening, swipeProgressPx, overlayWidthPx));
     }
 
-    void finishSwipe(boolean open) {
+    void finishSwipe(boolean open) { finishSwipe(open, 0f); }
+
+    void finishSwipe(boolean open, float velocityPxPerSec) {
         if (!swipeActive) return;
         swipeActive = false;
         overlayShown = open;
         syncSplitterVisibility();
         boolean rtl = overlayLayer.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        UiMotion.drawerSettle(overlayPanel, scrimView, open, rtl, overlayWidthPx, () -> {
+        UiMotion.drawerSettle(overlayPanel, scrimView, open, rtl, overlayWidthPx, velocityPxPerSec, () -> {
             if (!open && !overlayShown && !swipeActive) overlayLayer.setVisibility(View.GONE);
         });
     }
@@ -145,8 +147,7 @@ final class NativeWorkspaceDrawerHost {
     }
 
     private void stopAnimationsAndReset() {
-        overlayPanel.animate().setListener(null).cancel();
-        scrimView.animate().setListener(null).cancel();
+        UiMotion.cancelDrawerAnim(overlayPanel, scrimView);
         overlayPanel.setTranslationX(0f);
         scrimView.setAlpha(1f);
     }
@@ -241,6 +242,7 @@ final class NativeWorkspaceDrawerHost {
     }
 
     void syncDrawerPlacement(SessionDrawerView drawer, boolean docked, boolean overlay) {
+        drawer.setDockedMode(docked);
         if (swipeActive && !docked) {
             syncParent(drawer, overlayDrawerSlot);
             return;
@@ -270,7 +272,7 @@ final class NativeWorkspaceDrawerHost {
         } else {
             cancelDrag();
             syncSplitterVisibility();
-            UiMotion.drawerSlideOut(overlayPanel, scrimView, rtl, () -> {
+            UiMotion.drawerSlideOut(overlayPanel, scrimView, rtl, overlayWidthPx, () -> {
                 if (!overlayShown && !swipeActive) overlayLayer.setVisibility(View.GONE);
             });
         }
@@ -279,7 +281,7 @@ final class NativeWorkspaceDrawerHost {
     void applyTheme(NativeTheme nextTheme) {
         if (nextTheme == null) return;
         theme = nextTheme;
-        scrimView.setBackgroundColor(theme.dark ? Color.argb(128, 0, 0, 0) : Color.argb(61, 0, 0, 0));
+        scrimView.setBackgroundColor(UiColorTokens.drawerScrimColor(theme.dark));
         float cornerPx = theme.dpF(theme.tokens.rules.overlayDrawerRightRoundingDp());
         // 浮层外侧已有暗遮罩分隔，不再额外叠画浅色内描边，避免边缘出现灰亮光带与弧端截断台阶。
         overlayDrawerSlot.setChrome(cornerPx, 0, 0);

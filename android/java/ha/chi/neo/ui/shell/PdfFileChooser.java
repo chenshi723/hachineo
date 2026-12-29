@@ -23,6 +23,7 @@ import ha.chi.neo.ui.theme.ThemeDialogControls;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -127,7 +128,7 @@ final class PdfFileChooser {
 
             dialog.setBodyView(contents);
             final boolean[] settled = { false };
-            dialog.addFooterButton(NativeTheme.t("取消"), "ghost", () -> {
+            dialog.addFooterButton(UiCopy.cancel(), "ghost", () -> {
                 settled[0] = true;
                 ThemeDialogControls.safeDismiss(dialog.dialog());
             });
@@ -147,7 +148,7 @@ final class PdfFileChooser {
             int ticket = ++generation;
             setUpEnabled(false);
             rowsBox.removeAllViews();
-            progress.setText(NativeTheme.t("加载中…"));
+            progress.setText(UiCopy.loading());
             io.execute(() -> {
                 WorkspaceFiles.Directory dir = null;
                 try {
@@ -162,7 +163,7 @@ final class PdfFileChooser {
         void render(WorkspaceFiles.Directory dir) {
             rowsBox.removeAllViews();
             if (dir == null) {
-                progress.setText(NativeTheme.t("读取失败"));
+                progress.setText(UiCopy.readFailed());
                 parent = "";
                 setUpEnabled(true);
                 return;

@@ -27,6 +27,7 @@ import ha.chi.neo.ui.theme.SkinPageMetrics;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeTokens;
 import ha.chi.neo.ui.theme.UiToast;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 import java.util.ArrayList;
@@ -72,7 +73,7 @@ public final class WorkspaceGitDiffView extends LinearLayout {
         bar.setPadding(theme.dp(10), theme.dp(6), theme.dp(10), theme.dp(6));
         backBtn = barBtn(ctx, theme, NativeTheme.t("← 返回改动列表"), "ghost", 0, this.actions::onBack);
         wrapBtn = barBtn(ctx, theme, NativeTheme.t("换行"), "primary", 6, () -> setWrap(!wrap));
-        openBtn = barBtn(ctx, theme, NativeTheme.t("打开"), "ghost", 6, () -> { if (!activeFile.isEmpty()) this.actions.onOpenFile(activeFile, 0); });
+        openBtn = barBtn(ctx, theme, UiCopy.open(), "ghost", 6, () -> { if (!activeFile.isEmpty()) this.actions.onOpenFile(activeFile, 0); });
         histBtn = barBtn(ctx, theme, NativeTheme.t("这个文件的历史"), "ghost", 6, () -> { if (!activeFile.isEmpty()) this.actions.onFileHistory(activeFile); });
         discardBtn = barBtn(ctx, theme, NativeTheme.t("撤销"), "ghost", 6, () -> { if (!activeFile.isEmpty()) this.actions.onDiscardFile(activeFile); });
         fullCommitBtn = barBtn(ctx, theme, NativeTheme.t("看整次提交的对比"), "ghost", 6, this.actions::onShowFullCommitDiff);
@@ -112,8 +113,8 @@ public final class WorkspaceGitDiffView extends LinearLayout {
     }
 
     private void syncWrapBtn() { PageShellKit.StyledButton.styleButton(wrapBtn, theme, wrap ? "primary" : "ghost", true); }
-    public void showLoading(String backLabel) { showNote(backLabel, "loading", NativeTheme.t("读取中…")); }
-    public void showError(String backLabel, String message) { showNote(backLabel, "err", message == null ? NativeTheme.t("操作失败") : message); }
+    public void showLoading(String backLabel) { showNote(backLabel, "loading", UiCopy.reading()); }
+    public void showError(String backLabel, String message) { showNote(backLabel, "err", message == null ? UiCopy.opFailed() : message); }
     private void showNote(String backLabel, String id, String msg) {
         backBtn.setText(backLabel == null ? NativeTheme.t("返回") : backLabel);
         hideCtxBtns(); wrapBtn.setVisibility(GONE); activeFile = ""; workingTree = false; maxLineChars = 0; syncListWidth();
@@ -246,7 +247,7 @@ public final class WorkspaceGitDiffView extends LinearLayout {
             row.setLayoutParams(new RecyclerView.LayoutParams(MP, WC)); row.setBackground(bg);
             badge = tv(c, true); badge.setGravity(Gravity.CENTER); path = tv(c, true); path.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             adds = tv(c, true); dels = tv(c, true);
-            open = PageShellKit.StyledButton.makeButton(c, theme, NativeTheme.t("打开"), "ghost", true, () -> { if (!boundPath.isEmpty()) actions.onOpenFile(boundPath, 0); });
+            open = PageShellKit.StyledButton.makeButton(c, theme, UiCopy.open(), "ghost", true, () -> { if (!boundPath.isEmpty()) actions.onOpenFile(boundPath, 0); });
             row.addView(badge, new LayoutParams(WC, WC)); row.addView(path, new LayoutParams(0, WC, 1f));
             row.addView(adds, new LayoutParams(WC, WC)); row.addView(dels, new LayoutParams(WC, WC)); row.addView(open, new LayoutParams(WC, WC));
             row.setOnClickListener(v -> { if (clickableDiff && !boundPath.isEmpty()) actions.onSelectCommitFile(boundPath); });
@@ -361,8 +362,8 @@ public final class WorkspaceGitDiffView extends LinearLayout {
             gd.body().addView(bodyTv(act, theme, sb.toString(), 12f, true, theme.errColor), lpTop(theme, 10));
         }
         gd.body().addView(bodyTv(act, theme, NativeTheme.t("这些命令来自仓库里的配置文件。从网上下载、别人给的仓库，先在终端里看清楚再继续。继续？"), 12.5f, false, theme.fgMuted), lpTop(theme, 10));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", gd::dismiss);
-        gd.addFooterButton(NativeTheme.t("继续"), "danger", () -> { gd.dismiss(); if (onTrustConfirm != null) onTrustConfirm.run(); });
+        gd.addFooterButton(UiCopy.cancel(), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.cont(), "danger", () -> { gd.dismiss(); if (onTrustConfirm != null) onTrustConfirm.run(); });
         gd.show(); return gd.dialog();
     }
 
@@ -389,7 +390,7 @@ public final class WorkspaceGitDiffView extends LinearLayout {
         mailEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         if (current != null && !current.email().isEmpty()) mailEt.setText(current.email());
         styleInputBox(mailEt, theme, true); mailEt.clearFocus(); gd.body().addView(mailEt, lpTop(theme, 8));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.cancel(), "ghost", gd::dismiss);
         gd.addFooterButton(NativeTheme.t("保存并提交"), "primary", () -> {
             String n = nameEt.getText() == null ? "" : nameEt.getText().toString().trim();
             String e = mailEt.getText() == null ? "" : mailEt.getText().toString().trim();
@@ -415,8 +416,8 @@ public final class WorkspaceGitDiffView extends LinearLayout {
         String br = (branch == null ? "" : branch) + (upstream == null || upstream.isEmpty() ? "" : (" → " + upstream));
         if (!br.isEmpty()) gd.body().addView(bodyTv(act, theme, br, 12.5f, true, theme.fgSub), lpTop(theme, 10));
         gd.body().addView(bodyTv(act, theme, NativeTheme.isCodex() ? NativeTheme.t("让 Codex 帮你把远端的提交合并进来？") : NativeTheme.t("让 Claude 帮你把远端的提交合并进来？"), 13f, false, theme.fg), lpTop(theme, 10));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", gd::dismiss);
-        gd.addFooterButton(NativeTheme.t("继续"), "primary", () -> {
+        gd.addFooterButton(UiCopy.cancel(), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.cont(), "primary", () -> {
             gd.dismiss(); String target = repoRoot != null && !repoRoot.isEmpty() ? repoRoot : (branch == null ? "" : branch);
             if (onInsertDraft != null) onInsertDraft.accept(NativeTheme.f("{0} 的当前分支和远端分叉了。请先 git fetch，说明两边各有哪些提交，然后把远端的提交合并进来（能变基就变基，有冲突先停下来问我），最后告诉我结果，不要推送。", target));
         });
@@ -426,7 +427,7 @@ public final class WorkspaceGitDiffView extends LinearLayout {
         if (act == null || act.isFinishing()) return null;
         FormControlsKit.GoldenDialog gd = FormControlsKit.GoldenDialog.compact(act, theme, title, 440);
         gd.body().addView(bodyTv(act, theme, message, 13.5f, false, theme.fgSub), lpTop(theme, 0));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.cancel(), "ghost", gd::dismiss);
         gd.addFooterButton(okLabel, danger ? "danger" : "primary", () -> { gd.dismiss(); if (onConfirm != null) onConfirm.run(); });
         gd.show(); return gd.dialog();
     }
@@ -438,7 +439,7 @@ public final class WorkspaceGitDiffView extends LinearLayout {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         styleInputBox(input, theme, true); input.clearFocus(); gd.body().addView(input, lpTop(theme, 0));
         gd.body().addView(bodyTv(act, theme, NativeTheme.t("新分支从当前提交开始；没提交的改动会跟着带过去。"), 12f, false, theme.fgMuted), lpTop(theme, 8));
-        gd.addFooterButton(NativeTheme.t("取消"), "ghost", gd::dismiss);
+        gd.addFooterButton(UiCopy.cancel(), "ghost", gd::dismiss);
         gd.addFooterButton(NativeTheme.t("新建并切过去"), "primary", () -> {
             String name = input.getText() == null ? "" : input.getText().toString().trim();
             if (name.isEmpty()) { UiToast.show(act, theme, NativeTheme.t("填一个分支名")); return; }

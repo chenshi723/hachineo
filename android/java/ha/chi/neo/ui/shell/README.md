@@ -6,7 +6,7 @@
 - `NativeWorkspaceDrawerHost` 托管左侧抽屉，文件栏 Source 在 shell 连接签名读取；`NativeBridgeEventsHelper` 负责 `UiPrefsStore` 偏好订阅与通知/分享接入。
 - 右栏由 `NativeWorkspaceTools` + `NativeRightToolAdapters` 统一调度：纯原生 Git / 压缩包 / `#viewer` 编辑器（`ui/files/*`）与 D 类按需孤立工具（终端 / 文档 / 浏览器 / PDF 工具箱）。
 - 其他拆分：`NativeWorkspaceComposerRouter`（输入与模型）、`NativeWorkspaceSessionOps`（会话操作）、`NativeChatStreamHelper`（SSE）、`NativeChatLayoutHelper`（分页/贴底）、`QuotaPopoverHelper`（额度轻浮卡）。
-- 中栏 9 整页（`NativeCenterPageHost`）与全窗 9 分类设置覆盖层（`NativeSettingsOverlay`）由 `NativeSurfaceCoordinator` + `NativeUiSyncHelper` 协调，中栏页与右栏文件树/工具解耦并存。
+- 中栏 5 整页（`NativeCenterPageHost`）与全窗 9 分类设置覆盖层（`NativeSettingsOverlay`）由 `NativeSurfaceCoordinator` + `NativeUiSyncHelper` 协调，中栏页与右栏文件树/工具解耦并存。
 - 本地流畅度/混沌压测台（`ChaosConsoleUi` / `NativePerfBench` / `Chaos*` / `NativePerfBenchFixtures`）为正式包内置手动诊断功能，唯一人工入口位于左下角账户菜单（`NativeSettingsEntry`，由 `NativeWorkspaceShell` 注入回调），业务不直连诊断实现；`ChaosConsoleUi` 内聚编排结果展示，冷启时 `NativeWorkspaceShell` 仅调用 `ChaosConsoleUi.checkCrashWalOnStart` 检查残留崩溃 WAL，绝不自动跑压测。
 
 ## 2. 禁碰项

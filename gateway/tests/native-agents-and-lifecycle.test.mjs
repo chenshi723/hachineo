@@ -1,8 +1,7 @@
 // native-agents-and-lifecycle.test.mjs —— 第五批行为与故障注入测试：
 // 1. 原生历史页代理索引 cwd 传递与 spawn -> resume -> done/失败终态折叠（native-page-helpers + ui-blocks + buildNativeSessionPage）
-// 2. sched-store 未绑定 fireHandler 时的退避重排与 sched-hooks 幂等注册/卸载
-// 3. native-sandbox 热重载监听器异常隔离与 native-events dispose() 释放
-// 4. agy-usage stateCapacityBlocked 熔断保留与可操作恢复提示
+// 2. native-sandbox 热重载监听器异常隔离与 native-events dispose() 释放
+// 3. agy-usage stateCapacityBlocked 熔断保留与可操作恢复提示
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -36,16 +35,6 @@ import {
   onSandboxReload,
 } from "../gw/native-sandbox.mjs";
 import { createNativeEventsHandler } from "../gw/native-events.mjs";
-import {
-  DB,
-  RETRY,
-  cancelRetry,
-  scheduleRetry,
-  setFireHandler,
-} from "../gw/sched-store.mjs";
-import { installSchedHooks } from "../gw/sched-hooks.mjs";
-import { END_HOOKS, RECOVER_HOOKS, START_GUARDS } from "../gw/queue.mjs";
-import { TRASH_HOOKS } from "../gw/runs.mjs";
 import { setCapacityBlocked, isCapacityBlocked } from "../gw/agy-usage-store.mjs";
 import { routeUsage } from "../gw/usage.mjs";
 
@@ -240,62 +229,7 @@ test("1. foldAgentStates、loadSessionLedgers(sid, cwd) 与 ui-blocks 正确顺�
   }
 });
 
-test("2. sched-store 未绑定 fireHandler 时退避重排不丢收据，sched-hooks 幂等注册且可干净卸载", async () => {
-  assert.throws(() => setFireHandler("invalid"), TypeError);
-
-  const tid = "test-sched-unbound-retry";
-  const task = { id: tid, name: "UnboundRetry", on: true, freq: { kind: "daily", time: "09:00" }, nextAt: Date.now() + 60_000 };
-  DB.tasks.push(task);
-  setFireHandler(null);
-  try {
-    scheduleRetry(tid, 1, 20);
-    assert.ok(DB.retries.some((r) => r.taskId === tid), "排入重试后应有落盘收据");
-    assert.ok(RETRY.has(tid), "排入重试后应挂有定时器");
-
-    // 等待 20ms 到期触发：此时 fireHandler 仍为 null，不得静默丢失定时器并搁浅收据
-    await new Promise((r) => setTimeout(r, 80));
-    assert.ok(DB.retries.some((r) => r.taskId === tid), "fireHandler 未绑定时必须保留重试收据");
-    assert.ok(RETRY.has(tid), "fireHandler 未绑定时必须退避重排定时器，不得静默搁浅");
-  } finally {
-    cancelRetry(tid);
-    const idx = DB.tasks.indexOf(task);
-    if (idx >= 0) DB.tasks.splice(idx, 1);
-  }
-
-  // installSchedHooks 幂等性与卸载能力
-  const baseLens = [START_GUARDS.length, RECOVER_HOOKS.length, TRASH_HOOKS.length, END_HOOKS.length];
-  const running = new Map();
-  const u1 = installSchedHooks({ RUNNING: running, pickTaskProvider: () => ({ P: null }) });
-  assert.deepEqual(
-    [START_GUARDS.length, RECOVER_HOOKS.length, TRASH_HOOKS.length, END_HOOKS.length],
-    baseLens.map((n) => n + 1),
-    "首次注册应各挂载 1 个钩子"
-  );
-  const u2 = installSchedHooks({ RUNNING: running, pickTaskProvider: () => ({ P: null }) });
-  assert.deepEqual(
-    [START_GUARDS.length, RECOVER_HOOKS.length, TRASH_HOOKS.length, END_HOOKS.length],
-    baseLens.map((n) => n + 1),
-    "重复调用 installSchedHooks 必须幂等（先卸载旧钩子再挂新钩子，不得重复叠加）"
-  );
-  u1(); // 旧 uninstall 已被幂等失效，不影响 u2
-  assert.deepEqual(
-    [START_GUARDS.length, RECOVER_HOOKS.length, TRASH_HOOKS.length, END_HOOKS.length],
-    baseLens.map((n) => n + 1)
-  );
-  u2();
-  assert.deepEqual(
-    [START_GUARDS.length, RECOVER_HOOKS.length, TRASH_HOOKS.length, END_HOOKS.length],
-    baseLens,
-    "调用 uninstall() 必须完整移除全部 4 组钩子"
-  );
-  u2(); // 再次调用 uninstall 必须幂等无副作用
-  assert.deepEqual(
-    [START_GUARDS.length, RECOVER_HOOKS.length, TRASH_HOOKS.length, END_HOOKS.length],
-    baseLens
-  );
-});
-
-test("3. native-sandbox 热重载监听器异常隔离与 native-events dispose() 彻底释放", async () => {
+test("2. native-sandbox 热重载监听器异常隔离与 native-events dispose() 彻底释放", async () => {
   const tmpWs = fs.mkdtempSync(path.join(os.tmpdir(), "native-hotreload-"));
   const wsUiBlocks = path.join(tmpWs, "ui-blocks.js");
   fs.writeFileSync(wsUiBlocks, UI_BLOCKS_SRC, "utf8");
@@ -375,7 +309,7 @@ test("3. native-sandbox 热重载监听器异常隔离与 native-events dispose(
   }
 });
 
-test("4. agy-usage stateCapacityBlocked 保持熔断不自动解除，并返回明确原因与恢复引导", async () => {
+test("3. agy-usage stateCapacityBlocked 保持熔断不自动解除，并返回明确原因与恢复引导", async () => {
   const prev = isCapacityBlocked();
   setCapacityBlocked(true);
   try {
@@ -404,7 +338,7 @@ test("4. agy-usage stateCapacityBlocked 保持熔断不自动解除，并返回�
   }
 });
 
-test("5. 精确 toolId 匹配优先于短 id 子串匹配，且 agents.mjs 写盘失败真实输出限频诊断日志", () => {
+test("4. 精确 toolId 匹配优先于短 id 子串匹配，且 agents.mjs 写盘失败真实输出限频诊断日志", () => {
   const mod = loadUiBlocksSandbox(UI_BLOCKS_SRC, { hl: highlightCode });
   const agents = [
     { k: "spawn", id: "ag-alpha", tool: "toolu_exact_fail" },

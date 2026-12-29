@@ -123,7 +123,7 @@ final class GeneralSettingsHelper {
     }
 
     static int contrastInk(int bg) {
-        return ThemeTokens.contrastRatio(0xFFFFFFFF, bg) >= ThemeTokens.contrastRatio(0xFF141414, bg) ? 0xFFFFFFFF : 0xFF141414;
+        return AccentAdjuster.contrastInk(bg);
     }
 
     static void styleProfile(
@@ -250,12 +250,14 @@ final class GeneralSettingsHelper {
 
     static String skinDescription() {
         return NativeTheme.isCodex()
-            ? NativeTheme.t("默认拾色（Codnexture 莫奈取色），可切换原生、「求索」「逐月」")
-            : NativeTheme.t("默认拾色（AGY 莫奈取色），可切换原生、「求索」「逐月」");
+            ? NativeTheme.t("默认拾色（Codnexture 莫奈取色），可切换「求索」「逐月」「素笺」")
+            : NativeTheme.t("默认拾色（AGY 莫奈取色），可切换「求索」「逐月」「素笺」");
     }
 
     static String readFontDescription() {
-        return NativeTheme.isCodex() ? NativeTheme.t("Codex 回复正文的字体") : NativeTheme.t("Antigravity 回复正文的字体");
+        return NativeTheme.isCodex()
+            ? NativeTheme.t("Codex 回复正文；衬线类似宋体适合长文，无衬线类似黑体")
+            : NativeTheme.t("Antigravity 回复正文；衬线类似宋体适合长文，无衬线类似黑体");
     }
 
     static String deleteFontConfirmMessage(ThemePrefs tp, SettingsDeviceModels.UserFontItem item) {
@@ -278,8 +280,7 @@ final class GeneralSettingsHelper {
         List<FormControlsKit.SegmentedBar.Option> out = new ArrayList<>(ThemePalettes.WEB_SKINS.length);
         for (String key : ThemePalettes.WEB_SKINS) {
             SkinRules r = SkinRules.forSkin(key);
-            String lbl = r.isSoftTonal() ? "拾色" : (r.isPaper() ? "原生" : (r.isMinimal() ? "求索" : "逐月"));
-            out.add(new FormControlsKit.SegmentedBar.Option(key, NativeTheme.t(lbl)));
+            out.add(new FormControlsKit.SegmentedBar.Option(key, NativeTheme.t(r.displayNameKey())));
         }
         return out;
     }

@@ -276,3 +276,58 @@ test("routeCodex: codex 引擎下 DeviceCode start/poll/cancel 与 provider save
     bindEnginePorts(null);
   }
 });
+
+test("routeCodex: 活跃 Codex OAuth 轮次阻断登出(409)，非 OAuth/缺 provider 不误拦，活跃/变更中会话阻断原地恢复(409)", async () => {
+  bindEnginePorts(null);
+  bindEnginePorts(CODEX_ENGINE_PORTS);
+  const { RUNS, tryLockSessionMutating, unlockSessionMutating } = await import("../gw/runs.mjs");
+  const activeRun = {
+    id: "r-codex-busy-route",
+    sessionId: "sid-busy-recover",
+    provider: "codex-chatgpt",
+    idle: false,
+    ended: false,
+  };
+  RUNS.set(activeRun.id, activeRun);
+  try {
+    const logoutBusy = await callRoute("POST", "/api/codex/login/logout", {});
+    assert.equal(logoutBusy.status, 409, `活跃 OAuth 轮次必须阻断登出: ${JSON.stringify(logoutBusy)}`);
+    assert.equal(logoutBusy.body.ok, false);
+
+    const recoverBusy = await callRoute("POST", "/api/codex/session/recover", {
+      sessionId: "sid-busy-recover",
+      mode: "compact",
+    });
+    assert.equal(recoverBusy.status, 409, `活跃会话原地恢复必须返回 409: ${JSON.stringify(recoverBusy)}`);
+    assert.equal(recoverBusy.body.ok, false);
+  } finally {
+    RUNS.delete(activeRun.id);
+  }
+
+  // 非 OAuth（codex-openai）或缺 provider 字段的活跃轮次绝不得误判为 OAuth 活跃
+  const apiKeyRun = { id: "r-codex-apikey-only", sessionId: "sid-apikey", provider: "codex-openai", idle: false, ended: false };
+  const bareRun = { id: "r-codex-no-provider", sessionId: "sid-bare", idle: false, ended: false };
+  RUNS.set(apiKeyRun.id, apiKeyRun);
+  RUNS.set(bareRun.id, bareRun);
+  try {
+    const logoutOk = await callRoute("POST", "/api/codex/login/logout", {});
+    assert.equal(logoutOk.status, 200, `非 OAuth / 缺 provider 活跃轮次不得误拦登出: ${JSON.stringify(logoutOk)}`);
+  } finally {
+    RUNS.delete(apiKeyRun.id);
+    RUNS.delete(bareRun.id);
+  }
+
+  // SESSION_MUTATING 持锁期间，同会话原地恢复必须返 409
+  assert.equal(tryLockSessionMutating("sid-mutating-recover"), true);
+  try {
+    const recoverMut = await callRoute("POST", "/api/codex/session/recover", {
+      sessionId: "sid-mutating-recover",
+      mode: "auto",
+    });
+    assert.equal(recoverMut.status, 409, `变更中会话原地恢复必须返回 409: ${JSON.stringify(recoverMut)}`);
+    assert.equal(recoverMut.body.ok, false);
+  } finally {
+    unlockSessionMutating("sid-mutating-recover");
+    bindEnginePorts(null);
+  }
+});

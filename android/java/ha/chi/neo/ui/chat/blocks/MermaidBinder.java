@@ -21,6 +21,7 @@ import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.MermaidCanvasView;
 
 import java.util.List;
@@ -57,7 +58,7 @@ public final class MermaidBinder implements BlockBinder<CodeBlock, LinearLayout>
             this.canvasView = canvasView; this.fallbackHint = fallbackHint; this.fallbackCode = fallbackCode;
             this.resetCopy = () -> {
                 copyActive = false;
-                copyBtn.setText(NativeTheme.t("复制"));
+                copyBtn.setText(UiCopy.copy());
                 if (theme != null) copyBtn.setTextColor(theme.fgSub);
             };
         }
@@ -102,7 +103,7 @@ public final class MermaidBinder implements BlockBinder<CodeBlock, LinearLayout>
         titleView.setTypeface(theme.uiBoldTypeface != null ? theme.uiBoldTypeface : theme.uiTypeface);
         headerBar.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView copyBtn = makeHeaderPill(ctx, NativeTheme.t("复制"));
+        TextView copyBtn = makeHeaderPill(ctx, UiCopy.copy());
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, theme.dp(26));
         clp.rightMargin = theme.dp(6);
@@ -157,7 +158,7 @@ public final class MermaidBinder implements BlockBinder<CodeBlock, LinearLayout>
                 state.callbacks.onCopyText(state.block.code(), "mermaid");
                 state.ui.removeCallbacks(state.resetCopy);
                 state.copyActive = true;
-                copyBtn.setText(NativeTheme.t("已复制"));
+                copyBtn.setText(UiCopy.copied());
                 if (state.theme != null) {
                     copyBtn.setTextColor(MermaidCanvasView.resolveAccentColor(state.theme.tokens));
                 }
@@ -202,7 +203,7 @@ public final class MermaidBinder implements BlockBinder<CodeBlock, LinearLayout>
         if (s.copyActive) {
             s.ui.removeCallbacks(s.resetCopy);
             s.copyActive = false;
-            s.copyBtn.setText(NativeTheme.t("复制"));
+            s.copyBtn.setText(UiCopy.copy());
         }
 
         if (s.theme != theme) {
@@ -232,8 +233,7 @@ public final class MermaidBinder implements BlockBinder<CodeBlock, LinearLayout>
             s.titleView.setTypeface(theme.uiBoldTypeface != null ? theme.uiBoldTypeface : theme.uiTypeface);
             s.titleView.setTextColor(theme.fgSub);
 
-            int pillSurface = theme.dark ? theme.tokens.bg3
-                : (rules.isCrispMono() || rules.isMinimal() ? 0xFFFFFFFF : theme.bg);
+            int pillSurface = rules.elevatedCardBg(theme.tokens, theme.dark);
             s.copyBg.setColor(pillSurface);
             s.copyBg.setCornerRadius(theme.dpF(999f));
             s.copyBg.setStroke(strokeW, ThemeTokens.withAlpha(theme.fg, theme.dark ? 0x22 : 0x16));

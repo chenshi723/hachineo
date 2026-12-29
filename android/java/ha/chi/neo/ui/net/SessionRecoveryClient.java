@@ -2,6 +2,7 @@ package ha.chi.neo.ui.net;
 
 import android.content.Context;
 
+import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.MiniJson;
 
 import java.util.LinkedHashMap;
@@ -40,7 +41,7 @@ public final class SessionRecoveryClient {
 
     public static RecoveryResult recoverSession(Context ctx, String sessionId, String mode, String cwd) {
         if (sessionId == null || sessionId.isEmpty()) {
-            return new RecoveryResult(false, 400, false, "none", "", "", "", "", "", true, "invalid_session_id", "会话为空");
+            return new RecoveryResult(false, 400, false, "none", "", "", "", "", "", true, "invalid_session_id", DevBridgeClient.errEmptySession());
         }
         Map<String, Object> body = buildRecoverBody(sessionId, mode, cwd);
         DevBridgeClient.FetchResult res = DevBridgeClient.postJsonWithAutoRefresh(
@@ -52,7 +53,7 @@ public final class SessionRecoveryClient {
         if (rawBody == null || rawBody.isEmpty()) {
             return new RecoveryResult(false, statusCode, statusCode == 499, "none",
                 origSessionId == null ? "" : origSessionId, "", "", "", "", true,
-                "empty_response", fallbackErr == null || fallbackErr.isEmpty() ? "恢复请求失败" : fallbackErr);
+                "empty_response", fallbackErr == null || fallbackErr.isEmpty() ? NativeHostBridge.t("恢复请求失败") : fallbackErr);
         }
         try {
             Map<String, Object> m = MiniJson.asObj(MiniJson.parse(rawBody));
@@ -72,7 +73,7 @@ public final class SessionRecoveryClient {
         } catch (Exception e) {
             return new RecoveryResult(false, statusCode, false, "none",
                 origSessionId == null ? "" : origSessionId, "", "", "", "", true,
-                "parse_error", e.getMessage() == null ? "解析恢复结果失败" : e.getMessage());
+                "parse_error", e.getMessage() == null ? NativeHostBridge.t("解析恢复结果失败") : e.getMessage());
         }
     }
 }

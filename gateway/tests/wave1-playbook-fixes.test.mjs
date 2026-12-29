@@ -35,7 +35,7 @@ function runSub(home, code, extraEnv = {}) {
   return { rc: r.status, out: (r.stdout || "").trim(), err: r.stderr || "" };
 }
 
-test("平滑升级：任意旧自定义厂商 ID + 跟随项目/定时任务/无厂商旧会话全部迁净并保留 effort，错拼 ID 仍 409", () => {
+test("平滑升级：任意旧自定义厂商 ID + 跟随项目/无厂商旧会话全部迁净并保留 effort，错拼 ID 仍 409", () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "w1-mig-"));
   try {
     fs.mkdirSync(path.join(home, "ws"), { recursive: true });
@@ -53,12 +53,6 @@ test("平滑升级：任意旧自定义厂商 ID + 跟随项目/定时任务/无
       { id: "p-follow", name: "跟随项目", path: path.join(home, "ws"), provider: "", model: "claude-3-7-sonnet", effort: "", perm: "", created: 1 },
       { id: "p-custom", name: "自定义项目", path: path.join(home, "ws"), provider: "my-custom-proxy", model: "deepseek-chat", effort: "", perm: "", created: 2 },
     ]));
-    fs.writeFileSync(path.join(home, "ccapp-sched.json"), JSON.stringify({
-      tasks: [
-        { id: "t-follow", name: "跟随任务", on: false, provider: "", model: "deepseek-chat", effort: "" },
-        { id: "t-custom", name: "自定义任务", on: false, provider: "my-custom-proxy", model: "old-m", effort: "" },
-      ],
-    }));
     const sid = crypto.randomUUID();
     fs.writeFileSync(path.join(home, "ccapp-session-models.json"), JSON.stringify({
       [sid]: { model: "gpt-4o", effort: "high", provider: null, at: Date.now() },
@@ -69,7 +63,6 @@ test("平滑升级：任意旧自定义厂商 ID + 跟随项目/定时任务/无
       const S = await import(${JSON.stringify(path.join(GW, "settings-store.mjs"))});
       const PJ = await import(${JSON.stringify(path.join(GW, "projects.mjs"))});
       (await import(${JSON.stringify(path.join(GW, "engine-agy-adapter.mjs"))})).bindAgyEnginePorts();
-      const SC = await import(${JSON.stringify(path.join(GW, "sched.mjs"))});
       const SM = await import(${JSON.stringify(path.join(GW, "sessmodel.mjs"))});
       const RUN = await import(${JSON.stringify(path.join(GW, "run.mjs"))});
       const CAPS = await import(${JSON.stringify(path.join(GW, "caps.mjs"))});
@@ -79,9 +72,6 @@ test("平滑升级：任意旧自定义厂商 ID + 跟随项目/定时任务/无
 
       const pf = PJ.projectDefaults(PJ.projectById("p-follow"));
       const pc = PJ.projectDefaults(PJ.projectById("p-custom"));
-      SC.migrateHiddenTaskPins();
-      const tf = SC._schedForTest.DB.tasks.find((x) => x.id === "t-follow");
-      const tc = SC._schedForTest.DB.tasks.find((x) => x.id === "t-custom");
       const eff = SM.effectiveModel(${JSON.stringify(sid)});
       const lostCustom = RUN.lostProvider({ sessionId: ${JSON.stringify(sid)} }, ${JSON.stringify(sid)}, { provider: "my-custom-proxy" });
       const lostTypo = RUN.lostProvider({}, null, { provider: "zz-never-configured" });
@@ -104,7 +94,7 @@ test("平滑升级：任意旧自定义厂商 ID + 跟随项目/定时任务/无
         hasWorkIsland: "workIsland" in S.SETTINGS,
         hasOutputStyle: "outputStyle" in S.SETTINGS,
         hasLocalMode: "localMode" in S.SETTINGS,
-        pf, pc, tf, tc, eff, lostCustom, lostTypo,
+        pf, pc, eff, lostCustom, lostTypo,
         briefKeyMode: brief.keyMode,
         statusKeyMode: statusBody.keyMode,
       }));
@@ -119,8 +109,6 @@ test("平滑升级：任意旧自定义厂商 ID + 跟随项目/定时任务/无
     assert.equal(out.pf.model, undefined, "跟随项目在全局迁移后应清空旧模型名");
     assert.equal(out.pc.provider, "antigravity");
     assert.equal(out.pc.model, undefined);
-    assert.equal(out.tf.model, "", "跟随定时任务应清空旧模型名");
-    assert.equal(out.tc.provider, "antigravity");
     assert.equal(out.eff.model, "", "无厂商旧会话应清空旧模型名");
     assert.equal(out.eff.effort, "high", "原有 effort 应保留");
     assert.equal(out.lostCustom, "", "历史上配置过 my-custom-proxy 的条目平滑迁移，不得 409");
@@ -201,43 +189,6 @@ test("tasksCheck & tasksOf：路径遍历防护、deleted/坏 JSON 过滤、变�
     assert.equal(evs[0].tasks.length, 1);
     assert.equal(evs[0].tasks[0].subject, "kept");
     assert.equal(evs[1].tasks, null);
-  } finally {
-    fs.rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test("sched PATCH 支持部分 freq 更新，合并无效范围回 400（不抛 500）", () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "w1-sched-"));
-  try {
-    fs.mkdirSync(path.join(home, "ws"), { recursive: true });
-    fs.writeFileSync(path.join(home, "ccapp-sched.json"), JSON.stringify({
-      tasks: [
-        { id: "c1", name: "c1", prompt: "go", on: false, freq: { kind: "cron", cron: "30 8 * * 1-5" }, session: "new", perm: "ro" },
-        { id: "e1", name: "e1", prompt: "go", on: false, freq: { kind: "every", from: "08:00", to: "18:00", hours: 2 }, session: "new", perm: "ro" },
-      ],
-    }));
-    const r = runSub(home, `
-      const http = (await import("node:http")).default;
-      const { NEXT } = await import(${JSON.stringify(path.join(GW, "http.mjs"))});
-      const { routeSched } = await import(${JSON.stringify(path.join(GW, "sched.mjs"))});
-      (await import(${JSON.stringify(path.join(GW, "engine-agy-adapter.mjs"))})).bindAgyEnginePorts();
-      const srv = http.createServer(async (req, res) => {
-        const u = new URL(req.url, "http://x");
-        if ((await routeSched(req, res, u, u.pathname)) !== NEXT) return;
-        res.writeHead(404).end();
-      });
-      await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
-      const base = "http://127.0.0.1:" + srv.address().port;
-      const rCron = await fetch(base + "/api/sched/c1", { method: "PATCH", body: JSON.stringify({ freq: { kind: "cron" }, name: "c1b" }) });
-      const rEvery = await fetch(base + "/api/sched/e1", { method: "PATCH", body: JSON.stringify({ freq: { kind: "every", from: "20:00" } }) });
-      srv.close();
-      console.log(JSON.stringify({ sCron: rCron.status, bCron: await rCron.json(), sEvery: rEvery.status }));
-    `);
-    assert.equal(r.rc, 0, r.err);
-    const out = JSON.parse(r.out.split("\n").pop());
-    assert.equal(out.sCron, 200);
-    assert.equal(out.bCron.task.freq.cron, "30 8 * * 1-5");
-    assert.equal(out.sEvery, 400, "合并后时段非法应返回 400 而非未捕获 500");
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

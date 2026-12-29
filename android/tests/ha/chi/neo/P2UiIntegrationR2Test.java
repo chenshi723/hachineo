@@ -846,7 +846,7 @@ public final class P2UiIntegrationR2Test {
 
         for (String iconName : new String[] {
             "ic_arrow_down", "ic_share", "ic_resend",
-            "ic_term", "ic_palette", "ic_settings", "ic_swap", "ic_logout", "ic_bolt", "ic_bolt_solid"
+            "ic_term", "ic_settings", "ic_swap", "ic_logout", "ic_bolt", "ic_bolt_solid"
         }) {
             String iconXml = readRepoFile("android/res/drawable/" + iconName + ".xml");
             check(iconXml.contains("<vector") && iconXml.contains("<path"),
@@ -854,6 +854,8 @@ public final class P2UiIntegrationR2Test {
             int id = NativeHostBridge.drawableId(null, iconName);
             check(id != 0, "NativeHostBridge.drawableId maps " + iconName + " to non-zero R.drawable");
         }
+        check(NativeHostBridge.drawableId(null, "ic_palette") == 0,
+            "retired topbar ic_palette is no longer mapped by NativeHostBridge.drawableId");
         java.io.File drawDir = new java.io.File(System.getProperty("repo.root", "."), "android/res/drawable");
         java.io.File[] drawXmls = drawDir.listFiles((d, n) -> n.startsWith("ic_") && n.endsWith(".xml"));
         check(drawXmls != null && drawXmls.length >= 65, "res/drawable has all ic_*.xml vector icons");

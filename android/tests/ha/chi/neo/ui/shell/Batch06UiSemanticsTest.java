@@ -49,6 +49,8 @@ public final class Batch06UiSemanticsTest {
         testR111AnimationVsBusinessStateContracts();
         testElicitationQuestionSchemaAndPerm422Handling();
         testTailLiveReconciliationScrollAnchor();
+        testArea3TopbarManualToggleContract();
+        testUiPrefsRemoteSyncGenerationGuard();
         System.out.println("PASS Batch06UiSemanticsTest (" + checks + " assertions)");
     }
 
@@ -535,6 +537,71 @@ public final class Batch06UiSemanticsTest {
             "tailLiveReplaced allows stickToBottom recovery even after liveStreaming turns false");
         check(!NativeChatLayoutHelper.shouldFollowTailOnListCommit(false, false, false),
             "non-streaming non-replaced commit stays false");
+    }
+
+    private static void testArea3TopbarManualToggleContract() {
+        check(!ChatTopbarMenu.shouldStartExpanded(),
+            "Area 3: topbar menu defaults to collapsed (⋯) on app start and new session");
+        check(!ChatTopbarMenu.shouldAutoCollapseOnInteraction(),
+            "Area 3: expanded topbar stays open on outside taps / tool clicks until user manually collapses or switches session");
+    }
+
+    private static final class FakePrefsContext extends android.content.ContextWrapper {
+        android.content.SharedPreferences prefs;
+        FakePrefsContext() { super(null); }
+        @Override public android.content.Context getApplicationContext() { return this; }
+        @Override public android.content.SharedPreferences getSharedPreferences(String name, int mode) { return prefs; }
+    }
+
+    private static void testUiPrefsRemoteSyncGenerationGuard() {
+        Map<String, String> backing = new java.util.LinkedHashMap<>();
+        android.content.SharedPreferences.Editor ed = (android.content.SharedPreferences.Editor) java.lang.reflect.Proxy.newProxyInstance(
+            Batch06UiSemanticsTest.class.getClassLoader(),
+            new Class<?>[] { android.content.SharedPreferences.Editor.class },
+            (p, m, a) -> {
+                switch (m.getName()) {
+                    case "putString" -> { backing.put((String) a[0], (String) a[1]); return p; }
+                    case "remove" -> { backing.remove(a[0]); return p; }
+                    case "commit" -> { return true; }
+                    case "apply" -> { return null; }
+                    default -> { return p; }
+                }
+            });
+        android.content.SharedPreferences sp = (android.content.SharedPreferences) java.lang.reflect.Proxy.newProxyInstance(
+            Batch06UiSemanticsTest.class.getClassLoader(),
+            new Class<?>[] { android.content.SharedPreferences.class },
+            (p, m, a) -> switch (m.getName()) {
+                case "getString" -> backing.getOrDefault(a[0], (String) a[1]);
+                case "edit" -> ed;
+                case "getAll" -> backing;
+                default -> null;
+            });
+        FakePrefsContext fakeCtx;
+        try {
+            var uf = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+            uf.setAccessible(true);
+            Object unsafe = uf.get(null);
+            fakeCtx = (FakePrefsContext) unsafe.getClass().getMethod("allocateInstance", Class.class).invoke(unsafe, FakePrefsContext.class);
+            fakeCtx.prefs = sp;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("allocate FakePrefsContext failed", e);
+        }
+
+        long gen0 = ha.chi.neo.ui.theme.UiPrefsStore.uiEditGeneration();
+        boolean appliedSame = ha.chi.neo.ui.theme.UiPrefsStore.applyRemoteUiJsonIfUnchanged(
+            fakeCtx, "{\"theme\":\"midnight\"}", gen0);
+        check(appliedSame && "{\"theme\":\"midnight\"}".equals(backing.get("cc.ui")),
+            "UiPrefsStore applies remote cc.ui when local generation is unchanged");
+
+        long genBeforeFetch = ha.chi.neo.ui.theme.UiPrefsStore.uiEditGeneration();
+        ha.chi.neo.ui.theme.UiPrefsStore.putString(fakeCtx, "cc.ui", "{\"theme\":\"paper\"}");
+        long genAfterLocal = ha.chi.neo.ui.theme.UiPrefsStore.uiEditGeneration();
+        check(genAfterLocal > genBeforeFetch, "local cc.ui edit increments uiEditGeneration");
+
+        boolean appliedStale = ha.chi.neo.ui.theme.UiPrefsStore.applyRemoteUiJsonIfUnchanged(
+            fakeCtx, "{\"theme\":\"midnight\"}", genBeforeFetch);
+        check(!appliedStale && "{\"theme\":\"paper\"}".equals(backing.get("cc.ui")),
+            "UiPrefsStore rejects stale remote cc.ui after local edit bumped generation");
     }
 
     private static void setField(Object target, String name, Object val) throws ReflectiveOperationException {

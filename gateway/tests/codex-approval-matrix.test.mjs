@@ -96,7 +96,7 @@ function makeMatrixHarness({
   const state = evState || createCodexEventState({ threadId: "thr_matrix", workspace: WS_DIR });
   let curMode = mode;
   const runObj = { id: "run_matrix", sessionId: "sess_matrix", permMode: mode, aborted: false, ended: false, ...run };
-  const effectiveAskBehavior = (runObj.unattended || runObj.sched) && askBehavior === "allow" ? null : askBehavior;
+  const effectiveAskBehavior = runObj.unattended && askBehavior === "allow" ? null : askBehavior;
 
   let askFn = null;
   if (effectiveAskBehavior !== null) {

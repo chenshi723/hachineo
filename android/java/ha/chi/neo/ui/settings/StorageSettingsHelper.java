@@ -18,6 +18,7 @@ import ha.chi.neo.NativeHostBridge;
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.theme.NativeFontLoader;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
@@ -203,7 +204,7 @@ final class StorageSettingsHelper {
         return ac != null && ac.enabled() ? ac.every() : "off";
     }
 
-    static String errMsg(String s) { return s == null || s.isEmpty() ? NativeTheme.t("失败") : s; }
+    static String errMsg(String s) { return s == null || s.isEmpty() ? UiCopy.failed() : s; }
 
     static SettingsOpsModels.StorageReport withAutoClean(
             SettingsOpsModels.StorageReport r, SettingsOpsModels.AutoCleanConfig ac) {

@@ -25,12 +25,6 @@ import {
   validateSignedFeedPayload,
 } from "../../scripts/check-mirrors.mjs";
 import {
-  mergeChangelogLanguage,
-  parseChangelogArgs,
-  resolveChangelogConfig,
-  splitReleaseBody,
-} from "../../scripts/changelog.mjs";
-import {
   DEFAULT_CERT_PREFIX_BY_ENGINE,
   SHARED_CONTRACT_SUITES,
   checkApkIsolation,
@@ -408,7 +402,7 @@ test("verify-apk-no-devbridge: 放行洁净 Codnexture APK，拒绝 Manifest 或
 });
 
 // ── 4. ship.mjs（实跑 --engine=codex 开源无锁构建/续跑保护/dry-run + 双仓契约）──
-test("ship.mjs: Codnexture 开源构建无需 BetaGate，续跑守护 codnexture 双包，接线双仓与 PBT/feed/changelog", () => {
+test("ship.mjs: Codnexture 开源构建无需 BetaGate，续跑守护 codnexture 双包，接线双仓与 PBT/feed", () => {
   // 4a. 非法引擎立即 exit 2
   const badEngine = spawnSync(process.execPath, [path.join(ROOT, "scripts/ship.mjs"), "0.3.5", "--engine=invalid"], {
     cwd: ROOT,
@@ -445,7 +439,7 @@ test("ship.mjs: Codnexture 开源构建无需 BetaGate，续跑守护 codnexture
     const stateDir = path.join(home, ".work/ship", `${ver}-codex`);
     fs.mkdirSync(stateDir, { recursive: true });
     const at = new Date().toISOString();
-    const done = { preflight: at, bump: at, changelog: at, commit: at, build: at, verify: at };
+    const done = { preflight: at, bump: at, commit: at, build: at, verify: at };
     const stateFile = path.join(stateDir, "state.json");
     const writeState = () => fs.writeFileSync(stateFile, JSON.stringify({
       ver,
@@ -500,7 +494,7 @@ test("ship.mjs: Codnexture 开源构建无需 BetaGate，续跑守护 codnexture
     assert.match(r3.stdout + r3.stderr, /▸ push/);
   });
 
-  // 4c. 源码不变量：显式组件名、双仓 REPO、零 BetaGate、feed/PBT/changelog 接线、零 Claude Code trailer
+  // 4c. 源码不变量：显式组件名、双仓 REPO、零 BetaGate、feed/PBT 接线、零 Claude Code trailer
   const shipSrc = readRepo("scripts/ship.mjs");
   assert.match(shipSrc, /am start -n \$\{PKG\}\/ha\.chi\.neo\.MainActivity >\/dev\/null 2>&1/);
   assert.doesNotMatch(shipSrc, /\/\.MainActivity/, "ship.mjs 严禁使用相对组件名简写 /.MainActivity");
@@ -511,7 +505,6 @@ test("ship.mjs: Codnexture 开源构建无需 BetaGate，续跑守护 codnexture
   assert.doesNotMatch(shipSrc, /BETA_GATE/, "开源版 ship.mjs 严禁残留 BETA_GATE");
   assert.match(shipSrc, /releases-feed\.mjs".*"--publish-public",\s*"--repo",\s*REPO,\s*"--out-dir",\s*path\.join\(W,\s*"feed"\)/);
   assert.match(shipSrc, /verify\/pbt\/run\.sh"\),\s*"--strict"/);
-  assert.match(shipSrc, /scripts\/changelog\.mjs"\),\s*"--engine",\s*ENGINE/);
   assert.doesNotMatch(shipSrc, /Co-Authored-By:\s*Claude Code/, "ship.mjs 严禁残留旧 Co-Authored-By: Claude Code trailer");
 });
 
@@ -532,8 +525,6 @@ test("release.sh: POSIX 语法通过，拒绝非法 ENGINE，双仓 REPO 按引�
   assert.match(src, /ENGINE=\$\{ENGINE:-agy\}/);
   assert.match(src, /APK_NAME="codnexture\.apk"/);
   assert.match(src, /APK36_NAME="codnexture-36\.apk"/);
-  assert.match(src, /WN_DIR="whatsnew-codex"/);
-  assert.match(src, /CL_DIR="changelog-codex"/);
   assert.match(src, /APP_LABEL="Codnexture"/);
   assert.match(src, /DEFAULT_REPO="chenshi723\/hachineo"/);
   assert.match(src, /DEFAULT_REPO="chenshi723\/codnexture"/);
@@ -564,87 +555,6 @@ test("release.sh: POSIX 语法通过，拒绝非法 ENGINE，双仓 REPO 按引�
   assert.equal(evalRepo({ APP_ENGINE: "codex" }), "codex|chenshi723/codnexture|chenshi723/hachineo");
   assert.equal(evalRepo({ ENGINE: "codex" }), "codex|chenshi723/codnexture|chenshi723/hachineo");
   assert.equal(evalRepo({ APP_ENGINE: "codex", REPO: "custom/codex-mirror" }), "codex|custom/codex-mirror|chenshi723/hachineo");
-});
-
-// ── 5b. changelog.mjs（--engine agy|codex 路由与清除 pre: 1 契约）──
-test("changelog.mjs: 支持 --engine agy|codex，Codnexture 拉取 chenshi723/codnexture 并清除已发布版本 pre: 1", () => {
-  const agyCfg = parseChangelogArgs(["--engine", "agy"], {}, ROOT);
-  assert.equal(agyCfg.engine, "agy");
-  assert.equal(agyCfg.repo, "chenshi723/hachineo");
-  assert.equal(agyCfg.whatsnewDir, path.join(ROOT, "android/assets/whatsnew"));
-  assert.equal(agyCfg.outDir, path.join(ROOT, "gateway/web/changelog"));
-
-  const codexCfg = parseChangelogArgs(["--engine=codex"], {}, ROOT);
-  assert.equal(codexCfg.engine, "codex");
-  assert.equal(codexCfg.repo, "chenshi723/codnexture");
-  assert.equal(codexCfg.whatsnewDir, path.join(ROOT, "android/assets/whatsnew-codex"));
-  assert.equal(codexCfg.outDir, path.join(ROOT, "gateway/web/changelog-codex"));
-
-  assert.throws(() => resolveChangelogConfig("bogus"), /非法 --engine/);
-  const badCli = spawnSync(process.execPath, [path.join(ROOT, "scripts/changelog.mjs"), "--engine=bogus"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(badCli.status, 2);
-  assert.match(badCli.stderr, /非法 --engine/);
-
-  // 合并逻辑：已发布版本（从 chenshi723/codnexture 拉回）清除旧 pre: 1，新版 whatsnew 补在最前
-  withTempDir("changelog-merge-", (dir) => {
-    fs.writeFileSync(path.join(dir, "v0.3.7.zh.md"), "旧版说明\n");
-    fs.writeFileSync(path.join(dir, "v0.3.8.zh.md"), "新版说明\n");
-    const { all, freshCount } = mergeChangelogLanguage({
-      existingEntries: [
-        { v: "0.3.7", date: "2026-12-21", pre: 1, md: "草稿" },
-        { v: "0.3.5", date: "2026-12-20", md: "正式 0.3.5" },
-      ],
-      releasedEntries: [
-        { v: "0.3.7", date: "2026-12-21", md: "正式 0.3.7" },
-      ],
-      whatsnewDir: dir,
-      lang: "zh",
-      today: "2026-12-22",
-    });
-    assert.equal(freshCount, 1);
-    assert.deepEqual(all.map((x) => [x.v, x.pre || 0]), [
-      ["0.3.8", 1],
-      ["0.3.7", 0],
-      ["0.3.5", 0],
-    ]);
-    assert.equal(all[1].md, "正式 0.3.7");
-    assert.equal("pre" in all[1], false);
-  });
-
-  // Codnexture 端剥离「校验 / Verification」小节，避免跨仓工具包链接泄露 HachiNeo 品牌名进 changelog-codex
-  const sampleRelease = [
-    "**简体中文** · [English](#english)",
-    "",
-    "Codnexture 正式更新说明",
-    "",
-    "### 安装",
-    "下载 codnexture.apk",
-    "",
-    "### 校验",
-    "- 配套开发工具包：[devkit-2026.12.14](https://github.com/chenshi723/hachineo/releases/tag/devkit-2026.12.14)",
-    "",
-    "---",
-    "",
-    "## English",
-    "",
-    "Codnexture release notes",
-    "",
-    "### Install",
-    "Download codnexture.apk",
-    "",
-    "### Verification",
-    "- Matching toolchain: [devkit-2026.12.14](https://github.com/chenshi723/hachineo/releases/tag/devkit-2026.12.14)",
-  ].join("\n");
-  const splitCodex = splitReleaseBody(sampleRelease, { engine: "codex" });
-  assert.equal(splitCodex.zh, "Codnexture 正式更新说明");
-  assert.equal(splitCodex.en, "Codnexture release notes");
-  assert.doesNotMatch(splitCodex.zh + splitCodex.en, /hachineo/i);
-  const splitAgy = splitReleaseBody(sampleRelease, { engine: "agy" });
-  assert.match(splitAgy.zh, /### 校验/);
-  assert.match(splitAgy.en, /### Verification/);
 });
 
 // ── 6. check-mirrors.mjs（双仓 latest APK + 双仓签名静态清单 + Codex 16KB manifest 探活）──
@@ -899,7 +809,7 @@ test("ship.mjs: S.feed() 必须将 releases-feed.mjs --out-dir 指向工作目�
     const ver = "9.9.8";
     const at = new Date().toISOString();
     const doneUpToCheck = {
-      preflight: at, bump: at, changelog: at, commit: at, build: at, verify: at, push: at, release: at, check: at,
+      preflight: at, bump: at, commit: at, build: at, verify: at, push: at, release: at, check: at,
     };
 
     const cases = [
@@ -961,18 +871,8 @@ test("ship.mjs: S.feed() 必须将 releases-feed.mjs --out-dir 指向工作目�
 });
 
 // ── 6d. APP_ENGINE=codex（ENGINE 未设）跨脚本一致回落（R2 P1-05）──
-test("APP_ENGINE 回落契约: ENGINE 未设时 ship.mjs / changelog.mjs / build.sh 均一致尊重 APP_ENGINE=codex", () => {
-  // 1) changelog.mjs
-  const clCodex = parseChangelogArgs([], { APP_ENGINE: "codex" }, ROOT);
-  assert.equal(clCodex.engine, "codex");
-  assert.equal(clCodex.repo, "chenshi723/codnexture");
-  assert.equal(clCodex.whatsnewDir, path.join(ROOT, "android/assets/whatsnew-codex"));
-  assert.equal(clCodex.outDir, path.join(ROOT, "gateway/web/changelog-codex"));
-  assert.equal(parseChangelogArgs([], { ENGINE: "agy", APP_ENGINE: "codex" }, ROOT).engine, "agy");
-  assert.equal(parseChangelogArgs(["--engine=agy"], { APP_ENGINE: "codex" }, ROOT).engine, "agy");
-  assert.throws(() => parseChangelogArgs([], { APP_ENGINE: "bogus" }, ROOT), /非法 --engine/);
-
-  // 2) ship.mjs（未传 --engine 且未设 ENGINE 时，APP_ENGINE=codex 必须走 codex 工作目录与 chenshi723/codnexture，绝不回落 agy）
+test("APP_ENGINE 回落契约: ENGINE 未设时 ship.mjs / build.sh 均一致尊重 APP_ENGINE=codex", () => {
+  // 1) ship.mjs（未传 --engine 且未设 ENGINE 时，APP_ENGINE=codex 必须走 codex 工作目录与 chenshi723/codnexture，绝不回落 agy）
   withTempDir("ship-app-engine-", (tmp) => {
     const root = path.join(tmp, "repo");
     const home = path.join(tmp, "home");
@@ -999,7 +899,7 @@ test("APP_ENGINE 回落契约: ENGINE 未设时 ship.mjs / changelog.mjs / build
     fs.writeFileSync(path.join(stateDir, "state.json"), JSON.stringify({
       ver: "9.9.9",
       engine: "codex",
-      done: { preflight: at, bump: at, changelog: at, commit: at, build: at, verify: at },
+      done: { preflight: at, bump: at, commit: at, build: at, verify: at },
       head: git("rev-parse", "HEAD"),
       sha: sha256Hex(fs.readFileSync(p28)),
       size: fs.statSync(p28).size,

@@ -75,28 +75,22 @@ public final class SettingsModelsWave4Test {
     // ── 1. SettingsGeneralModels ──────────────────────────────────────────
 
     private static void testGeneralLanguagesAndStaticOptions() {
-        check(SettingsGeneralModels.LANGUAGES.size() == 10, "LANGUAGES has exactly 10 entries");
-        List<String> expectedCodes = List.of("zh", "zh-Hant", "en", "fr", "es", "ru", "ar", "ja", "ko", "id");
-        List<String> expectedNames = List.of(
-            "简体中文", "繁體中文", "English", "Français", "Español",
-            "Русский", "العربية", "日本語", "한국어", "Bahasa Indonesia"
-        );
-        int rtlCount = 0;
+        check(SettingsGeneralModels.LANGUAGES.size() == 2, "LANGUAGES has exactly 2 entries (zh + en)");
+        List<String> expectedCodes = List.of("zh", "en");
+        List<String> expectedNames = List.of("简体中文", "English");
         for (int i = 0; i < expectedCodes.size(); i++) {
             SettingsGeneralModels.LangOption lo = SettingsGeneralModels.LANGUAGES.get(i);
             check(expectedCodes.get(i).equals(lo.code()), "language code at " + i + ": " + expectedCodes.get(i));
             check(expectedNames.get(i).equals(lo.nativeName()), "native name at " + i + ": " + expectedNames.get(i));
-            boolean expectRtl = "ar".equals(lo.code());
-            check(lo.rtl() == expectRtl, "rtl flag for " + lo.code());
-            if (lo.rtl()) rtlCount++;
+            check(!lo.rtl(), "zh/en are LTR");
         }
-        check(rtlCount == 1, "only ar is RTL among 10 languages");
 
-        SettingsGeneralModels.LangOption ar = SettingsGeneralModels.findLanguage("ar");
-        check(ar != null && ar.rtl() && "العربية".equals(ar.nativeName()), "findLanguage(ar) returns RTL Arabic");
-        check(SettingsGeneralModels.findLanguage("zh-Hant") != null && !SettingsGeneralModels.findLanguage("zh-Hant").rtl(),
-            "findLanguage(zh-Hant) returns LTR Traditional Chinese");
+        SettingsGeneralModels.LangOption en = SettingsGeneralModels.findLanguage("en");
+        check(en != null && !en.rtl() && "English".equals(en.nativeName()), "findLanguage(en) returns English");
+        check(SettingsGeneralModels.findLanguage("zh") != null && !SettingsGeneralModels.findLanguage("zh").rtl(),
+            "findLanguage(zh) returns Simplified Chinese");
         check(SettingsGeneralModels.findLanguage("de") == null
+            && SettingsGeneralModels.findLanguage("ja") == null
             && SettingsGeneralModels.findLanguage("") == null
             && SettingsGeneralModels.findLanguage(null) == null,
             "findLanguage returns null for unsupported/empty/null");
@@ -105,8 +99,9 @@ public final class SettingsModelsWave4Test {
         check("auto".equals(SettingsGeneralModels.normalizeLangPref("")), "normalizeLangPref(empty) -> auto");
         check("auto".equals(SettingsGeneralModels.normalizeLangPref("auto")), "normalizeLangPref(auto) -> auto");
         check("auto".equals(SettingsGeneralModels.normalizeLangPref("de")), "normalizeLangPref(unknown) -> auto");
-        check("ar".equals(SettingsGeneralModels.normalizeLangPref("ar")), "normalizeLangPref(ar) preserved");
-        check("zh-Hant".equals(SettingsGeneralModels.normalizeLangPref("zh-Hant")), "normalizeLangPref(zh-Hant) preserved");
+        check("auto".equals(SettingsGeneralModels.normalizeLangPref("ja")), "normalizeLangPref(removed lang) -> auto");
+        check("en".equals(SettingsGeneralModels.normalizeLangPref("en")), "normalizeLangPref(en) preserved");
+        check("zh".equals(SettingsGeneralModels.normalizeLangPref("zh")), "normalizeLangPref(zh) preserved");
 
         check(SettingsGeneralModels.UI_FONT_OPTIONS.size() == 2
             && SettingsGeneralModels.READ_FONT_OPTIONS.size() == 2
@@ -116,9 +111,7 @@ public final class SettingsModelsWave4Test {
             && SettingsGeneralModels.ENTER_KEY_OPTIONS.size() == 2,
             "static general choice option list sizes");
         check(SettingsGeneralModels.MAX_PROFILE_NAME_CHARS == 24
-            && SettingsGeneralModels.MAX_AVATAR_DATA_URL_CHARS == 65536
-            && SettingsGeneralModels.FONT_MAX_COUNT == 10
-            && SettingsGeneralModels.FONT_MAX_BYTES == 40L * 1024L * 1024L,
+            && SettingsGeneralModels.MAX_AVATAR_DATA_URL_CHARS == 65536,
             "general model boundary constants");
     }
 
@@ -214,35 +207,36 @@ public final class SettingsModelsWave4Test {
         check("fold".equals(SettingsGeneralModels.TopbarConfig.normalizeState("bogus")), "normalizeState(unknown -> fold)");
         check("fold".equals(SettingsGeneralModels.TopbarConfig.normalizeState(null)), "normalizeState(null -> fold)");
 
-        // Constructor sanitization: filters unknown, deduplicates, completes missing, off beats pin
+        // Constructor sanitization: filters unknown (including retired palette), deduplicates, completes missing, off beats pin
         SettingsGeneralModels.TopbarConfig sanitized = new SettingsGeneralModels.TopbarConfig(
-            List.of("new", "bogus", "new", "files"),
-            List.of("files", "term", "ghost"),
-            List.of("term", "ghost")
+            List.of("new", "palette", "bogus", "new", "files"),
+            List.of("files", "term", "palette", "ghost"),
+            List.of("term", "palette", "ghost")
         );
-        check(List.of("new", "files", "term", "web", "palette").equals(sanitized.order()),
-            "TopbarConfig order filters unknown, deduplicates, appends missing");
+        check(List.of("new", "files", "term", "web").equals(sanitized.order()),
+            "TopbarConfig order filters unknown/retired palette, deduplicates, appends missing");
         check(List.of("files").equals(sanitized.pin()) && List.of("term").equals(sanitized.off()),
             "TopbarConfig off takes precedence over pin");
-        check(List.of("files", "new", "web", "palette", "term").equals(sanitized.groupedOrder()),
+        check(List.of("files", "new", "web", "term").equals(sanitized.groupedOrder()),
             "groupedOrder groups into pin + fold + off preserving relative order");
 
         // Group transitions: pin appends to pin; hide/off prepends to off; menu/fold prepends to fold
         SettingsGeneralModels.TopbarConfig c1 = def.setState("web", "pin").setState("files", "pin");
         check(List.of("web", "files").equals(c1.groupItems("pin")), "pin appends to pin group");
-        check(List.of("term", "palette", "new").equals(c1.groupItems("menu")), "groupItems(menu) matches fold group");
+        check(List.of("term", "new").equals(c1.groupItems("menu")), "groupItems(menu) matches fold group");
 
-        SettingsGeneralModels.TopbarConfig c2 = c1.setState("new", "hide").setState("palette", "off");
-        check(List.of("palette", "new").equals(c2.groupItems("off")), "off/hide prepends to off group");
-        check("off".equals(c2.stateOf("new")) && "off".equals(c2.stateOf("palette")), "stateOf off items");
+        SettingsGeneralModels.TopbarConfig c2 = c1.setState("new", "hide").setState("term", "off");
+        check(List.of("term", "new").equals(c2.groupItems("off")), "off/hide prepends to off group");
+        check("off".equals(c2.stateOf("new")) && "off".equals(c2.stateOf("term")), "stateOf off items");
 
         SettingsGeneralModels.TopbarConfig c3 = c2.setState("new", "menu");
-        check(List.of("new", "term").equals(c3.groupItems("fold")), "menu/fold prepends to fold group");
-        check(List.of("web", "files", "new", "term", "palette").equals(c3.order()),
+        check(List.of("new").equals(c3.groupItems("fold")), "menu/fold prepends to fold group");
+        check(List.of("web", "files", "new", "term").equals(c3.order()),
             "setState rebuilds order as [pin..., fold..., off...]");
 
-        // No-ops on unknown id / same state
+        // No-ops on unknown/retired id / same state
         check(c3 == c3.setState("unknown", "pin"), "setState ignores unknown id");
+        check(c3 == c3.setState("palette", "pin"), "setState ignores retired palette id");
         check(c3 == c3.setState(null, "pin"), "setState ignores null id");
         check(c3 == c3.setState("web", "pin"), "setState no-op when state unchanged");
 
@@ -254,8 +248,8 @@ public final class SettingsModelsWave4Test {
 
         SettingsGeneralModels.TopbarConfig c5 = c4.moveWithinGroup("web", -1);
         check(List.of("web", "files").equals(c5.groupItems("pin")), "moveWithinGroup(-1) moves up");
-        SettingsGeneralModels.TopbarConfig c6 = c5.moveWithinGroup("new", +1);
-        check(List.of("term", "new").equals(c6.groupItems("fold")), "moveWithinGroup(+1) moves down");
+        SettingsGeneralModels.TopbarConfig c6 = c5.setState("term", "fold").moveWithinGroup("term", +1);
+        check(List.of("new", "term").equals(c6.groupItems("fold")), "moveWithinGroup(+1) moves down");
         check(c6 == c6.moveWithinGroup("web", -1) && c6 == c6.moveWithinGroup("web", 0)
             && c6 == c6.moveWithinGroup("nope", 1),
             "moveWithinGroup boundary/zero/unknown no-ops");
@@ -297,42 +291,6 @@ public final class SettingsModelsWave4Test {
         check(List.of("copy").equals(filtered.hiddenUser()) && List.of("mark").equals(filtered.hiddenBot()),
             "MsgActsConfig.parse filters invalid actions and deduplicates");
         check(defActs.equals(SettingsGeneralModels.MsgActsConfig.parse(null)), "MsgActsConfig.parse(null) -> DEFAULT");
-
-        // UserFontItem & parseFontsList
-        check(SettingsGeneralModels.UserFontItem.isValidId("0123456789ab"), "valid 12-hex font id");
-        check(!SettingsGeneralModels.UserFontItem.isValidId("0123456789AB"), "uppercase rejected by UserFontItem.isValidId");
-        check(!SettingsGeneralModels.UserFontItem.isValidId("0123456789a")
-            && !SettingsGeneralModels.UserFontItem.isValidId("0123456789abc")
-            && !SettingsGeneralModels.UserFontItem.isValidId("0123456789ag")
-            && !SettingsGeneralModels.UserFontItem.isValidId(null),
-            "invalid font ids rejected");
-
-        String fontsJson = "{"
-            + "\"items\":["
-            + "  {\"id\":\"AABBCCDDEEFF\",\"name\":\"LXGW WenKai\",\"family\":\"CCU Custom\",\"size\":512000,\"fmt\":\"WOFF2\"},"
-            + "  {\"id\":\"0123456789ab\",\"file\":\"mono.otf\",\"size\":-50,\"ext\":\"badext\"},"
-            + "  {\"id\":\"short\",\"name\":\"SkipMe\"}"
-            + "]}";
-        SettingsGeneralModels.FontsList fl = SettingsGeneralModels.parseFontsList(fontsJson);
-        check(fl.error().isEmpty() && fl.items().size() == 2, "parseFontsList keeps 2 valid items, skips invalid id");
-        SettingsGeneralModels.UserFontItem f0 = fl.items().get(0);
-        check("aabbccddeeff".equals(f0.id()) && "u:aabbccddeeff".equals(f0.prefValue())
-            && "LXGW WenKai".equals(f0.name()) && "CCU Custom".equals(f0.family())
-            && f0.sizeBytes() == 512000L && "woff2".equals(f0.ext()),
-            "parseFontsList lowercases id/ext and parses fields");
-        SettingsGeneralModels.UserFontItem f1 = fl.items().get(1);
-        check("mono.otf".equals(f1.name()) && "CCU 0123456789ab".equals(f1.family())
-            && f1.sizeBytes() == 0L && "ttf".equals(f1.ext()),
-            "parseFontsList fallback name/family/size/ext");
-        check(f0.equals(fl.findByPref("u:aabbccddeeff"))
-            && fl.findByPref("aabbccddeeff") == null
-            && fl.findByPref("u:missing") == null
-            && fl.findByPref(null) == null,
-            "FontsList.findByPref");
-        check(SettingsGeneralModels.FontsList.EMPTY.equals(SettingsGeneralModels.parseFontsList("  ")),
-            "parseFontsList blank -> EMPTY");
-        SettingsGeneralModels.FontsList errFl = SettingsGeneralModels.parseFontsList("{bad");
-        check(errFl.items().isEmpty() && !errFl.error().isEmpty(), "parseFontsList malformed returns error");
 
         // ACCENT_PRESETS & normalizeHex6
         check(SettingsGeneralModels.ACCENT_PRESETS.size() == 8, "ACCENT_PRESETS has 8 presets");
@@ -1546,8 +1504,8 @@ public final class SettingsModelsWave4Test {
             && "on".equals(UiPrefsCodec.normalizeMotionMode("on"))
             && "off".equals(UiPrefsCodec.normalizeMotionMode("off")),
             "normalizeMotionMode");
-        check(List.of("new", "files", "term", "web", "palette").equals(
-            UiPrefsCodec.topbarOrderFromUi("{\"topbar\":{\"order\":[\"new\",\"bogus\",\"new\",\"files\"]}}"))
+        check(List.of("new", "files", "term", "web").equals(
+            UiPrefsCodec.topbarOrderFromUi("{\"topbar\":{\"order\":[\"new\",\"palette\",\"bogus\",\"new\",\"files\"]}}"))
             && UiPrefsCodec.DEFAULT_TOPBAR_ORDER.equals(UiPrefsCodec.topbarOrderFromUi((String) null)),
             "topbarOrderFromUi normalizes and completes default order");
     }

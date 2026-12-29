@@ -1110,11 +1110,17 @@ describe("Stage 4.1 acceptance closure — real production-entry counterexamples
 
       // publishToolSnapshot -> real android/assets/bin/cc-tools.mjs CLI
       const prevOff = extOff();
+      const chromiumRecFile = path.join(COMP_DIR, "chromium.json");
+      const hadChromiumRec = fs.existsSync(chromiumRecFile);
       try {
         const fakeBinDir = path.join(tmp, "fake-bin");
         fs.mkdirSync(fakeBinDir, { recursive: true });
         const fakeChromium = path.join(fakeBinDir, "chromium-headless");
         fs.writeFileSync(fakeChromium, "#!/bin/sh\necho ok\n", { mode: 0o755 });
+        if (!hadChromiumRec) {
+          fs.mkdirSync(COMP_DIR, { recursive: true });
+          fs.writeFileSync(chromiumRecFile, JSON.stringify({ id: "chromium", state: "ok", version: "1.0.0", bin: ["chromium-headless"], files: [] }));
+        }
         saveExtOff({ ...prevOff, comp: [...new Set([...(Array.isArray(prevOff.comp) ? prevOff.comp : []), "chromium"])] });
         const pub = publishToolSnapshot({ home: rtHome, engine: "agy" });
         assert.equal(pub.ok, true);
@@ -1136,6 +1142,7 @@ describe("Stage 4.1 acceptance closure — real production-entry counterexamples
         assert.equal(cliJson.resolution, "unavailable", "disabled component must show unavailable even when binary is on PATH");
         assert.equal(cliJson.blockedByDisabledProvider, true);
       } finally {
+        if (!hadChromiumRec) { try { fs.rmSync(chromiumRecFile, { force: true }); } catch { /* 清理测试组件记录 */ } }
         saveExtOff(prevOff);
         try { fs.rmSync(path.join(CFG.home, ".hachineo", "tool-snapshot.json"), { force: true }); } catch { /* 清理测试快照 */ }
         try { fs.rmSync(path.join(CFG.home, ".codnexture", "tool-snapshot.json"), { force: true }); } catch { /* 清理测试快照 */ }

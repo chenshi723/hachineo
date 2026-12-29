@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
@@ -28,6 +27,7 @@ import android.widget.Toast;
 
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeDialogHelper;
+import ha.chi.neo.ui.theme.UiColorTokens;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -293,12 +293,12 @@ final class ChaosConsoleUi {
             pill.setClickable(false);
             pill.setFocusable(false);
             pill.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            pill.setTextColor(Color.WHITE);
+            pill.setTextColor(UiColorTokens.HUD_FPS_FG);
             pill.setTypeface(t.monoTypeface);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
             pill.setPadding(t.dp(8), t.dp(4), t.dp(8), t.dp(4));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xCC111827);
+            bg.setColor(UiColorTokens.HUD_FPS_BG);
             bg.setCornerRadius(t.dpF(10));
             pill.setBackground(bg);
             pill.setText("HUD · ready");

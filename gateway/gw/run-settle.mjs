@@ -12,6 +12,7 @@ import { getEngineName, poolPort, turnPort, usagePort } from "./engine-port.mjs"
 import { engineProfile, isCodexCustomId } from "./engine-catalog.mjs";
 import { refreshAgyQuotaSoon } from "./login.mjs";
 import { clearIncomplete } from "./incomplete.mjs";
+import { RUN_MARK_TEXT_KEEP } from "./queue-plan.mjs";
 import { flushUsage, usageAdd, usageIsPrompt } from "./usage.mjs";
 import { settlePathNote } from "./pathnote.mjs";
 import { sealSessionAsync } from "./integrity.mjs";
@@ -141,6 +142,8 @@ export function createTurnUsageSettler({ run, P, model, message, deps = {} }) {
     const cTok = sp.cache;
     const iTok = sp.totalIn;
     const oTok = sp.out;
+    // 启动前中止、抛异常未返回结果或握手失败且未产生任何 token/工具消耗时，不误记 1 条提问
+    if ((!resObj || resObj.promptSent === false) && iTok + oTok + cTok <= 0 && !(resObj?.toolCount > 0)) return false;
 
     const d = {};
     if (!run.auto && usageIsPromptFn(message)) d.m = 1;
@@ -226,7 +229,7 @@ export async function settleAcpTurn({
   const peerReset = Boolean(run.peer && (run.peerConversationReset || acpRes.peerConversationReset || acpRes.sessionSwitched || (acpRes.switchedFrom && run.peer.expectResume)));
   if (!run.ended && acpRes.sessionId && !peerReset) {
     noteAcpInit(run, acpRes.sessionId, item);
-    if (!hadAcpSid && !run.sched && !run.fileSeen && sfile()) {
+    if (!hadAcpSid && !run.fileSeen && sfile()) {
       run.fileSeen = true;
       emit({ type: "session_created", sessionId: run.sessionId, runId: run.id, cwd: run.cwd });
     }
@@ -248,6 +251,44 @@ export async function settleAcpTurn({
   }
   if (run.ended) return;
   clearAcpTurnMarkers(run, acpRes, { clearInterrupted: port.clearInterrupted });   // ACP 回合走到结果：清「未完成」标记与中断卡（B7）
+  const isCompactMsg = /^\/compact(?:\s|$)/i.test(String(message || "").trim());
+  // 握手或会话配置阶段在 promptSent 之前失败/中断时，用户消息尚未落盘到 transcript.jsonl：
+  // 必须写入 INTERRUPTED（unstarted=true 触发前端「重发」卡）并挂起同车道排队消息，防止弱网/断流吞掉用户输入。
+  const preserveUnstarted = Boolean(
+    !acpRes.ok
+    && acpRes.promptSent === false
+    && !run.peer
+    && !run.auto
+    && !run.unattended
+    && !run.retired
+    && (!run.aborted || run.timedOut || run.userStopped)
+    && !isCompactMsg
+    && String(run.text || "").trim()
+    && typeof port?.getInterrupted === "function"
+    && typeof port?.setInterrupted === "function",
+  );
+  if (preserveUnstarted) {
+    port.holdLane?.(run);
+    // 全新对话若仅在 session/new 拿到幽灵 sessionId 就于 promptSent 前失败（未落盘 transcript 也未发 session_created），
+    // 前端仍停留在新建会话页（curSid=""），此处必须记 sessionId=null 才能命中重发卡并恢复项目/模型绑定。
+    const sid = (hadAcpSid || run.fileSeen || sfile()) ? (run.sessionId || null) : null;
+    const rawText = String(run.text || "");
+    const curIntr = port.getInterrupted();
+    port.setInterrupted([
+      ...(Array.isArray(curIntr) ? curIntr : []).filter((e) => e.id !== run.id && !(sid && e.sessionId === sid)),
+      {
+        id: run.id,
+        sessionId: sid,
+        text: rawText.slice(0, RUN_MARK_TEXT_KEEP),
+        ...(rawText.length > RUN_MARK_TEXT_KEEP ? { textCut: true } : {}),
+        ...(run.req && Object.keys(run.req).length ? { req: run.req } : {}),
+        startedAt: run.startedAt,
+        at: Date.now(),
+        unstarted: true,
+        why: "unstarted",
+      },
+    ]);
+  }
   const isForeignRelayProto = P.protocol === "openai" || P.protocol === "codex-relay";
   const cfgWin = Number(modelInfoFn(model, P).context_window) || 0;
   const reportedWin = Number(acpRes.usage?.context_window ?? acpRes.usage?.contextWindow) || 0;
@@ -262,7 +303,7 @@ export async function settleAcpTurn({
     else if (isForeignRelayProto) delete usageOut.context_window;
   }
   // C-01 + W3-F4：首轮正常答完后在后台自动起标题（Peer 联动轮次跳过，由 peer-bridge 统一加 [联动] 标题）
-  if (!isSlashCmd && !run.auto && !run.sched && !run.peer && acpRes.ok && !run.aborted && run.sessionId) {
+  if (!isSlashCmd && !run.auto && !run.peer && acpRes.ok && !run.aborted && run.sessionId) {
     autoTitle(run.sessionId, P, model);
   }
   const peerEnd = run.peer ? {
@@ -279,20 +320,19 @@ export async function settleAcpTurn({
     durationMs: acpRes.durationMs || (Date.now() - tBoot),
     costUsd: 0,
     ...(usageOut ? { usage: usageOut } : {}),
-    ...(run.sched ? { finalText: String(acpRes.resultText || "").slice(0, 4000), costRaw: 0 } : {}),
     ...(peerEnd ? { peerSummary: peerEnd } : {}),
   });
   // TLA-P1-2：endRun 完成后放行该会话的空闲唤醒队列，确保 idleBurst 绝不与 settleTurnUsage/sealSessionAsync/endRun 重叠
   if (run.sessionId) releaseIdleGateFn(run.sessionId);
   // ACP 网关级自动压缩与 80% 上下文压缩建议事件（agy 不读取 CLAUDE_CODE_AUTO_COMPACT_WINDOW，由网关按用户设定的压缩线自动发 /compact）
   const usedCtx = Number(usageOut?.context_tokens ?? usageOut?.contextUsed) || 0;
-  const isCompactMsg = /^\/compact(?:\s|$)/i.test(message.trim());
-  if (acpRes.ok && !run.aborted && !run.sched && !run.unattended && !run.peer && run.sessionId) {
+  const codexOwnsAutoCompact = Boolean(P && (P.group === "codex" || P.protocol === "codex-relay"));
+  if (acpRes.ok && !run.aborted && !run.unattended && !run.peer && run.sessionId) {
     if (isCompactMsg || run.auto === "autocompact" || run.auto === "idle") {
       noteAcpAutoCompact(run.sessionId, { at: Date.now(), post: usedCtx });
     } else if (acpRes.sawCompacted) {
       noteAcpAutoCompact(run.sessionId, { at: Date.now(), post: usedCtx });
-      if (usedCtx > 0) port.idleArm(run.sessionId, { mainCtx: usedCtx, cache1h: true });
+      if (!codexOwnsAutoCompact && usedCtx > 0) port.idleArm(run.sessionId, { mainCtx: usedCtx, cache1h: true });
     } else if (!run.auto || run.auto === "bg") {
       let portCompactCheck = null;
       try { portCompactCheck = usagePort()?.shouldPromptCompact; } catch { /* 端口未绑定时退回本地 80% 判定 */ }
@@ -328,7 +368,6 @@ export async function settleAcpTurn({
       // /plan、/boost、/grill-me 与自定义斜杠指令同样会消耗大量上下文，跑完超线后应照常触发自动压缩
       // Codex 引擎（无论是否手设压缩线）由自身原生管理 token 自动压缩，不与网关 80% token 线双触发（N10）；
       // 但请求体积触发（多图片 40% token 即逼近 HTTP 体上限）独立评估，因为引擎 token 线感知不到内联图片字节体积
-      const codexOwnsAutoCompact = Boolean(P && (P.group === "codex" || P.protocol === "codex-relay"));
       const acLine = codexOwnsAutoCompact ? null : compactLineFn(ctxWin, P);   // C9-2：未设线时按 ACP 默认线（窗口八成），不是没有线
       const volumeTrigger = Boolean(compactCheck?.volumeTrigger);
       const tokenTrigger = Boolean(acLine && usedCtx >= acLine);
@@ -355,7 +394,7 @@ export async function settleAcpTurn({
           permissionMode: clampAutoCompactPerm(run.permMode, settings.permissionMode, permMode, item?.permissionMode),
           projectId: item.projectId || null,
         });
-      } else if (usedCtx > 0) {
+      } else if (!codexOwnsAutoCompact && usedCtx > 0) {
         port.idleArm(run.sessionId, { mainCtx: usedCtx, cache1h: true });
       }
     }

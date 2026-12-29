@@ -40,10 +40,10 @@ final class WorkIsland {
     private static final int ID_ISLAND = 81;
     private static final String ACTION_PROMO_SETTINGS = "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS";
 
-    static final int COLOR_WORKING = 0xFF3B82F6;
-    static final int COLOR_WAITING = 0xFFE59F3D;
-    static final int COLOR_DONE = 0xFF3DA36D;
-    static final int COLOR_ERROR = 0xFFD9534F;
+    static final int COLOR_WORKING = ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_WORKING;
+    static final int COLOR_WAITING = ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_WAITING;
+    static final int COLOR_DONE = ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_DONE;
+    static final int COLOR_ERROR = ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_ERROR;
 
     private final Context ctx;
     private final NotificationManager nm;
@@ -478,14 +478,14 @@ final class WorkIsland {
             Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
             track.setStyle(Paint.Style.STROKE);
             track.setStrokeWidth(stroke);
-            track.setColor(0x5CFFFFFF);
+            track.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_RING_TRACK);
             c.drawOval(rect, track);
 
             Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
             arc.setStyle(Paint.Style.STROKE);
             arc.setStrokeWidth(stroke);
             arc.setStrokeCap(Paint.Cap.ROUND);
-            arc.setColor(0xFFFFFFFF);
+            arc.setColor(ha.chi.neo.ui.theme.UiColorTokens.WORK_ISLAND_RING_ARC);
             c.drawArc(rect, -90f, progressRingSweep(todoDone, todoTotal), false, arc);
             return Icon.createWithBitmap(bmp);
         } catch (RuntimeException ignored) {

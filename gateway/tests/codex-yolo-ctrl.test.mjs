@@ -305,12 +305,12 @@ describe("Codnexture BETA_YOLO_CTRL controlled bypass dispatcher", () => {
     const rPlan = await hPlan.dispatch("item/fileChange/requestApproval", { itemId: "p_plan" });
     assert.equal(rPlan.decision, "decline");
 
-    // 3. Scheduled / unattended run NEVER activates yoloCtrlBypass
-    const hSched = createHarness({ mode: "bypassPermissions", yoloCtrl: true, run: { sched: true }, askBehavior: "allow" });
-    const rSched = await hSched.dispatch("item/commandExecution/requestApproval", {
+    // 3. Unattended run NEVER activates yoloCtrlBypass
+    const hUnatt = createHarness({ mode: "bypassPermissions", yoloCtrl: true, run: { unattended: true }, askBehavior: "allow" });
+    const rUnatt = await hUnatt.dispatch("item/commandExecution/requestApproval", {
       itemId: "s1", command: "cat ~/.codex/auth.json", cwd: CWD,
     });
-    assert.equal(rSched.decision, "decline");
+    assert.equal(rUnatt.decision, "decline");
 
     // 4. P0-3: Scoped ApplyPatch(secret.txt) blocks BOTH direct path, absolute path & movePath, while allowing normal.txt
     const hDis = createHarness({

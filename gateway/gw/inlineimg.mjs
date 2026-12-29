@@ -85,7 +85,7 @@ function safeReadImage(f, max) {
     }
     return buf.subarray(0, off);
   } catch { return null; }
-  finally { if (fd >= 0) try { fs.closeSync(fd); } catch {} }
+  finally { if (fd >= 0) try { fs.closeSync(fd); } catch { /* 读取魔数后释放文件句柄 */ } }
 }
 const sizeOf = (f) => { try { const s = fs.lstatSync(f); return s.isFile() ? s.size : -1; } catch { return -1; } };
 function head(f) {
@@ -108,7 +108,7 @@ function head(f) {
     }
     return buf.subarray(0, off);
   } catch { return Buffer.alloc(0); }
-  finally { if (fd >= 0) try { fs.closeSync(fd); } catch {} }
+  finally { if (fd >= 0) try { fs.closeSync(fd); } catch { /* 读图完成后释放只读文件句柄 */ } }
 }
 
 function block(buf, filePath = "") {
@@ -129,7 +129,7 @@ function writeBufToWork(buf, dst) {
     while (off < buf.length) off += fs.writeSync(wfd, buf, off, buf.length - off);
     return off > 0;
   } catch { return false; }
-  finally { if (wfd >= 0) try { fs.closeSync(wfd); } catch {} }
+  finally { if (wfd >= 0) try { fs.closeSync(wfd); } catch { /* 写出暂存图后释放文件句柄 */ } }
 }
 
 function safeCopyToWork(f, dst, max) {
@@ -158,8 +158,8 @@ function safeCopyToWork(f, dst, max) {
     return total > 0;
   } catch { return false; }
   finally {
-    if (wfd >= 0) try { fs.closeSync(wfd); } catch {}
-    if (rfd >= 0) try { fs.closeSync(rfd); } catch {}
+    if (wfd >= 0) try { fs.closeSync(wfd); } catch { /* 复制结束后释放目标写句柄 */ }
+    if (rfd >= 0) try { fs.closeSync(rfd); } catch { /* 复制结束后释放源读句柄 */ }
   }
 }
 
@@ -172,7 +172,7 @@ function shrink(input, { tmpDir, env, signal } = {}) {
   try { fs.mkdirSync(work, { recursive: true, mode: 0o700 }); } catch { return Promise.resolve(null); }
   const okIn = Buffer.isBuffer(input) ? writeBufToWork(input, inFile) : safeCopyToWork(input, inFile, MAX_SHRINK);
   if (!okIn || signal?.aborted) {
-    try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(work, { recursive: true, force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[图片随消息] 清理取消任务临时目录失败：${e?.message || e}`); }
     return Promise.resolve(null);
   }
   const { env: cleanEnv, limits } = buildMagickBudget(env, work);
@@ -185,12 +185,13 @@ function shrink(input, { tmpDir, env, signal } = {}) {
         (err) => {
           let buf = null;
           if (!err && !signal?.aborted) buf = readSmallFile(out, MAX_RAW + 1, "");
-          try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+          try { fs.rmSync(work, { recursive: true, force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[图片随消息] 清理缩图临时目录失败：${rmErr?.message || rmErr}`); }
           ok(buf);
         },
       );
-    } catch {
-      try { fs.rmSync(work, { recursive: true, force: true }); } catch {}
+    } catch (e) {
+      log(`[图片随消息] 启动缩图进程失败：${e?.message || e}`);
+      try { fs.rmSync(work, { recursive: true, force: true }); } catch (rmErr) { if (rmErr?.code !== "ENOENT") log(`[图片随消息] 清理异常临时目录失败：${rmErr?.message || rmErr}`); }
       ok(null);
     }
   });
@@ -252,7 +253,7 @@ export function inlineImagesSync(msg, P) {
       if (size > 0 && size <= MAX_RAW && sniff(head(f))) {
         b = block(safeReadImage(f, MAX_RAW), f);
       }
-    } catch {}
+    } catch (e) { log(`[图片随消息] 同步读取图片块异常 (${path.basename(f)})：${e?.message || e}`); }
     if (b) blocks.push(b); else log(`[图片随消息] ${path.basename(f)} 没带上（插话里不缩图），只走 Read`);
   }
   return blocks;

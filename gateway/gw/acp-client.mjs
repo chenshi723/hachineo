@@ -32,11 +32,11 @@ export function killAcpChild(child, graceMs = ACP_KILL_GRACE_MS) {
   });
   const killGroup = (sig) => {
     try { process.kill(-child.pid, sig); return true; }
-    catch { try { child.kill(sig); } catch {} return false; }
+    catch { try { child.kill(sig); } catch { /* 进程组与主进程均已退出（ESRCH） */ } return false; }
   };
   const killPidAndGroup = (p, sig) => {
-    try { process.kill(-p, sig); } catch {}
-    try { process.kill(p, sig); } catch {}
+    try { process.kill(-p, sig); } catch { /* 子孙进程组可能不存在或已退出 */ }
+    try { process.kill(p, sig); } catch { /* 子孙进程可能已提前退出（ESRCH） */ }
   };
   if (graceMs <= 0) {
     killGroup("SIGKILL");
@@ -195,9 +195,9 @@ export function createAcpClient({ bin, args = ["acp"], cwd, env, onNotification,
     closed = true;
     if (exitGraceTimer) { clearTimeout(exitGraceTimer); exitGraceTimer = null; }
     if (jsonBuf) { log(`[acp] 进程退出时仍有未拼完的 stdout 内容: ${jsonBuf}`); jsonBuf = ""; }
-    try { rl.close(); } catch {}
+    try { rl.close(); } catch { /* readline 接口已关闭 */ }
     rejectAll(new Error(signal ? `agy acp terminated by ${signal}` : `agy acp exited with code ${code}`));
-    try { handlers.onClose?.(code, signal); } catch {}
+    try { handlers.onClose?.(code, signal); } catch (e) { log(`[acp] onClose 回调异常：${e?.message || e}`); }
   };
   child.on("error", (err) => {
     closed = true;
@@ -249,7 +249,7 @@ export function createAcpClient({ bin, args = ["acp"], cwd, env, onNotification,
               return;
             }
             let extend = false;
-            try { extend = !!shouldExtend?.(); } catch {}
+            try { extend = !!shouldExtend?.(); } catch (e) { log(`[acp] shouldExtend 检查异常：${e?.message || e}`); }
             if (extend) {
               entry.lastActivityAt = now;
               const remCap = maxTotalMs > 0 ? Math.max(10, maxTotalMs - (now - startedAt)) : idleMs;
@@ -294,8 +294,8 @@ export function createAcpClient({ bin, args = ["acp"], cwd, env, onNotification,
   function close() {
     closed = true;
     if (exitGraceTimer) { clearTimeout(exitGraceTimer); exitGraceTimer = null; }
-    try { child.stdin.end(); } catch {}
-    try { rl.close(); } catch {}
+    try { child.stdin.end(); } catch { /* 子进程 stdin 管道已关闭 */ }
+    try { rl.close(); } catch { /* readline 通道已关闭 */ }
     rejectAll(new Error("ACP client closed"));
   }
 
@@ -324,8 +324,8 @@ const ACP_ENV_KEY_VARS = [
 ];
 
 // 全局 ~/.gemini/antigravity-cli/settings.json 串行握手锁（C-05）：
-// 仅包裹冷启动时的 syncSettings → spawn → initialize → authenticate → session/new|resume|load，
-// 避免多会话异构厂商并发冷启互相覆盖 modelProvider / customModelsConfig。
+// 仅包裹冷启动时的 syncSettings → spawn → initialize（对齐 autotitle.mjs），
+// 避免多会话异构厂商并发冷启互相覆盖 modelProvider / customModelsConfig，同时避免慢网络 session/resume|load|new 队头阻塞无关会话。
 // 支持可选 { signal } 提前取消句柄：等锁期间 abort 立即拒绝且不破坏前任持锁覆盖，待前任放锁后自动跳过并续传锁链。
 let AGY_SETTINGS_LOCK = Promise.resolve();
 export function withAgySettingsLock(fn, { signal } = {}) {

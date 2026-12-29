@@ -10,6 +10,7 @@ import android.widget.TextView;
 
 import ha.chi.neo.ui.model.SettingsOpsModels;
 import ha.chi.neo.ui.theme.NativeTheme;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.PageShellKit;
 
 import java.util.ArrayList;
@@ -204,10 +205,10 @@ final class StorageSettingsCardsHelper {
         String desc = NativeTheme.f("{0} 个，共 {1}。会话永不自动删除；要删请在会话列表里删，删了先进回收站",
             count, SettingsOpsModels.formatBytes(bytes));
         PageShellKit.CardList card = StorageSettingsHelper.makeCard(ctx, theme);
-        TextView openAllBtn = StorageSettingsHelper.makeBtn(ctx, theme, NativeTheme.t("打开"), "ghost", () -> cb.onOpenPage("sessions", ""));
+        TextView openAllBtn = StorageSettingsHelper.makeBtn(ctx, theme, UiCopy.open(), "ghost", () -> cb.onOpenPage("sessions", ""));
         card.addRow(StorageSettingsHelper.buildCardHead(ctx, theme, NativeTheme.t("会话"), desc, openAllBtn));
         for (SettingsOpsModels.TopSessionItem s : report.topSessions()) {
-            TextView openBtn = StorageSettingsHelper.makeBtn(ctx, theme, NativeTheme.t("打开"), "ghost", () -> cb.onOpenSession(s.id(), ""));
+            TextView openBtn = StorageSettingsHelper.makeBtn(ctx, theme, UiCopy.open(), "ghost", () -> cb.onOpenSession(s.id(), ""));
             View row = StorageSettingsHelper.buildItemRow(ctx, theme, s.displayTitle(), SettingsOpsModels.formatBytes(s.bytes()), true, openBtn);
             row.setClickable(true);
             row.setFocusable(true);
@@ -248,20 +249,20 @@ final class StorageSettingsCardsHelper {
         if (hasTrash) {
             String trashMeta = NativeTheme.f("{0} 个，{1}；放满 30 天自动清掉",
                 report.trashCount(), SettingsOpsModels.formatBytes(report.trashBytes()));
-            TextView trashBtn = StorageSettingsHelper.makeBtn(ctx, theme, NativeTheme.t("打开"), "ghost", () -> cb.onOpenPage("sessions", "trash"));
+            TextView trashBtn = StorageSettingsHelper.makeBtn(ctx, theme, UiCopy.open(), "ghost", () -> cb.onOpenPage("sessions", "trash"));
             card.addRow(StorageSettingsHelper.buildItemRow(ctx, theme, NativeTheme.t("会话回收站"), trashMeta, false, trashBtn));
         }
         for (SettingsOpsModels.OrphanCompItem oc : orphans) {
             String title = NativeTheme.f("组件的运行数据（{0}）", oc.id());
             String confirmBody = NativeTheme.f("删掉 {0} 留下的运行数据？以后再装要重新下载。", oc.id());
-            TextView delBtn = StorageSettingsHelper.makeBtn(ctx, theme, NativeTheme.t("删除"), "danger",
-                () -> cb.onConfirm(title, confirmBody, NativeTheme.t("删除"), "danger", () -> cb.onPurgeOrphan(oc.id())));
+            TextView delBtn = StorageSettingsHelper.makeBtn(ctx, theme, UiCopy.delete(), "danger",
+                () -> cb.onConfirm(title, confirmBody, UiCopy.delete(), "danger", () -> cb.onPurgeOrphan(oc.id())));
             StorageSettingsHelper.setBtnEnabled(delBtn, !purgingIds.contains(oc.id()));
             String meta = NativeTheme.f("卸掉的组件 {0} 留下的运行数据", oc.id()) + " · " + SettingsOpsModels.formatBytes(oc.bytes());
             card.addRow(StorageSettingsHelper.buildItemRow(ctx, theme, title, meta, false, delBtn));
         }
         if (hasUsage) {
-            TextView usageBtn = StorageSettingsHelper.makeBtn(ctx, theme, NativeTheme.t("打开"), "ghost", () -> cb.onSwitchCategory("usage"));
+            TextView usageBtn = StorageSettingsHelper.makeBtn(ctx, theme, UiCopy.open(), "ghost", () -> cb.onSwitchCategory("usage"));
             card.addRow(StorageSettingsHelper.buildItemRow(
                 ctx, theme, NativeTheme.t("用量统计"), SettingsOpsModels.formatBytes(report.usageBytes()), true, usageBtn));
         }

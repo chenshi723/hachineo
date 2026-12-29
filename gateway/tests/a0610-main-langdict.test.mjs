@@ -8,14 +8,14 @@ import { HERE, setLangReader, tr } from "../gw/config.mjs";
 
 test("词典读法：核不过（给 null）就回退中文；给的字节照用；不再直接读盘", () => {
   setLangReader(() => null);
-  assert.equal(tr("ja", "会话"), "会话", "核不过：不用这份词典");
-  const real = fs.readFileSync(path.join(HERE, "web", "lang-ja.js"));
+  assert.equal(tr("en", "会话"), "会话", "核不过：不用这份词典");
+  const real = fs.readFileSync(path.join(HERE, "web", "lang-en.js"));
   const seen = [];
   setLangReader((rel) => { seen.push(rel); return real; });
-  assert.equal(tr("ja", "会话"), "セッション");
-  assert.deepEqual(seen, ["web/lang-ja.js"]);
+  assert.equal(tr("en", "会话"), "Sessions");
+  assert.deepEqual(seen, ["web/lang-en.js"]);
   setLangReader(() => Buffer.from("while(true){}"));
-  assert.equal(tr("ko", "会话"), "会话", "死循环的词典：超时放弃，网关不卡死");
+  assert.equal(tr("fr", "会话"), "会话", "死循环的词典：超时放弃，网关不卡死");
   setLangReader(null);
-  assert.equal(tr("ja", "会话"), "セッション", "开发时（没有清单）照旧读仓库");
+  assert.equal(tr("en", "会话"), "Sessions", "开发时（没有清单）照旧读仓库");
 });

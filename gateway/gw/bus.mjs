@@ -48,6 +48,21 @@ export function publishNotify(ev) {
   for (const c of BUS.clients) if (c.__notify) busWrite(c, line);
 }
 
+const SUB_ERR_LOG = new WeakMap();
+const SUB_ERR_WINDOW_MS = 30000;
+function logSubscriberError(fn, e) {
+  const now = Date.now();
+  const prev = SUB_ERR_LOG.get(fn);
+  if (prev && now - prev.at < SUB_ERR_WINDOW_MS) {
+    prev.skipped++;
+    return;
+  }
+  const skipped = prev ? prev.skipped : 0;
+  SUB_ERR_LOG.set(fn, { at: now, skipped: 0 });
+  const tail = skipped > 0 ? `（此前 30s 内已折叠 ${skipped} 次）` : "";
+  log(`[bus] 事件订阅回调异常：${e?.message || e}${tail}`);
+}
+
 let publishing = false;
 const pendingPublish = [];
 
@@ -65,7 +80,7 @@ function emitOne(ev, json) {
   while (drop < BUS.ring.length - 1 && (BUS.ring.length - drop > RING_MAX || BUS.bytes > RING_BYTES)) BUS.bytes -= BUS.ring[drop++].line.length;
   if (drop) BUS.ring.splice(0, drop);
   if (BUS.clients.size) for (const c of BUS.clients) busWrite(c, line);
-  for (const fn of SUBSCRIBERS) { try { fn(ev, seq); } catch {} }
+  for (const fn of SUBSCRIBERS) { try { fn(ev, seq); } catch (e) { logSubscriberError(fn, e); } }
 }
 
 export function publish(ev) {
@@ -154,9 +169,9 @@ function busWrite(res, line) {
       res.__q = [];
       res.__qb = 0;
       res.__inflightBytes = 0;
-      drainClientQueue(res, true).catch(() => { dropClient(res); try { res.destroy(); } catch {} });
+      drainClientQueue(res, true).catch(() => { dropClient(res); try { res.destroy(); } catch { /* 排空失败时 SSE 连接可能已关闭 */ } });
     }
-  } catch { dropClient(res); try { res.destroy(); } catch {} }
+  } catch { dropClient(res); try { res.destroy(); } catch { /* 写入异常时 SSE 连接可能已关闭 */ } }
 }
 // 心跳只发给直接写的连接：还在补发 / 背压排水（res.__q）的连接本身就在出数据，心跳排到积压后面也没意义（v0.2.2）
 export function sendHeartbeatOnce() {
@@ -325,7 +340,7 @@ export function registerNativeClient(res) {
   if (BUS.nativeClients.size >= NATIVE_CLIENTS_MAX) {
     const old = BUS.nativeClients.values().next().value;
     dropClient(old);
-    try { old.destroy(); } catch {}
+    try { old.destroy(); } catch { /* 替换旧同槽 SSE 连接时旧 socket 可能已断开 */ }
   }
   res.__native = true;
   res.__cid = cid;
@@ -453,7 +468,7 @@ export async function routeBus(req, res, u, p) {
       let victim = null;
       for (const c of BUS.clients) { if (!c.__notify) { victim = c; break; } }
       if (!victim) victim = BUS.clients.values().next().value;
-      dropClient(victim); try { victim.destroy(); } catch {}
+      dropClient(victim); try { victim.destroy(); } catch { /* 达到连接上限淘汰旧 SSE 时 socket 可能已断开 */ }
     }
     res.__notify = notifyClient;
     res.__replaying = true;
@@ -480,7 +495,7 @@ export async function routeBus(req, res, u, p) {
         await drainClientQueue(res, false);
       } catch {
         dropClient(res);
-        try { res.destroy(); } catch {}
+        try { res.destroy(); } catch { /* 异步刷新出错时 SSE 连接可能已断开 */ }
       } finally {
         if (res.destroyed || res.writableEnded) dropClient(res);
       }

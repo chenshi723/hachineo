@@ -508,49 +508,79 @@ export function parseCodexSkillOverridesFromToml(raw) {
   return { byName, byPath, entries };
 }
 
-/** 纯函数无损更新 [[skills.config]]（多行感知 + 就地保额外字段，绝不重建丢字段） */
-export function editCodexSkillOverrideTomlText(raw, target, enabled) {
+function parseSkillTarget(target) {
   const tName = typeof target === "string" ? target.trim() : String(target?.name || "").trim();
-  const tPath = typeof target === "object" && target?.path ? normSkillPath(target.path) : "";
+  const rawPaths = [];
+  if (typeof target === "object" && target?.path) rawPaths.push(target.path);
+  if (typeof target === "object" && Array.isArray(target?.paths)) rawPaths.push(...target.paths);
+  const tPaths = [...new Set(rawPaths.map(normSkillPath).filter(Boolean))];
+  return { tName, tPath: tPaths[0] || "", tPaths };
+}
+
+function inspectSkillConfigSection(s, tName, tPaths) {
+  if (s.header !== "[skills.config]") return { matched: false };
+  let bName = "", bPath = "", enabledIdx = -1, hasExtra = false;
+  const st = { inTriple: null, stack: [] };
+  for (let i = 1; i < s.lines.length; i++) {
+    const bl = s.lines[i];
+    if (st.inTriple !== null || st.stack.length > 0) { scanTomlValueState(bl, st); continue; }
+    const eq = findUnquotedEquals(bl);
+    if (eq > 0) {
+      const k = extractSingleKeyName(bl), v = stripTomlComment(bl.slice(eq + 1)).trim();
+      if (k === "name") bName = parseTomlStr(v);
+      else if (k === "path") bPath = normSkillPath(parseTomlStr(v));
+      else if (k === "enabled") enabledIdx = i;
+      else hasExtra = true;
+      scanTomlValueState(bl.slice(eq + 1), st);
+    }
+  }
+  const matched = (tPaths.length > 0 && bPath && tPaths.includes(bPath))
+    || (!bPath && tName && bName === tName)
+    || (!tPaths.length && tName && bName === tName);
+  return { matched, bName, bPath, enabledIdx, hasExtra };
+}
+
+/** 纯函数无损更新 [[skills.config]]（多行感知 + 多路径别名匹配 + 返还原块快照用于精确回滚） */
+export function editCodexSkillOverrideTomlText(raw, target, enabled) {
+  const { tName, tPath, tPaths } = parseSkillTarget(target);
   if (!tName && !tPath) return { ok: false, reason: "invalid_target", message: "invalid codex skill override target" };
   const validIn = validateTomlSyntax(raw);
   if (!validIn.ok) return { ok: false, reason: "invalid_toml", message: `invalid config.toml: ${validIn.error}` };
   const secs = splitTomlSections(raw);
   let updatedExisting = false;
-  const kept = [];
+  const kept = [], prevBlocks = [];
   for (const s of secs) {
-    if (s.header !== "[skills.config]") { kept.push(s); continue; }
-    let bName = "", bPath = "", enabledIdx = -1, hasExtra = false;
-    const st = { inTriple: null, stack: [] };
-    for (let i = 1; i < s.lines.length; i++) {
-      const bl = s.lines[i];
-      if (st.inTriple !== null || st.stack.length > 0) { scanTomlValueState(bl, st); continue; }
-      const eq = findUnquotedEquals(bl);
-      if (eq > 0) {
-        const k = extractSingleKeyName(bl), v = stripTomlComment(bl.slice(eq + 1)).trim();
-        if (k === "name") bName = parseTomlStr(v);
-        else if (k === "path") bPath = normSkillPath(parseTomlStr(v));
-        else if (k === "enabled") enabledIdx = i;
-        else hasExtra = true;
-        scanTomlValueState(bl.slice(eq + 1), st);
-      }
-    }
-    const matched = (tPath && bPath && bPath === tPath) || (!tPath && tName && bName === tName && !bPath);
-    if (!matched) { kept.push(s); continue; }
+    const info = inspectSkillConfigSection(s, tName, tPaths);
+    if (!info.matched) { kept.push(s); continue; }
+    prevBlocks.push([...s.lines]);
     if (enabled === false) {
-      if (updatedExisting && !hasExtra) continue;
+      if (updatedExisting && !info.hasExtra) continue;
       updatedExisting = true;
       const lines = [...s.lines];
-      if (enabledIdx > 0) lines[enabledIdx] = "enabled = false"; else lines.push("enabled = false");
+      if (info.enabledIdx > 0) lines[info.enabledIdx] = "enabled = false"; else lines.push("enabled = false");
+      if (tPath && !info.bPath) lines.splice(1, 0, `path = ${tomlStr(tPath)}`);
       kept.push({ header: s.header, lines });
-    } else if (hasExtra) {
+    } else if (info.hasExtra) {
       const lines = [...s.lines];
-      if (enabledIdx > 0) lines[enabledIdx] = "enabled = true"; else lines.push("enabled = true");
+      if (info.enabledIdx > 0) lines[info.enabledIdx] = "enabled = true"; else lines.push("enabled = true");
       kept.push({ header: s.header, lines });
     }
   }
   if (enabled === false && !updatedExisting) {
     kept.push({ header: "[skills.config]", lines: ["[[skills.config]]", ...(tPath ? [`path = ${tomlStr(tPath)}`] : []), ...(tName ? [`name = ${tomlStr(tName)}`] : []), "enabled = false"] });
+  }
+  return { ok: true, text: serializeTomlSections(kept), prevBlocks };
+}
+
+/** 按回滚快照精确恢复 [[skills.config]] 原始块（含原先无块、原本已禁用或含扩展字段的情形） */
+export function restoreCodexSkillOverrideTomlText(raw, target, prevBlocks = []) {
+  const { tName, tPath, tPaths } = parseSkillTarget(target);
+  if (!tName && !tPath) return { ok: false, reason: "invalid_target", message: "invalid codex skill override target" };
+  const validIn = validateTomlSyntax(raw);
+  if (!validIn.ok) return { ok: false, reason: "invalid_toml", message: `invalid config.toml: ${validIn.error}` };
+  const kept = splitTomlSections(raw).filter((s) => !inspectSkillConfigSection(s, tName, tPaths).matched);
+  for (const lines of Array.isArray(prevBlocks) ? prevBlocks : []) {
+    if (Array.isArray(lines) && lines.length) kept.push({ header: "[skills.config]", lines: [...lines] });
   }
   return { ok: true, text: serializeTomlSections(kept) };
 }

@@ -44,7 +44,6 @@ const { _setSealed } = await import("../gw/edition.mjs");
 const { ucKeep, ucPending } = await import("../gw/userconf.mjs");
 const { takePathNote } = await import("../gw/pathnote.mjs");
 const { pget } = await import("../gw/pget.mjs");
-const { _schedForTest: S } = await import("../gw/sched.mjs");
 const { startRun } = await import("../gw/run.mjs");
 (await import("../gw/engine-agy-adapter.mjs")).bindAgyEnginePorts();
 
@@ -575,67 +574,6 @@ rl.on("line", (line) => {
   await waitFor(() => !alive(stuckPid), 1500);
   const killElapsed = Date.now() - tKill;
   assert.ok(killElapsed < 1500, `forceEnd 应立即 SIGKILL 而不是等 3s SIGTERM 宽限，实际 ${killElapsed}ms`);
-});
-
-// ── 5.5：sched.mjs 持久化 allowAutoOff，网关重启后 restoreRetries 恢复已自动关闭 once 任务的重试 ──
-test("5.5：once 任务自动关闭并排重试后，重启进程 restoreRetries 仍恢复待执行重试", async () => {
-  const fake = [];
-  for (let i = 0; i < maxParallel(); i++) {
-    const id = "w2-sched-busy-" + i;
-    fake.push(id);
-    RUNS.set(id, { id, text: "", startedAt: Date.now(), log: [], idle: false, ended: false, lane: "w2:" + i });
-  }
-  const allow0 = S.DB.allowLogin;
-  S.DB.allowLogin = true;
-  const t = {
-    id: "w2-once-retry-" + Date.now(),
-    name: "once-retry",
-    prompt: "x",
-    on: true,
-    freq: { kind: "once", date: "2026-12-01", time: "09:00" },
-    nextAt: null,
-    session: "new",
-    projectId: null,
-    busy: "run",
-    retry: 1,
-    limitCost: 0,
-    limitMin: 15,
-  };
-  S.DB.tasks.push(t);
-  let queuedItem = null;
-  try {
-    queuedItem = await S.fire(t, { reason: "due" });
-    assert.ok(queuedItem && QUEUE.includes(queuedItem));
-    for (const h of END_HOOKS) {
-      h({ sched: { ...queuedItem.sched, taskId: t.id }, sessionId: null, denied: [] }, { costRaw: 0, finalText: "boom", failed: true });
-    }
-    assert.equal(t.on, false, "once 任务跑完后应自动关闭");
-    assert.equal(S.hasRetry(t.id), true, "自动关闭的 once 任务失败后应排上重试");
-    const onDisk = JSON.parse(fs.readFileSync(path.join(CFG.home, "ccapp-sched.json"), "utf8"));
-    const savedRetry = (onDisk.retries || []).find((r) => r.taskId === t.id);
-    assert.equal(savedRetry?.allowAutoOff, true, "ccapp-sched.json 重试元数据应持久化 allowAutoOff: true");
-
-    const child = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `const { _schedForTest: S } = await import(${JSON.stringify(new URL("../gw/sched.mjs", import.meta.url).pathname)}); console.log("RESTORED=" + S.hasRetry(${JSON.stringify(t.id)})); process.exit(0);`,
-      ],
-      { encoding: "utf8", env: { ...process.env } },
-    );
-    assert.match(child.stdout || "", /RESTORED=true/, "重启后 restoreRetries 必须恢复 allowAutoOff 重试：" + JSON.stringify(child));
-  } finally {
-    if (queuedItem) {
-      const qi = QUEUE.indexOf(queuedItem);
-      if (qi >= 0) QUEUE.splice(qi, 1);
-    }
-    S.cancelRetry(t.id);
-    const ti = S.DB.tasks.indexOf(t);
-    if (ti >= 0) S.DB.tasks.splice(ti, 1);
-    S.DB.allowLogin = allow0;
-    for (const id of fake) RUNS.delete(id);
-  }
 });
 
 // ── 5.8：pget.mjs 分段下载异常拒绝时必须清理 1s 定时器 ──

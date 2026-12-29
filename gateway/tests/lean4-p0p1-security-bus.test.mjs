@@ -331,13 +331,13 @@ async function pingCid(cid, n = 1) {
 
 test("Bus-CE1：resume=true 不重放全局无作用域 perm_mode，受限轮次不被旧广播覆盖", async () => {
   const prevPerm = SETTINGS.permissionMode;
-  const rSched = {
-    id: "r_sched_lean_ce1",
-    sessionId: "s_sched_lean",
+  const rRestricted = {
+    id: "r_unatt_lean_ce1",
+    sessionId: "s_unatt_lean",
     text: "nightly job",
     startedAt: Date.now(),
-    log: [{ type: "run_start", runId: "r_sched_lean_ce1", sessionId: "s_sched_lean", text: "nightly job", sched: true }],
-    sched: true,
+    log: [{ type: "run_start", runId: "r_unatt_lean_ce1", sessionId: "s_unatt_lean", text: "nightly job" }],
+    unattended: true,
     permMode: "default",
     setMode(m) { this.permMode = m; },
     ended: false,
@@ -345,7 +345,7 @@ test("Bus-CE1：resume=true 不重放全局无作用域 perm_mode，受限轮次
     pendTimer: null,
     perms: null,
   };
-  RUNS.set(rSched.id, rSched);
+  RUNS.set(rRestricted.id, rRestricted);
   try {
     publish({ type: "note", text: "baseline-ce1" });
     const cursorBefore = `${BOOT}.${getBusReplay("").seq}`;
@@ -365,7 +365,7 @@ test("Bus-CE1：resume=true 不重放全局无作用域 perm_mode，受限轮次
 
     const hello = frames.find((e) => e.type === "hello");
     assert.equal(hello.resume, true);
-    assert.equal(hello.runs.find((r) => r.id === rSched.id)?.permMode, "default");
+    assert.equal(hello.runs.find((r) => r.id === rRestricted.id)?.permMode, "default");
     assert.equal(frames.some((e) => e.type === "perm_mode" && !e.sessionId && !e.runId), false, "全局 perm_mode 不能在 resume catchup 中重放");
     assert.equal(frames.some((e) => e.type === "perm_mode" && e.sessionId === "s_other_scoped"), true, "带作用域的 perm_mode 应照常补发");
 
@@ -376,7 +376,7 @@ test("Bus-CE1：resume=true 不重放全局无作用域 perm_mode，受限轮次
     assert.equal(nativeReplay.catchupEvents.some((x) => x.ev.type === "perm_mode" && x.ev.sessionId === "s_other_scoped"), true);
   } finally {
     SETTINGS.permissionMode = prevPerm;
-    RUNS.delete(rSched.id);
+    RUNS.delete(rRestricted.id);
   }
 });
 

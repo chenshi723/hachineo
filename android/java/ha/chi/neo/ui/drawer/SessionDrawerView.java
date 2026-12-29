@@ -69,20 +69,15 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
     private List<String> visibleMiscIds = List.of();
     private final Map<String, Boolean> foldState = new HashMap<>();
     private int insetL, insetT, insetR, insetB;
+    private String lastAppliedLang = "";
     private Runnable onCloseDrawer;
     private Runnable onOpenAppearance;
-
-    private final Runnable fireSearchTask = this::triggerDeferredSearch;
-
-    private void triggerDeferredSearch() {
-        String q = searchQuery.trim();
-        if (!q.isEmpty() && callbacks != null) callbacks.onSearchSessions(q);
-    }
 
     public SessionDrawerView(Context ctx, NativeTheme theme, String headerTitle, DrawerCallbacks callbacks) {
         super(ctx);
         this.ctx = ctx;
         this.theme = theme;
+        this.lastAppliedLang = NativeTheme.lang();
         this.callbacks = callbacks;
         this.foldPref = ctx.getApplicationContext().getSharedPreferences(PREF_FOLD, Context.MODE_PRIVATE);
         setOrientation(VERTICAL);
@@ -95,14 +90,8 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
                     if (callbacks != null) callbacks.onOpenSessionsPage();
                 }
                 @Override public void onOpenProjects() { if (callbacks != null) callbacks.onOpenProjects(); }
-                @Override public void onOpenScheduledTasks() { if (callbacks != null) callbacks.onOpenScheduledTasks(); }
                 @Override public void onOpenExtensions() { if (callbacks != null) callbacks.onOpenExtensions(); }
-                @Override public void onOpenCapabilities() { if (callbacks != null) callbacks.onOpenCapabilities(); }
                 @Override public void onOpenUsage() { if (callbacks != null) callbacks.onOpenUsage(); }
-                @Override public void onOpenHelp() { if (callbacks != null) callbacks.onOpenHelp(); }
-                @Override public void onOpenChangelog() { if (callbacks != null) callbacks.onOpenChangelog(); }
-                @Override public void onCustomizePins() { if (callbacks != null) callbacks.onCustomizePins(); }
-                @Override public void onNavPinsChanged(List<String> pins) { if (callbacks != null) callbacks.onNavPinsChanged(pins); }
                 @Override public void onToggleBookmarks() {
                     if (callbacks != null) callbacks.onOpenBookmarksPage();
                 }
@@ -114,7 +103,6 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
                     if (callbacks != null) callbacks.onOpenSessionsPage();
                 }
             },
-            this::isSearchFilterExpanded,
             () -> { if (onOpenAppearance != null) onOpenAppearance.run(); }
         );
 
@@ -129,14 +117,6 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
                 if (callbacks != null) callbacks.onNewChat();
             }
             @Override public void onCloseDrawer() { if (onCloseDrawer != null) onCloseDrawer.run(); }
-            @Override public void onSearchTextChanged(String q) { handleSearchChanged(q); }
-            @Override public void onFilterSelected(String key) {
-                if (!filter.equals(key)) {
-                    filter = key;
-                    chrome.syncFilterStyles(filter);
-                    rebuildRows();
-                }
-            }
             @Override public void onEmptyTrash() {
                 DrawerDialogs.confirmEmptyTrash(ctx, SessionDrawerView.this.theme, trashItems.size(), callbacks);
             }
@@ -189,6 +169,11 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
         this.onOpenAppearance = onOpenAppearance;
     }
 
+    /** 同步侧栏停靠态：宽屏/平板常驻时显示极轻双折角收起键，手机/窄窗浮层抽屉时隐藏。 */
+    public void setDockedMode(boolean docked) {
+        chrome.setDockedMode(docked);
+    }
+
     public void setAccountInfo(String subtitle) { navViews.setAccountInfo(subtitle); }
     public void setAccountProfile(String name, String avatarDataUrl) { navViews.setAccountProfile(name, avatarDataUrl); }
     public void setAccountActions(List<DrawerAccountPopover.Action> actions) { navViews.setAccountActions(actions); }
@@ -196,25 +181,11 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
     public void setActivePage(String pageId) { navViews.setActivePage(pageId); }
     public void setSettingsOpen(boolean open) { navViews.setSettingsOpen(open); }
     public void setImeFooterTranslationY(float ty) { navViews.setAccountImeTranslationY(ty); }
-    public void setNavPins(List<String> pins) { navViews.setNavPins(pins); }
-    public void enterNavPinEditMode() { navViews.enterPinEditMode(); rv.scrollToPosition(0); }
-    public void exitNavPinEditMode() { navViews.exitPinEditMode(); }
-    public boolean isSearchFilterExpanded() { return false; }
-    public void setSearchFilterExpanded(boolean expanded) { chrome.setSearchFilterExpanded(false, mode); }
 
     private boolean isDrawerAtTop() {
         if (rv.getChildCount() == 0) return true;
         View first = rv.getChildAt(0);
         return first == scrollBody && first.getTop() >= rv.getPaddingTop() - this.theme.dp(2);
-    }
-
-    private void handleSearchChanged(String q) {
-        searchQuery = q;
-        searchHits = null;
-        searchError = "";
-        ui.removeCallbacks(fireSearchTask);
-        if (!searchQuery.trim().isEmpty()) ui.postDelayed(fireSearchTask, 300L);
-        rebuildRows();
     }
 
     public void applySystemInsets(int left, int top, int right, int bottom) {
@@ -314,8 +285,13 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
         setPadding(0, 0, 0, 0);
         invalidate();
 
-        chrome.applyTheme(theme, mode, filter);
+        chrome.applyTheme(theme, mode);
         adapter.updateTheme(theme);
+        String curLang = NativeTheme.lang();
+        if (!curLang.equals(lastAppliedLang)) {
+            lastAppliedLang = curLang;
+            rebuildRows();
+        }
         syncScrollTopDivider();
         applyInsetsPadding();
     }
@@ -325,17 +301,14 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
     }
 
     public void destroy() {
-        navViews.dismissAccountActions();
+        navViews.destroy();
         ui.removeCallbacksAndMessages(null);
     }
 
     private void switchMode(Mode next) {
         if (mode == next) return;
         mode = next;
-        if (next != Mode.SESSIONS && chrome.isSearchFilterExpanded()) {
-            chrome.setSearchFilterExpanded(false, next);
-        }
-        chrome.updateModeVisibility(mode, !searchQuery.trim().isEmpty());
+        chrome.updateModeVisibility(mode);
         chrome.syncNavMode(mode);
         chrome.setStatusText(statusForMode(mode));
         refreshCurrentTab();
@@ -364,14 +337,11 @@ public final class SessionDrawerView extends LinearLayout implements DrawerListA
             adapter.submitList(DrawerRowBuilder.buildBookmarkRows(bookmarks, sessions));
             return;
         }
-        boolean searching = !searchQuery.trim().isEmpty();
-        chrome.setFilterBarVisible(!searching);
         boolean showSrHint = !DrawerRowStyleHelper.isSrHintSeen(ctx);
         DrawerRowBuilder.SessionBuildResult res = DrawerRowBuilder.buildSessionRows(
             sessions, totalSessions, activeSessionId, filter, searchQuery,
             searchHits, searchTotal, searchError, liveSnapshot, this::isGroupFolded, showSrHint
         );
-        chrome.updateLiveCount(res.liveCount());
         visibleMiscIds = res.clearableMiscIds();
         adapter.submitList(res.rows());
     }

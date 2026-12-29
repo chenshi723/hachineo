@@ -32,16 +32,7 @@ final class NativeChatController {
     private static final int PAGE_BLOCK_BUDGET = 120;
     private static final int MAX_JUMP_PAGES = 30;
 
-    interface GlobalListener {
-        void onGlobalStreamEvent(NativeStreamEvent ev);
-        default void onSseReconnectFullSync() {}
-        void onSessionAdopted(String newSessionId);
-        default void onSessionSwitched(String fromSid, String toSid) { onSessionAdopted(toSid); }
-        default void onSessionPageTasks(String sid, List<LiveStatusModels.TaskItem> tasks, long fetchStartMs) {}
-        void onAgentsUpdated();
-        void onBookmarksUpdated();
-        void onJumpLanded(int blockIndex, String toastMsg);
-    }
+    interface GlobalListener extends ChatGlobalListener {}
 
     private final Context appCtx;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -157,7 +148,7 @@ final class NativeChatController {
             return;
         }
         final long gen = cur.viewGen();
-        io.execute(() -> {
+        submitIo(() -> {
             NativeChatClient.PageResult res = NativeChatClient.fetchSessionPage(appCtx, sid, null, 20);
             if (destroyed || gen != viewGenCounter || !res.ok() || res.page() == null || res.page().cwd().isEmpty()) return;
             final String nextCwd = res.page().cwd();
@@ -215,12 +206,10 @@ final class NativeChatController {
     }
 
     void openNewConversation() { saveCurrentToCache(); resetToBlankConversation(); }
-
     void clearAndOpenNewConversation(String evictSid) {
         pageCache.invalidate(evictSid); pageCache.invalidate(store.getState().sessionId());
         resetToBlankConversation();
     }
-
     void openSession(SessionSummary summary) { openSessionInternal(summary, null, null); }
     void openSessionWithSearch(SessionSummary summary, String query) { openSessionInternal(summary, query, null); }
     void openSessionAtBookmark(SessionSummary summary, DrawerModels.BookmarkItem bm) { openSessionInternal(summary, null, bm); }
@@ -248,7 +237,6 @@ final class NativeChatController {
         if (cur.sessionId().isEmpty()) { openNewConversation(); return; }
         resetAndReloadSession(cur, null, true);
     }
-
     void reloadLatestKeepingView(Runnable onBeforeResetUi) {
         ChatState cur = store.getState();
         if (!cur.sessionId().isEmpty()) resetAndReloadSession(cur, onBeforeResetUi, false);
@@ -267,6 +255,11 @@ final class NativeChatController {
         if (fetchAux) fetchSessionAuxAsync(gen, cur.sessionId());
     }
 
+    private boolean submitIo(Runnable task) {
+        if (destroyed || io.isShutdown()) return false;
+        try { io.execute(task); return true; } catch (java.util.concurrent.RejectedExecutionException ignored) { /* 销毁阶段忽略 */ return false; }
+    }
+
     void loadOlderPage(Runnable onDoneUi, Runnable onFailUi) {
         ChatState cur = store.getState();
         if (cur.loadingInitial() || cur.loadingOlder()) { if (onFailUi != null) onFailUi.run(); return; }
@@ -274,41 +267,55 @@ final class NativeChatController {
         final long gen = cur.viewGen();
         final String sid = cur.sessionId(), cursor = cur.oldestCursor();
         store.dispatch(s -> s.viewGen() == gen ? s.withLoadingOlder(true) : s);
-        io.execute(() -> {
+        if (!submitIo(() -> {
             NativeChatClient.PageResult res = NativeChatClient.fetchSessionPage(appCtx, sid, cursor, PAGE_BLOCK_BUDGET);
             if (destroyed || gen != viewGenCounter) return;
             if (!res.ok() || res.page() == null) {
                 store.dispatch(s -> s.viewGen() == gen ? s.withLoadingOlder(false) : s);
-                if (onFailUi != null) ui.post(onFailUi);
+                if (onFailUi != null) ui.post(() -> { if (!destroyed && gen == viewGenCounter) onFailUi.run(); });
             } else {
                 NativeTheme t = this.theme;
                 if (t != null) RichTextFormatter.prewarmBlocks(res.page().blocks(), t);
                 store.dispatch(s -> s.viewGen() == gen ? s.withOlderPage(res.page()) : s);
             }
-        });
+        })) { store.dispatch(s -> s.viewGen() == gen ? s.withLoadingOlder(false) : s); if (onFailUi != null) onFailUi.run(); }
     }
 
-    void loadNewerPage(Runnable onDoneUi, Runnable onFailUi) {
+    public static boolean isNewerCursorOutOfRange(NativeChatClient.PageResult res) { return res != null && !res.ok() && res.statusCode() == 409; }
+    void loadNewerPage(Runnable onDoneUi, Runnable onFailUi) { loadNewerPage(onDoneUi == null ? null : changed -> onDoneUi.run(), onFailUi, null); }
+    void loadNewerPage(Consumer<Boolean> onDoneUi, Runnable onFailUi, Runnable onCursorResetUi) {
         ChatState cur = store.getState();
         if (cur.loadingInitial() || !cur.hasMoreNewer() || cur.nextCursor().isEmpty() || cur.sessionId().isEmpty()) {
-            if (onDoneUi != null) onDoneUi.run();
+            if (onDoneUi != null) onDoneUi.accept(false);
             return;
         }
         final long gen = cur.viewGen();
         final String sid = cur.sessionId(), afterCursor = cur.nextCursor();
-        io.execute(() -> {
+        if (!submitIo(() -> {
             NativeChatClient.PageResult res = NativeChatClient.fetchSessionPageAfter(appCtx, sid, afterCursor, PAGE_BLOCK_BUDGET);
             if (destroyed || gen != viewGenCounter) return;
             if (!res.ok() || res.page() == null) {
-                if (onFailUi != null) ui.post(onFailUi);
+                if (isNewerCursorOutOfRange(res)) {
+                    ui.post(() -> {
+                        if (destroyed || gen != viewGenCounter) return;
+                        if (onFailUi != null) onFailUi.run();
+                        reloadLatestKeepingView(onCursorResetUi);
+                    });
+                } else if (onFailUi != null) ui.post(() -> { if (!destroyed && gen == viewGenCounter) onFailUi.run(); });
                 return;
             }
             NativeTheme t = this.theme;
             if (t != null) RichTextFormatter.prewarmBlocks(res.page().blocks(), t);
-            ChatState next = store.dispatch(s -> s.viewGen() == gen ? s.withNewerPage(res.page()) : s);
+            long[] prevSeq = { -1L };
+            ChatState next = store.dispatch(s -> {
+                if (s.viewGen() != gen) return s;
+                prevSeq[0] = s.blocksSeq();
+                return s.withNewerPage(res.page());
+            });
+            boolean listChanged = next.viewGen() == gen && prevSeq[0] >= 0L && next.blocksSeq() != prevSeq[0];
             if (next.viewGen() == gen) liveness.syncFromState(next);
-            if (onDoneUi != null) ui.post(onDoneUi);
-        });
+            if (onDoneUi != null) ui.post(() -> { if (!destroyed && gen == viewGenCounter) onDoneUi.accept(listChanged); });
+        })) { if (onFailUi != null) onFailUi.run(); }
     }
 
     void toggleToolExpanded(String blockId) { store.dispatch(s -> s.toggleToolExpanded(blockId)); }
@@ -320,32 +327,23 @@ final class NativeChatController {
     void bindBookmarkLocally(String sid, String msgId, DrawerModels.BookmarkItem bm) { aux.bindBookmarkForMsg(sid, msgId, bm); }
     void removeBookmarkLocally(String sid, String bmId, String msgId) { aux.removeBookmark(sid, bmId, msgId); }
 
-    void refreshSessionBookmarks() {
-        ChatState cur = store.getState();
-        if (!cur.sessionId().isEmpty()) streamHelper.fetchSessionBookmarksAsync(cur.viewGen(), cur.sessionId());
-    }
-
+    void refreshSessionBookmarks() { ChatState cur = store.getState(); if (!cur.sessionId().isEmpty()) streamHelper.fetchSessionBookmarksAsync(cur.viewGen(), cur.sessionId()); }
     void applyRunTokens(NativeStreamEvent.RunTokens rt) {
         if (destroyed || rt == null) return;
         ChatState cur = store.getState();
-        if (!liveness.matchesCurrentView(cur.sessionId(), rt.sessionId(), rt.runId())) return;
-        batcher.enqueue(cur.viewGen(), rt);
+        if (liveness.matchesCurrentView(cur.sessionId(), rt.sessionId(), rt.runId())) batcher.enqueue(cur.viewGen(), rt);
     }
-
     void applyAgEvent(NativeStreamEvent.AgEvent ag) {
         if (destroyed || ag == null) return;
         ChatState cur = store.getState();
-        if (cur.sessionId().isEmpty()) return;
-        if (!ag.sessionId().isEmpty() && !cur.sessionId().equals(ag.sessionId())) return;
+        if (cur.sessionId().isEmpty() || (!ag.sessionId().isEmpty() && !cur.sessionId().equals(ag.sessionId()))) return;
         if ("done".equals(ag.k())) batcher.enqueue(cur.viewGen(), ag);
         else streamHelper.fetchSessionAgentsAsync(cur.viewGen(), cur.sessionId());
     }
-
     void applySubDoneEvent(NativeStreamEvent.SubDoneEvent sub) {
         if (destroyed || sub == null) return;
         ChatState cur = store.getState();
-        if (!sub.sessionId().isEmpty() && !cur.sessionId().equals(sub.sessionId())) return;
-        batcher.enqueue(cur.viewGen(), sub);
+        if (sub.sessionId().isEmpty() || cur.sessionId().equals(sub.sessionId())) batcher.enqueue(cur.viewGen(), sub);
     }
 
     public ChatState closeSession() {
@@ -389,7 +387,7 @@ final class NativeChatController {
 
     private void fetchInitialPage(long gen, String sid, String searchQuery, DrawerModels.BookmarkItem bm,
                                   boolean silentRefresh, Consumer<String> onRefreshedCwd) {
-        io.execute(() -> {
+        submitIo(() -> {
             if (destroyed || gen != viewGenCounter) return;
             long fetchStartedAt = System.currentTimeMillis();
             NativeChatClient.PageResult res = bm != null

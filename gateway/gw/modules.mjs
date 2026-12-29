@@ -92,7 +92,7 @@ function modList() {
     };
   });
   let free = null;   // 扩展页的存储条要「剩余」
-  try { const st = fs.statfsSync(path.dirname(PREFIX)); free = st.bavail * st.bsize; } catch {}
+  try { const st = fs.statfsSync(path.dirname(PREFIX)); free = st.bavail * st.bsize; } catch (e) { log(`[mod] 查询磁盘剩余空间失败：${e?.message || e}`); }
   return { supported: true, modular: true, snapshot: mj.snapshot, release: dk.base || "", items, free };
 }
 
@@ -126,9 +126,9 @@ async function modStart(id, repair) {
   modStarting = true;
   try {
     // 清理上次失败留下的解包树，避免重试先被自身残留挡住（#186 / 195-I.2）
-    for (const c of chain) try { await rmTreeBatched(path.join(STAGE, c)); } catch {}
+    for (const c of chain) try { await rmTreeBatched(path.join(STAGE, c)); } catch (e) { log(`[mod] 预清理上次解包残留失败 (${c})：${e?.message || e}`); }
     const need = modSpaceNeed(mj, chain);
-    try { const st = fs.statfsSync(path.dirname(PREFIX)); const free = st.bavail * st.bsize; if (free < need) return { ok: false, message: tz("存储空间不够：需要约 {need} MB，只剩 {free} MB", { need: Math.ceil(need / 1048576), free: Math.floor(free / 1048576) }) }; } catch {}
+    try { const st = fs.statfsSync(path.dirname(PREFIX)); const free = st.bavail * st.bsize; if (free < need) return { ok: false, message: tz("存储空间不够：需要约 {need} MB，只剩 {free} MB", { need: Math.ceil(need / 1048576), free: Math.floor(free / 1048576) }) }; } catch (e) { log(`[mod] 安装前查询磁盘空间失败：${e?.message || e}`); }
     const job = { phase: "downloading", done: 0, total: 0, queue: chain, current: chain[0], finished: false };
     for (const c of chain) MOD_JOBS.set(c, job);
     job.promise = (async () => {
@@ -138,7 +138,7 @@ async function modStart(id, repair) {
         log(`[mod] 已装：${chain.join(" → ")}`);
       } catch (e) {
         job.error = e.message === "cancelled" ? "" : e.message;
-        try { if (job.stageTree) await rmTreeBatched(job.stageTree); } catch {} // 失败解包树当场清掉，压缩包保留供重试复用（196-供应链.2）
+        try { if (job.stageTree) await rmTreeBatched(job.stageTree); } catch (rmErr) { log(`[mod] 清理失败解包树异常：${rmErr?.message || rmErr}`); } // 失败解包树当场清掉，压缩包保留供重试复用（196-供应链.2）
         log(`[mod] ${job.current} 安装失败：${e.message}`);
       } finally {
         job.finished = true; job.child = null;
@@ -153,13 +153,13 @@ async function modStart(id, repair) {
  *  避免大模块在搬移或清理时被 SIGKILL */
 function modHeart(id) {
   const mark = COMP_RUN_DIR ? path.join(COMP_RUN_DIR, `mod-${id}.installing`) : "";
-  if (mark) try { fs.mkdirSync(COMP_RUN_DIR, { recursive: true }); } catch {}
+  if (mark) try { fs.mkdirSync(COMP_RUN_DIR, { recursive: true }); } catch (e) { log(`[mod] 创建安装标记目录失败：${e?.message || e}`); }
   return {
     beat(moved, phase = "move") {
       if (!mark) return;
-      try { fs.writeFileSync(mark, JSON.stringify({ id: "mod-" + id, phase, moved, at: uptimeMs(), gw: process.pid, boot: bootId() })); } catch {}
+      try { fs.writeFileSync(mark, JSON.stringify({ id: "mod-" + id, phase, moved, at: uptimeMs(), gw: process.pid, boot: bootId() })); } catch (e) { log(`[mod] 写入安装心跳标记失败：${e?.message || e}`); }
     },
-    clear() { if (mark) try { fs.rmSync(mark, { force: true }); } catch {} },
+    clear() { if (mark) try { fs.rmSync(mark, { force: true }); } catch (e) { if (e?.code !== "ENOENT") log(`[mod] 清理安装心跳标记失败：${e?.message || e}`); } },
   };
 }
 
@@ -206,7 +206,7 @@ async function touchGuileGo(beat = () => {}) {
       const p = path.join(dir, d.name);
       if (d.isDirectory()) { await breathe(); await scanScm(p); }
       else if (d.name.endsWith(".scm")) {
-        try { const mt = fs.statSync(p).mtimeMs; if (mt > maxScm) maxScm = mt; } catch {}
+        try { const mt = fs.statSync(p).mtimeMs; if (mt > maxScm) maxScm = mt; } catch { /* 扫描 .scm 时间戳时个别文件可能已被迁移 */ }
       }
     }
   };
@@ -220,7 +220,7 @@ async function touchGuileGo(beat = () => {}) {
       const p = path.join(dir, d.name);
       if (d.isDirectory()) { await breathe(); await touchWalk(p); }
       else if (d.name.endsWith(".go")) {
-        try { fs.utimesSync(p, stamp, stamp); } catch {}
+        try { fs.utimesSync(p, stamp, stamp); } catch (e) { if (e?.code !== "ENOENT") log(`[mod] 更新 .go 缓存时间戳失败：${e?.message || e}`); }
         n++;
         await breathe();
         if ((n & 255) === 0) beat(n, "switch");
@@ -236,7 +236,7 @@ export function modSpaceNeed(mj, chain) {
   for (const c of chain) {
     const b = blockOf(mj, c), bytes = b && b.gz && Number(b.gz.bytes) || 0;
     let reuse = 0;
-    try { if (b.gz && b.gz.sha256 && fs.statSync(path.join(STAGE, `${b.id}-${b.gz.sha256.slice(0, 12)}.tar.gz`)).size === b.gz.bytes) reuse = b.gz.bytes; } catch {}
+    try { if (b.gz && b.gz.sha256 && fs.statSync(path.join(STAGE, `${b.id}-${b.gz.sha256.slice(0, 12)}.tar.gz`)).size === b.gz.bytes) reuse = b.gz.bytes; } catch { /* 暂存压缩包不存在时按未复用估算空间 */ }
     need += bytes - reuse + ((b && b.installed) || 0);
   }
   return need * 1.1;
@@ -266,7 +266,7 @@ async function modRunInstall(mj, m, base, job) {
   if (!fs.existsSync(gz)) {
     const part = gz + ".part";
     job.phase = "downloading"; job.done = 0; job.total = m.gz.bytes;
-    const tick = setInterval(() => { try { job.done = fs.statSync(part).size; } catch {} }, 500);
+    const tick = setInterval(() => { try { job.done = fs.statSync(part).size; } catch { /* 下载分片文件尚未创建或刚换名完成 */ } }, 500);
     try {
       // 内容按 modules.json 里的 sha256 把关；镜像未配置时只走 GitHub Release
       const gh = base + m.gz.file;
@@ -282,7 +282,7 @@ async function modRunInstall(mj, m, base, job) {
         } catch (e) { lastErr = e; if (job.cancelled) break; log(`[mod] ${m.id} 从 ${job.via} 下载中断：${e.message}`); }
       }
       if (job.cancelled) throw new Error("cancelled");
-      let have = 0; try { have = fs.statSync(part).size; } catch {}
+      let have = 0; try { have = fs.statSync(part).size; } catch { /* 分片文件不存在时按 0 字节判定下载失败 */ }
       if (lastErr && have !== m.gz.bytes) throw lastErr;
     } finally { clearInterval(tick); }
     job.phase = "verifying"; job.done = 0; job.total = m.gz.bytes;
@@ -353,7 +353,8 @@ async function modMoveIn(stageUsr, rel = "", skipped = [], beat = () => {}, stat
   for (const d of fs.readdirSync(path.join(stageUsr, rel), { withFileTypes: true })) {
     const r = rel ? rel + "/" + d.name : d.name;
     const src = path.join(stageUsr, r), dst = path.join(PREFIX, r);
-    let st = null; try { st = fs.lstatSync(dst); } catch {}
+    let st = null;
+    try { st = fs.lstatSync(dst); } catch (e) { if (e?.code !== "ENOENT") { log(`[modules] 检查目标路径状态失败（${r}）：${e?.message || e}`); throw e; } }
     if (d.isDirectory()) {
       if (st && !st.isDirectory()) { skipped.push(r); continue; }
       if (!st) fs.mkdirSync(dst, { recursive: true });

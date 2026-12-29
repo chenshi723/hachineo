@@ -58,6 +58,7 @@ export function isVolatileTreeRel(rel) {
     || rel === ".codnexture/bin" || rel.startsWith(".codnexture/bin/")
     || rel === ".codnexture/versions" || rel.startsWith(".codnexture/versions/")
     || rel === ".codnexture/staging" || rel.startsWith(".codnexture/staging/")
+    || rel === ".codnexture/dl-cache" || rel.startsWith(".codnexture/dl-cache/")
     || rel === ".codnexture/state" || rel.startsWith(".codnexture/state/")
     || rel === ".codnexture/current.path"
     || /^\.codnexture\/\.current\.path\.tmp-[^/]+$/.test(rel)

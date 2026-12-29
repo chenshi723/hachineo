@@ -161,7 +161,7 @@ export function listCmds(scope, dir) {
   const items = [];
   const seen = new Set();
   const scanDir = (targetDir) => {
-    let names = []; try { names = fs.readdirSync(targetDir).filter((f) => f.endsWith(".md")).sort(); } catch {}
+    let names = []; try { names = fs.readdirSync(targetDir).filter((f) => f.endsWith(".md")).sort(); } catch (e) { if (e?.code !== "ENOENT") log(`[commands] 扫描自定义指令目录失败：${e?.message || e}`); }
     for (const f of names) {
       const name = f.slice(0, -3);
       if (seen.has(name)) continue;
@@ -219,7 +219,8 @@ function saveCmd(b, builtin) {
   const scope = b.scope === "project" ? "project" : "user";
   const name = String(b.name || "").trim();
   if (!CMD_NAME_RE.test(name)) return { ok: false, message: "名字只能用字母、数字、- 和 _，不超过 40 个字符" };
-  if (builtin.has(name)) return { ok: false, message: "和自带的命令重名了，换个名字" };
+  const builtinLower = new Set([...builtin].map((s) => String(s).toLowerCase()));
+  if (builtinLower.has(name.toLowerCase())) return { ok: false, message: "和自带的命令重名了，换个名字" };
   const body = String(b.body || "");
   if (!body.trim()) return { ok: false, message: "指令内容不能是空的" };
   if (Buffer.byteLength(body) > MAX_BODY) return { ok: false, message: "指令内容太长了（上限 64 KB）" };

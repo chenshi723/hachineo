@@ -15,6 +15,7 @@ import ha.chi.neo.ui.model.SettingsDeviceModels;
 import ha.chi.neo.ui.net.SettingsCoreClient;
 import ha.chi.neo.ui.theme.NativeTheme;
 import ha.chi.neo.ui.theme.ThemeTokens;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -175,7 +176,7 @@ public final class NoGuardUnlockHelper {
         msg.setLineSpacing(theme.dpF(3f), 1f);
         msg.setText(NativeTheme.t("开启后，在「全部放行」模式下将跳过全部二次确认（包括危险命令、敏感文件、操控手机 / DroidHand 与剪贴板），仅保留 AI 主动向你提问。该开关在重启应用后依然保持开启，直到你手动关闭或开启安全模式。仅建议在你完全信任当前任务时使用。"));
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(NativeTheme.t("确认开启"), "danger", () -> { dlg.dismiss(); sendToggle(true); });
         dlg.setOnDismiss(() -> { if (confirmDialog == dlg) confirmDialog = null; });
         dlg.show();
@@ -195,7 +196,7 @@ public final class NoGuardUnlockHelper {
                 if (!res.ok()) {
                     noGuardSwitch.setChecked(noGuard, false);
                     syncVisibilityAndStyle();
-                    toastIfVisible(visit, res.error().isEmpty() ? NativeTheme.t("保存失败") : res.error());
+                    toastIfVisible(visit, res.error().isEmpty() ? UiCopy.saveFailed() : res.error());
                     return;
                 }
                 noGuard = res.noGuard();
@@ -254,7 +255,7 @@ public final class NoGuardUnlockHelper {
             ? NativeTheme.t("切到「全部放行」？\n\nCodex 常规操作将不再询问，可直接改写、删除文件，运行命令与访问网络（敏感红线操作仍会弹窗确认）。只在你信任当前任务、且出了事能承受的时候用。")
             : NativeTheme.t("切到「全部放行」？\n\nAntigravity 常规操作将不再询问，可直接改写、删除文件，运行命令与访问网络（敏感红线操作仍会弹窗确认）。只在你信任当前任务、且出了事能承受的时候用。"));
         dlg.body().addView(msg, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", dlg::dismiss);
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", dlg::dismiss);
         dlg.addFooterButton(NativeTheme.t("全部放行"), "danger", () -> { dlg.dismiss(); onConfirm.run(); });
         dlg.setOnDismiss(onDismiss);
         dlg.show();

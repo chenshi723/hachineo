@@ -134,7 +134,7 @@ export function stopNotices() {
 }
 export function startNotices({ force = false } = {}) {
   if (noticesTimer || (!force && !LIVE)) return false;
-  noticesTimer = setInterval(() => refreshNotices().catch(() => {}), EVERY);
+  noticesTimer = setInterval(() => refreshNotices().catch((e) => log(`[notices] 定时刷新异常：${e?.message || e}`)), EVERY);
   noticesTimer.unref?.();
   return true;
 }
@@ -147,7 +147,7 @@ export async function routeNotices(req, res, u, p) {
     if (SETTINGS.remoteNotices === false) {
       return sendJson(res, 200, { ok: true, items: [], disabled: true, error: "", at: fetchedAt, fetching: false, cached: !!data });
     }
-    await Promise.race([refreshNotices().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+    await Promise.race([refreshNotices().catch((e) => log(`[notices] 刷新异常：${e?.message || e}`)), new Promise((r) => setTimeout(r, 8000))]);
     const lang = (u.searchParams.get("lang") || "zh").startsWith("zh") ? "zh" : "en";
     const seen = readSeen(), all = active(lang);
     const items = u.searchParams.get("all") === "1" ? all.map((n) => ({ ...n, seen: seen.has(n.id) })) : all.filter((n) => !seen.has(n.id));

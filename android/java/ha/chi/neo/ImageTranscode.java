@@ -2,7 +2,6 @@ package ha.chi.neo;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorSpace;
@@ -74,24 +73,6 @@ public final class ImageTranscode {
     public static boolean isDimensionsOversized(int w, int h) {
         return w <= 0 || h <= 0 || w > MAX_DECODE_DIM || h > MAX_DECODE_DIM
             || (long) w * (long) h > MAX_DECODE_PIXELS;
-    }
-
-    /** 通过 BitmapFactory inJustDecodeBounds 预检字节数组是否超过维度/像素上限。 */
-    public static boolean isOversizedImage(byte[] data) {
-        if (data == null || data.length == 0) return false;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(data, 0, data.length, o);
-        return o.outWidth > 0 && o.outHeight > 0 && isDimensionsOversized(o.outWidth, o.outHeight);
-    }
-
-    /** 通过 BitmapFactory inJustDecodeBounds 预检本地文件是否超过维度/像素上限。 */
-    public static boolean isOversizedFile(File file) {
-        if (file == null || !file.isFile()) return false;
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(file.getPath(), o);
-        return o.outWidth > 0 && o.outHeight > 0 && isDimensionsOversized(o.outWidth, o.outHeight);
     }
 
     /** 上传前若内容实为 HEIF/HEIC（API 28+）或 AVIF（API 31+）且系统支持 ImageDecoder，转码为标准 sRGB JPEG。失败返回 null 回退原文件。 */

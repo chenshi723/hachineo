@@ -99,7 +99,7 @@ function hashOf(file, mark = -1) {
     }
     feed(0, size);
     return { size, hash: h.digest("hex"), prefix: null };
-  } catch { return null; } finally { try { fs.closeSync(fd); } catch {} }
+  } catch { return null; } finally { try { fs.closeSync(fd); } catch { /* 文件哈希校验完成后释放只读句柄 */ } }
 }
 
 async function hashOfAsync(file, mark = -1) {
@@ -122,7 +122,7 @@ async function hashOfAsync(file, mark = -1) {
     }
     await feed(0, size);
     return { size, hash: h.digest("hex"), prefix: null };
-  } catch { return null; } finally { await fh.close().catch(() => {}); }
+  } catch { return null; } finally { await fh.close().catch(() => { /* 计算哈希后关闭文件句柄失败，不覆盖返回值 */ }); }
 }
 
 /** 起进程紧前给会话文件拍的底（异步不阻塞事件循环） */

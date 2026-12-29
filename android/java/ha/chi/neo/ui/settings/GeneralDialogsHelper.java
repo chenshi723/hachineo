@@ -24,6 +24,7 @@ import ha.chi.neo.ui.theme.SkinRules;
 import ha.chi.neo.ui.theme.ThemeIcons;
 import ha.chi.neo.ui.theme.UserFontCacheHelper;
 import ha.chi.neo.ui.theme.UserFontStore;
+import ha.chi.neo.ui.theme.UiCopy;
 import ha.chi.neo.ui.widgets.FormControlsKit;
 
 import java.util.List;
@@ -85,7 +86,7 @@ public final class GeneralDialogsHelper {
             };
             body.addView(optionRow(ctx, t, it.label(), it.sub(), it.value().equals(selected), pick), new LinearLayout.LayoutParams(MP, WC));
         }
-        dlg.addFooterButton(NativeTheme.t("关闭"), "ghost", () -> safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.close(), "ghost", () -> safeDismiss(dlg));
         dlg.setOnDismiss(onDismiss == null ? null : () -> onDismiss.accept(dlg));
         return safeShow(dlg);
     }
@@ -105,7 +106,7 @@ public final class GeneralDialogsHelper {
         msgTv.setText(msg);
         msgTv.setLineSpacing(t.dpF(3f), 1f);
         dlg.body().addView(msgTv, new LinearLayout.LayoutParams(MP, WC));
-        dlg.addFooterButton(NativeTheme.t("取消"), "ghost", () -> safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.cancel(), "ghost", () -> safeDismiss(dlg));
         dlg.addFooterButton(okLabel, danger ? "danger" : "primary", () -> {
             safeDismiss(dlg);
             if (onOk != null) onOk.run();
@@ -169,7 +170,7 @@ public final class GeneralDialogsHelper {
                     safeDismiss(dlg);
                     if (cb != null) cb.onSelect(pref);
                 });
-                ImageView delBtn = iconBtn(ctx, "ic_trash", t.errColor, NativeTheme.t("删除"), t.dp(8), () -> {
+                ImageView delBtn = iconBtn(ctx, "ic_trash", t.errColor, UiCopy.delete(), t.dp(8), () -> {
                     safeDismiss(dlg);
                     if (cb != null) cb.onRequestDelete(f);
                 });
@@ -181,7 +182,7 @@ public final class GeneralDialogsHelper {
             safeDismiss(dlg);
             if (cb != null) cb.onRequestImport(slotKey);
         });
-        dlg.addFooterButton(NativeTheme.t("关闭"), "primary", () -> safeDismiss(dlg));
+        dlg.addFooterButton(UiCopy.close(), "primary", () -> safeDismiss(dlg));
         dlg.setOnDismiss(onDismiss == null ? null : () -> onDismiss.accept(dlg));
         return safeShow(dlg);
     }
@@ -297,7 +298,7 @@ public final class GeneralDialogsHelper {
             TextView meta = tv(ctx, t, 12f, false, t.fgMuted);
             meta.setText((f.fmt().isEmpty() ? "font" : f.fmt()) + " · " + formatFileSize(f.sizeBytes()));
             row.addView(meta, llp(WC, WC, t.dp(8), 0, 0, 0));
-            ImageView del = iconBtn(ctx, "ic_trash", t.errColor, NativeTheme.t("删除"), t.dp(7), () -> onDel.accept(f));
+            ImageView del = iconBtn(ctx, "ic_trash", t.errColor, UiCopy.delete(), t.dp(7), () -> onDel.accept(f));
             row.addView(del, llp(t.dp(32), t.dp(32), t.dp(4), 0, 0, 0));
             box.addView(row, new LinearLayout.LayoutParams(MP, WC));
         }
